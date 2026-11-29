@@ -13,3 +13,12 @@ ONS 的沙箱使用独立、不透明来源，旧的 `node.loaded` 仅属于当�
 加载面板区分“读取本机资源”和网络下载，保留原有大小、速度与百分比反馈。阅读操作下方显示本次缓存复用、容量与预加载状态；退出后可单独清理本作公共资源缓存，保留存档和历史。清理不删除其他作品或共享 WASM。
 
 公网回归必须覆盖实际浏览器经 Cloudflare 的 zstd / Brotli 响应：HEAD 可以没有 Content-Length，这表示总量未知，不代表空文件。传输完整性由浏览器读取结果、可用的未压缩长度与固定 WASM 内容校验共同保证。已知未压缩长度不符仍拒绝入库，响应大小没有放宽到无限制。
+
+## 混合 Packfile 与页对齐 Range 缓存（ONS 灰度试点）
+
+对于启用版本级 Pack 绑定的高语音密度作品，`/api/player/:id/resources` 以单主键查询返回紧凑的 `delivery: 'cas-pack'` 指针，父页从固定 CAS 域名以 `credentials: 'omit'`、`redirect: 'error'` 拉取不可变静态清单 `{manifestSha256}.bin`（格式 `wvn-pack-manifest-v1`），校验真实字节数与完整 SHA-256 后水合到同一运行期结构：
+
+- **混合分层**：`<= 256 KiB` 的零碎语音与立绘按“冷启动小包（`boot`，上限 4 MiB）”与“按目录局部性自然排序的流式包（`stream`，上限 16 MiB、硬上限 32 MiB）”无压缩拼接；`> 256 KiB` 的大文件继续走原 `{sha256}.bin` 直读，零重传。清单为每条逻辑路径保留独立 MIME，消除同哈希不同 MIME 冲突。
+- **页对齐 Range 与逐页校验**：冷启动小包整包拉取并校验整体与分页 SHA-256 后，以单事务 `putBoundedBatch` 拆页入库；流式包按 `512 KiB` 页对齐发送单范围 `Range: bytes=start-end`，严格校验 `206`、无压缩编码、`Content-Range`、实际字节长度与清单内 `pageHashes[pageIndex]`，异常或残缺响应严禁写入 IndexedDB。
+- **并发去重与空闲预读**：并发命中同一页的前台请求合并为单次 Range 206 拉取，切片后各自校验文件级 SHA-256；主线程空闲时顺延预读下一页（`k+1`），有无关前台请求时立即中止后台预读，命中同页时直接提升复用。
+- **隔离与回退**：Pack 页统一以 `game/${pilot}/${versionId}/${revision}/pack/${packSha256}/page/${pageIndex}` 纳入既有 `wvn-public-resource-cache-v1` 与原子 LRU，“清理本作资源缓存”会完整清除本作所有 Pack 页而不误删共享 `engine/${wasmHash}` 或其他作品。未启用 Pack 的历史版本零感知沿用原单文件 CAS；详见 [docs/hybrid-packfile-cas.md](hybrid-packfile-cas.md)。

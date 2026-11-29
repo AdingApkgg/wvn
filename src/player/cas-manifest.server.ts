@@ -11,12 +11,21 @@ export const RENPY_RELEASE='renpy-5b572ebfa6248cac249cab61f698c967cac82b7d225da7
 const ORIGIN='https://wvn-s3-zi0.saop.cc', RELEASE='releases/20261027-01/';
 const MAX_ROWS=60000, MAX_BYTES=32*1024*1024;
 export type ControlBundle={schema:number;entries:Record<string,{source:string;sha1:string;bytes:number}>};
-type Options={document:ControlBundle;namespace:string;inventorySha256:string;engineReleaseId:string};
+export type PackRolloutOptions={disabled?:boolean;allowedPilots?:Iterable<string>};
+type Options={document:ControlBundle;namespace:string;inventorySha256:string;engineReleaseId:string;packRollout?:PackRolloutOptions};
 type Entry=Resource & {path:string};
 function pathOK(path:string){return typeof path==='string'&&path.length>0&&path.length<=12288&&!path.startsWith('/')&&!/[\\\u0000-\u001f\u007f]/.test(path)&&!path.split('/').some(p=>p==='.'||p==='..'||p==='');}
 function checked(row:Resource,path:string):Entry{
  if(!pathOK(path)||!validMetadata(row,row.key)||!/^[\w!#$&^.+-]+\/[\w!#$&^.+-]+(?:\s*;[^\r\n]*)?$/.test(row.contentType)||row.url!==`${ORIGIN}/${row.sha256}.bin`)throw Error('Invalid resource metadata');
  return {path,key:row.key,url:row.url,sha256:row.sha256,bytes:row.bytes,contentType:row.contentType};
+}
+function packAllowed(id:string,rollout?:PackRolloutOptions){
+ const disabled=rollout?.disabled??(process.env.WG_CAS_PACK_DISABLED==='1');
+ if(disabled)return false;
+ if(rollout?.allowedPilots!==undefined){return new Set(rollout.allowedPilots).has(id);}
+ const envPilots=process.env.WG_CAS_PACK_PILOTS?.trim();
+ if(envPilots)return envPilots.split(',').map(v=>v.trim()).filter(Boolean).includes(id);
+ return true;
 }
 // 仅组装已发布数据库元数据；不读取游戏、引擎和媒体正文，不缓存发布状态。
 export class CasManifestService {
@@ -27,11 +36,50 @@ export class CasManifestService {
  private async dependency(originalPath:string,path:string){
   const row=await this.resources.findByOriginalPath(this.options.namespace,originalPath);if(!row)throw Error('Missing registered dependency');return checked(row,path);
  }
+ private async resolveEngineFiles(kind:string,engineId:string,playerEngine:string){
+  const engineFiles:Entry[]=[];
+  if(kind==='RenPy')for(const file of ['renpy-pre.js','renpy.js','renpy.wasm','renpy.data'])engineFiles.push(await this.dependency(RELEASE+'engines/'+engineId+'/'+file,file));
+  if(kind==='ONS')for(const file of ['onsyuri.js','onsyuri.wasm']){
+   const row=await this.dependency(RELEASE+'games/clannad/'+file,file);if(file.endsWith('.wasm')&&row.sha256!==playerEngine)throw Error('ONS engine mismatch');engineFiles.push(row);
+  }
+  return engineFiles;
+ }
  async manifest(id:string,engine?:string){
   const player=players.find(p=>p.id===id);if(!player)return;
   const kind='runtimeKind' in player?player.runtimeKind:'ONS';
   const engineId=kind==='RenPy'?this.options.engineReleaseId:player.engine;
   if(engine!==undefined&&engine!==engineId)throw new ResourceRequestError();
+  // 已启用混合 Pack 的版本直接单主键返回紧凑 CDN 静态清单指针，消除运行期逐文件分页扫库。
+  if(packAllowed(id,this.options.packRollout)&&typeof this.versions.findPackBinding==='function'){
+   const packBinding=await this.versions.findPackBinding(player.versionId);
+   if(packBinding?.enabled){
+    if(packBinding.namespace!==this.options.namespace||packBinding.inventorySha256!==this.options.inventorySha256)throw Error('Unregistered pack inventory');
+    if(!SHA256.test(packBinding.manifestSha256)||!Number.isSafeInteger(packBinding.manifestBytes)||packBinding.manifestBytes<1||packBinding.manifestBytes>MAX_BYTES)throw Error('Invalid pack manifest binding');
+    if(!await this.published())return;
+    const engineFiles=await this.resolveEngineFiles(kind,engineId,player.engine);
+    const finalPack=await this.versions.findPackBinding(player.versionId);
+    if(!finalPack?.enabled||!await this.published())return;
+    if(finalPack.manifestSha256!==packBinding.manifestSha256||finalPack.inventorySha256!==packBinding.inventorySha256)throw Error('Pack binding changed');
+    return JSON.stringify({
+     schema:1,
+     delivery:'cas-pack',
+     pilot:id,
+     versionId:player.versionId,
+     inventorySha256:packBinding.inventorySha256,
+     resourceOrigin:ORIGIN,
+     packManifest:{
+      sha256:packBinding.manifestSha256,
+      bytes:packBinding.manifestBytes,
+      url:`${ORIGIN}/${packBinding.manifestSha256}.bin`,
+      pageBytes:packBinding.pageBytes,
+      smallFileMaxBytes:packBinding.smallFileMaxBytes,
+      packCount:packBinding.packCount,
+      entryCount:packBinding.entryCount,
+     },
+     engineResources:{id:engineId,files:engineFiles},
+    });
+   }
+  }
   let cursor:string|undefined, inventory:string|undefined, bytes=0;
   const entries=new Map<string,Entry>(), cursors=new Set<string>();
   do {
@@ -50,11 +98,7 @@ export class CasManifestService {
    const matches=[...entries.keys()].filter(path=>path.toLowerCase()===relative);if(matches.length!==1)throw Error('Missing or ambiguous media alias');
    entries.set(matches[0],await this.dependency(RELEASE+'media/'+file,matches[0]));
   }
-  const engineFiles:Entry[]=[];
-  if(kind==='RenPy')for(const file of ['renpy-pre.js','renpy.js','renpy.wasm','renpy.data'])engineFiles.push(await this.dependency(RELEASE+'engines/'+engineId+'/'+file,file));
-  if(kind==='ONS')for(const file of ['onsyuri.js','onsyuri.wasm']){
-   const row=await this.dependency(RELEASE+'games/clannad/'+file,file);if(file.endsWith('.wasm')&&row.sha256!==player.engine)throw Error('ONS engine mismatch');engineFiles.push(row);
-  }
+  const engineFiles=await this.resolveEngineFiles(kind,engineId,player.engine);
   const source=this.options.document.entries[id];
   if(!source||source.bytes>MAX_BYTES||Buffer.byteLength(source.source)!==source.bytes||createHash('sha1').update(source.source).digest('hex')!==source.sha1)throw Error('Public control source differs');
   let ons;

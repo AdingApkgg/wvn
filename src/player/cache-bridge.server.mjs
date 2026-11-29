@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises';import path from 'node:path';
-export const cacheBridgeModules=Object.freeze(['cache/bridge.mjs','cache/client.mjs','cache/worker.mjs','cache/scheduler.mjs','cache/plan.mjs','cache/store.mjs','cache/download.mjs','cache/vendor/noble-hashes/sha2.js','cache/vendor/noble-hashes/_md.js','cache/vendor/noble-hashes/_u64.js','cache/vendor/noble-hashes/utils.js','player/cas-resources.mjs']);
+export const cacheBridgeModules=Object.freeze(['cache/bridge.mjs','cache/client.mjs','cache/worker.mjs','cache/scheduler.mjs','cache/plan.mjs','cache/store.mjs','cache/download.mjs','cache/vendor/noble-hashes/sha2.js','cache/vendor/noble-hashes/_md.js','cache/vendor/noble-hashes/_u64.js','cache/vendor/noble-hashes/utils.js','player/cas-resources.mjs','player/pack-manifest.mjs']);
 const modules=new Set(cacheBridgeModules);
 export function createCacheBridgeHandler({parentOrigin,root=path.resolve('public')}){
  if(new URL(parentOrigin).origin!==parentOrigin||!parentOrigin.startsWith('https://'))throw Error('Invalid parent origin');
