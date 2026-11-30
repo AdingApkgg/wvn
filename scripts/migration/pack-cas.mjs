@@ -84,9 +84,11 @@ async function publishImmutable(staged, destination, expectedSha, expectedBytes)
   }
 }
 
+const NON_PACKABLE_EXTS = new Set(['.js', '.mjs', '.cjs', '.html', '.htm', '.wasm', '.svg', '.py', '.exe', '.ps1']);
+
 function assetCategory(path) {
   const ext = extname(path).toLowerCase();
-  if (['.ogg', '.opus', '.mp3', '.wav', '.flac'].includes(ext)) return 0; // 高密度语音/音效优先聚簇
+  if (['.ogg', '.opus', '.mp3', '.wav', '.flac', '.sli'].includes(ext)) return 0; // 高密度语音/音效及其 .sli 伴随元数据优先聚簇
   if (['.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif', '.avif'].includes(ext)) return 1; // 立绘差分与背景
   return 2;
 }
@@ -95,12 +97,13 @@ function directoryOf(path) {
   return slash >= 0 ? path.slice(0, slash) : '';
 }
 
-/** 按冷启动/流式与目录局部性自然排序，保障连续语音落入相邻页。 */
+/** 按冷启动/流式与目录局部性自然排序，保障连续语音落入相邻页；可执行脚本与大文件始终直读。 */
 export function classifyAndOrderEntries(items, { smallFileMaxBytes = DEFAULT_SMALL_FILE_MAX_BYTES } = {}) {
   const bootSmall = [], streamSmall = [], direct = [];
   for (const item of items) {
+    const ext = extname(item.path).toLowerCase();
     const isBoot = !item.lazyload || item.path.toLowerCase() === 'envdata';
-    if (item.bytes === 0 || item.bytes > smallFileMaxBytes) {
+    if (item.bytes === 0 || item.bytes > smallFileMaxBytes || NON_PACKABLE_EXTS.has(ext)) {
       direct.push(item);
     } else if (isBoot) {
       bootSmall.push(item);

@@ -127,6 +127,16 @@ node --import @oxc-node/core/register scripts/bind-version-packs.ts \
 | `ons-v3770-1`（秽翼的尤斯蒂娅） | 44,182 | 44,100 | 38,534（24.6 KiB） | 1,488（81 + 1,406 + 1） | **-96.63%** | 20.00 MiB → 4.97 MiB（5.02 → 1.94 MiB gz） |
 | `ons-v8158-1`（大图书馆的牧羊人） | 40,493 | 40,376 | 30,705（85.1 KiB） | 2,813（208 + 2,604 + 1） | **-93.03%** | 18.35 MiB → 4.56 MiB（4.61 → 1.79 MiB gz） |
 
+同时对 `public/player/registry.mjs` 登记的全部 **94 部四引擎作品** 做了只读公开清单全量扫描（40 部公开可读、54 部需登录鉴权）：
+
+| 引擎 | 登记总数 | 公开可读数 | 256 KiB 对象数降幅区间 | 关键观察 |
+| --- | ---: | ---: | --- | --- |
+| **ONS** | 26 | 4 | **-93.03% ~ -99.58%** | 语音数字序占比 99.8%~100%，零调参直接适配 |
+| **Artemis** | 42 | 22 | **-75.64% ~ -95.80%** | 默认 256 KiB 全面适用；`artemis-v27449-1`（常轨脱离Creative）有 1,976 条语音在 256~512 KiB，可按需 `--small-max 393216`；`.sli` 已与音频同组聚簇 |
+| **Ren'Py** | 15 | 7 | **-92.44% ~ -98.83%**（1 部例外 -39.44%） | `renpy-v50789-1`（星之旅途 后日谈）仅 615 文件且多为未压缩 WAV/大图，适合跳过打包保留直读 |
+| **Tyrano** | 11 | 7 | **-90.12% ~ -97.75%** | 清单含 51~66 个 `.js/.html`，离线打包器已强制排除可执行扩展名不入 Pack |
+| **合计** | **94** | **40** | **整体 -91.77%**（635,591 → 52,307 对象） | 39/40 部高度适配；仅重打包 ~29.8% 总字节，~70.2% 大文件零重传 |
+
 同时已在真实 Chromium（`sandbox="allow-scripts"`、`Origin: null`）内对线上固定 CDN `https://wvn-s3-zi0.saop.cc/{sha256}.bin` 完成只读跨域 Range `206` 实测，确认 `Access-Control-Allow-Origin: *`、`Cross-Origin-Resource-Policy: cross-origin`、`Content-Range` 暴露与精准字节切片均已就绪（见 `tests/pack-browser.browser.mjs`）。
 
 ### 4.2 真实 Chromium + IndexedDB 端到端切换前后对比
@@ -156,5 +166,5 @@ node --import @oxc-node/core/register scripts/bind-version-packs.ts \
 
 ## 5. 安全边界与后续多引擎演进
 
-- **零放松红线**：继续保持 `sandbox="allow-scripts"`、不透明 `Origin: null`、绑定 iframe / nonce / 版本的 MessagePort 只读代理、无 Service Worker、无 `allow-same-origin`；所有公共资源及静态清单请求均强制 `credentials: 'omit'` 与 `redirect: 'error'`，异常或残缺 Range 响应绝不写入缓存。
-- **多引擎复用路径**：`public/player/pack-manifest.mjs`、`wvn_version_pack_bindings` 与 `scripts/migration/pack-cas.mjs` 均与引擎解耦（清单携带 `engine` 与每路径独立 `mime`）。后续接入 Ren'Py、Artemis、Tyrano 时，只需在各引擎的只读代理层复用 `readCasManifest` 与页对齐 Range 读取器，并按引擎目录约定调整 `classifyAndOrderEntries` 的启动/顺序聚簇规则即可。
+- **零放松红线**：继续保持 `sandbox="allow-scripts"`、不透明 `Origin: null`、绑定 iframe / nonce / 版本的 MessagePort 只读代理、无 Service Worker、无 `allow-same-origin`；所有公共资源及静态清单请求均强制 `credentials: 'omit'` 与 `redirect: 'error'`，异常或残缺 Range 响应绝不写入缓存。离线打包器 [`classifyAndOrderEntries`](../scripts/migration/pack-cas.mjs) 显式禁止 `.js/.mjs/.cjs/.html/.htm/.wasm/.svg/.py/.exe/.ps1` 进入 Packfile，确保持久页缓存只存纯数据资源。
+- **多引擎复用路径**：`public/player/pack-manifest.mjs`、`wvn_version_pack_bindings` 与 `scripts/migration/pack-cas.mjs` 均与引擎解耦（清单携带 `engine` 与每路径独立 `mime`，并已将 Artemis `.sli` 语音伴随文件纳入音频同组聚簇）。后续接入 Ren'Py、Artemis、Tyrano 时，只需补充对应引擎的文件列表提取器并在只读代理层复用 `readCasManifest` 与页对齐 Range 读取器（注：Ren'Py 存在如 `renpy-v7738-1` 的 `game/cg/sys/phone/sma_num_#.png`，接入时需在路径校验放行图片中的 `#`）。

@@ -8,20 +8,24 @@ import { buildHybridPacks, verifyHybridPacks, classifyAndOrderEntries } from '..
 
 const sha = data => createHash('sha256').update(data).digest('hex');
 
-test('classifyAndOrderEntries clusters voice files in natural numeric order and keeps large files direct', () => {
+test('classifyAndOrderEntries clusters voice + .sli sidecars in natural numeric order and keeps large or executable files direct', () => {
   const items = [
     { path: 'voice/10.ogg', bytes: 1000, lazyload: true },
+    { path: 'voice/2.ogg.sli', bytes: 120, lazyload: true },
     { path: 'voice/2.ogg', bytes: 1000, lazyload: true },
     { path: 'voice/1.ogg', bytes: 1000, lazyload: true },
     { path: 'cg/bg1.png', bytes: 2000, lazyload: true },
     { path: 'bgm/big.ogg', bytes: 300000, lazyload: true },
+    { path: 'data/others/plugin/live2d.js', bytes: 8000, lazyload: false },
+    { path: 'credits.html', bytes: 4000, lazyload: true },
+    { path: 'engine.wasm', bytes: 50000, lazyload: false },
     { path: 'envdata', bytes: 128, lazyload: true },
     { path: '0.txt', bytes: 5000, lazyload: false },
   ];
   const { bootSmall, streamSmall, direct } = classifyAndOrderEntries(items, { smallFileMaxBytes: 262144 });
   assert.deepEqual(bootSmall.map(i => i.path), ['0.txt', 'envdata']);
-  assert.deepEqual(streamSmall.map(i => i.path), ['voice/1.ogg', 'voice/2.ogg', 'voice/10.ogg', 'cg/bg1.png']);
-  assert.deepEqual(direct.map(i => i.path), ['bgm/big.ogg']);
+  assert.deepEqual(streamSmall.map(i => i.path), ['voice/1.ogg', 'voice/2.ogg', 'voice/2.ogg.sli', 'voice/10.ogg', 'cg/bg1.png']);
+  assert.deepEqual(direct.map(i => i.path), ['bgm/big.ogg', 'credits.html', 'data/others/plugin/live2d.js', 'engine.wasm']);
 });
 
 test('buildHybridPacks supports dry-run, idempotent apply, zero large-file reupload, same-SHA distinct MIME, and byte-level verify', async () => {
