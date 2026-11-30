@@ -521,6 +521,9 @@ async function main() {
     console.log(JSON.stringify(report, null, 2));
     return;
   }
+  if (values.apply && !values['engine-files']) {
+    throw Error('--apply 模式必须提供 --engine-files（可由 /api/player/<pilot>/resources 导出 .engineResources）');
+  }
   let engineResources;
   if (values['engine-files']) {
     engineResources = JSON.parse(await readFile(resolve(values['engine-files']), 'utf8'));

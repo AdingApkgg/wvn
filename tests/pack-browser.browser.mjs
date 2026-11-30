@@ -16,7 +16,8 @@ function makeBytes(length, seed) {
 }
 function chromeLaunchOptions() {
   const opts = { headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] };
-  if (existsSync('/usr/bin/google-chrome')) opts.executablePath = '/usr/bin/google-chrome';
+  const candidate = process.env.WG_CHROME_PATH || ['/usr/bin/google-chrome', '/usr/bin/chromium'].find(p => existsSync(p));
+  if (candidate) opts.executablePath = candidate;
   return opts;
 }
 
@@ -425,11 +426,13 @@ test('real Chromium opaque sandbox (Origin: null) + MessagePort + IndexedDB + Ra
   const localProbe = report.probeResult.probes.find(p => p.url === localPackUrl);
   assert.equal(localProbe.ok, true, 'Origin: null local CORS Range 206 failed: ' + JSON.stringify(localProbe));
   assert.equal(localProbe.status, 206);
-  // Live CDN Range 206 from Origin: null MUST succeed
-  const liveProbe = report.probeResult.probes.find(p => p.url === LIVE_WASM_URL);
-  assert.equal(liveProbe.ok, true, 'Origin: null live CDN Range 206 failed: ' + JSON.stringify(liveProbe));
-  assert.equal(liveProbe.status, 206);
-  assert.match(liveProbe.contentRange, /^bytes 0-63\/\d+$/);
+  // Live CDN Range 206 from Origin: null MUST succeed (opt-out via WG_LIVE_CDN_PROBE=0 for offline CI)
+  if (process.env.WG_LIVE_CDN_PROBE !== '0') {
+    const liveProbe = report.probeResult.probes.find(p => p.url === LIVE_WASM_URL);
+    assert.equal(liveProbe.ok, true, 'Origin: null live CDN Range 206 failed: ' + JSON.stringify(liveProbe));
+    assert.equal(liveProbe.status, 206);
+    assert.match(liveProbe.contentRange, /^bytes 0-63\/\d+$/);
+  }
 
   // Boot pack & cross-page concurrent voices verified SHA-256 byte-for-byte
   assert.equal(report.bootRes.ok, true, report.bootRes.error);

@@ -20,7 +20,8 @@ function percentile(sorted, p) {
 }
 function chromeLaunchOptions() {
   const opts = { headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] };
-  if (existsSync('/usr/bin/google-chrome')) opts.executablePath = '/usr/bin/google-chrome';
+  const candidate = process.env.WG_CHROME_PATH || ['/usr/bin/google-chrome', '/usr/bin/chromium'].find(p => existsSync(p));
+  if (candidate) opts.executablePath = candidate;
   return opts;
 }
 

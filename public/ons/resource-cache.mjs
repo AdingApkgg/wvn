@@ -267,7 +267,7 @@ export function createOnsResourceSession({plan,store=null,fetcher=globalThis.fet
   flight.listeners.add(listener);
   try{return await flight.promise}finally{flight.listeners.delete(listener)}
  }
- async function readPacked(resource,mode,signal,notify){
+ async function readPacked(resource,mode,notify){
   const pack=plan.packs.get(resource.pack.id);if(!pack)throw Error('Pack 未登记');
   if(resource.bytes===0){
    if(resource.sha256!==EMPTY_SHA256)throw Error('空资源摘要无效');
@@ -317,7 +317,7 @@ export function createOnsResourceSession({plan,store=null,fetcher=globalThis.fet
  }
  async function read(key,mode,signal,notify){
   check();await initial;const resource=plan.resources.get(key);if(!resource)throw Error('资源未登记');
-  if(resource.pack&&plan.packs)return readPacked(resource,mode,signal,notify);
+  if(resource.pack&&plan.packs)return readPacked(resource,mode,notify);
   if(resource.bytes===0&&resource.sha256===EMPTY_SHA256){stats.hits++;publish();return {data:new Uint8Array(0),...(resource.contentType?{contentType:resource.contentType}:{}),source:'cache'}}
   let row=writes.get(resource.key);if(!row)try{row=await store?.get(resource.key)}catch{stats.available=false}
   check();

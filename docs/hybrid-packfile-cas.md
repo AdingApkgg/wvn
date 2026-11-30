@@ -19,7 +19,16 @@
 
 所有离线工具默认**只读预演（dry-run）**，显式传入 `--apply` 才会落盘或写入数据库；`pack-cas.mjs` 通过暂存文件 + 硬链接防覆盖保证幂等性，且绝不重复写出 `> 256 KiB` 的大文件。
 
-### 步骤 1：只读预演拼包分布
+### 步骤 1：导出引擎元数据并只读预演拼包分布
+
+先从现网接口导出精确的 `engineResources`（`--apply` 会强制校验此文件，避免写入占位字节数）及当前 `versionId` / `inventorySha256`：
+
+```bash
+curl -fsS https://wg.saop.cc/api/player/clannad/resources | jq '.engineResources' > /tmp/ons-engine-files.json
+curl -fsS https://wg.saop.cc/api/player/clannad/resources | jq '{versionId, inventorySha256}'
+```
+
+执行只读预演（不写盘）：
 
 ```bash
 node scripts/migration/pack-cas.mjs \
@@ -27,11 +36,10 @@ node scripts/migration/pack-cas.mjs \
   --pilot clannad \
   --version <versionId> \
   --inventory <64位inventorySha256> \
-  --title "CLANNAD" \
-  --engine onscripteryuri
+  --engine-files /tmp/ons-engine-files.json
 ```
 
-核对标准输出 JSON 中的 `packCount`、`bootPacks`、`streamPacks`、`directEntries`、`manifestSha256`、`manifestBytes` 与 `entryCount`。
+核对标准输出 JSON 中的 `packCount`、`bootPackCount`、`streamPackCount`、`directLargeObjects`、`manifestSha256`、`manifestBytes` 与 `entryCount`。
 
 ### 步骤 2：生成 Packfile 与静态清单对象
 
@@ -42,8 +50,7 @@ node scripts/migration/pack-cas.mjs \
   --pilot clannad \
   --version <versionId> \
   --inventory <64位inventorySha256> \
-  --title "CLANNAD" \
-  --engine onscripteryuri \
+  --engine-files /tmp/ons-engine-files.json \
   --apply
 ```
 
@@ -66,8 +73,8 @@ node scripts/migration/pack-cas.mjs \
 先预演：
 
 ```bash
-WVN_CATALOG_DATABASE_URL="$WVN_CATALOG_DATABASE_URL" \
-WVN_RESOURCE_DATABASE_URL="$WVN_RESOURCE_DATABASE_URL" \
+WG_DATABASE_URL="$WG_DATABASE_URL" \
+WG_RESOURCE_DATABASE_URL="$WG_RESOURCE_DATABASE_URL" \
 node --import @oxc-node/core/register scripts/bind-version-packs.ts \
   --version <versionId> \
   --namespace <namespace> \

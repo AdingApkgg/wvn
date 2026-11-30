@@ -16,7 +16,8 @@ const runFile = promisify(execFile);
 test('PostgreSQL 008-version-pack-bindings supports canary binding, enable/disable rollback, and CLI dry-run/apply', async () => {
   const pg = await postgresFixture();
   try {
-    const clannad = findPilot('clannad')!;
+    const clannad = findPilot('clannad');
+    assert(clannad, 'clannad pilot must exist');
     const catalog = new Store(pg.db);
     await catalog.seed({
       snapshotAt: new Date().toISOString(),
@@ -121,9 +122,11 @@ test('PostgreSQL 008-version-pack-bindings supports canary binding, enable/disab
     ], { env: cliEnv });
     assert.equal((await versions.findPackBinding(clannad.versionId))?.enabled, true);
 
-    const work = (await catalog.get('v4', true))!;
+    const work = await catalog.get('v4', true);
+    assert(work, 'seeded work must exist');
     await catalog.editWork('v4', work.revision, { defaultVersionId: null });
-    const ver = (await catalog.raw(clannad.versionId))!;
+    const ver = await catalog.raw(clannad.versionId);
+    assert(ver, 'seeded version must exist');
     await catalog.editVersion(ver.id, ver.revision, { status: 'hidden' });
     assert.equal(await versions.findPackBinding(clannad.versionId), undefined);
     assert.equal((await app.request('/api/player/clannad/resources')).status, 404);

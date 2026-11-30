@@ -45,7 +45,7 @@ async function sha256Hex(bytes) {
 }
 
 export function validatePackPointer(pointer, entry) {
-  if (!pointer || pointer.schema !== 1 || pointer.delivery !== 'cas-pack'
+  if (pointer?.schema !== 1 || pointer.delivery !== 'cas-pack'
     || pointer.pilot !== entry.id || pointer.versionId !== entry.versionId
     || !validVersionId(pointer.versionId) || !SHA256.test(pointer.inventorySha256)
     || pointer.resourceOrigin !== casOrigin) {
