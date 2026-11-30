@@ -43,3 +43,39 @@ test('media aliases are limited to the selected game and preserve original logic
  const r=await f.app.request('/api/player/'+id+'/resources');assert.equal(r.status,200);const d=await r.json();assert.equal(d.resources.length,f.rows.length);assert.equal(f.dependencies.filter(p=>p.startsWith('releases/20261027-01/media/')).length,f.rows.length);assert.deepEqual(d.resources.map((r:{path:string})=>r.path),f.rows.map(r=>r.path));
  f.revokeShared();assert.equal((await f.app.request('/api/player/'+id+'/resources')).status,404);
 });
+
+test('pack-enabled versions return compact cas-pack pointer without paginating resources and honor kill-switch/allowlist rollback',async()=>{
+ const manifestSha='d'.repeat(64);
+ const source=JSON.stringify({args:[],files:[{path:'数据/空 格#%.png',lazyload:false}]});
+ const rows=[row('数据/空 格#%.png')];
+ let packEnabled=true, manifestScans=0;
+ const versions={
+  manifest:async(version:string)=>{manifestScans++;return {versionId:version,inventorySha256:inventory,resources:rows,nextCursor:null};},
+  findPackBinding:async(version:string)=>packEnabled?{versionId:version,namespace:'snapshot',inventorySha256:inventory,manifestSha256:manifestSha,manifestBytes:12345,pageBytes:524288,smallFileMaxBytes:262144,packCount:4,entryCount:200,enabled:true}:undefined,
+ };
+ const resources={manifest:async()=>({}),findByOriginalPath:async(_ns:string,path:string)=>{const result=row(path);if(path.endsWith('onsyuri.wasm')){result.sha256='64ed1e7b9e92aa83b8106227d6095b3ab951e2bed75ac4bb8ed43f044737de04';result.url=`https://wvn-s3-zi0.saop.cc/${result.sha256}.bin`;}return result;}};
+ const document={schema:1,entries:{clannad:{source,bytes:Buffer.byteLength(source),sha1:createHash('sha1').update(source).digest('hex')}}};
+
+ // Enabled pack binding -> returns compact cas-pack pointer with ZERO per-file DB manifest scans!
+ const app=createCasManifestApp(new CasManifestService(versions as never,resources as never,{document,namespace:'snapshot',inventorySha256:inventory,engineReleaseId:RENPY_RELEASE,packRollout:{allowedPilots:['clannad']}}));
+ const res=await app.request('/api/player/clannad/resources');
+ assert.equal(res.status,200);
+ const pointer=await res.json();
+ assert.equal(pointer.delivery,'cas-pack');
+ assert.equal(pointer.packManifest.sha256,manifestSha);
+ assert.equal(pointer.packManifest.url,`https://wvn-s3-zi0.saop.cc/${manifestSha}.bin`);
+ assert.equal(pointer.engineResources.files.length,2);
+ assert.equal(manifestScans,0,'pack-enabled version must not paginate wvn_resources');
+
+ // Kill-switch immediately reverts to legacy single-file CAS delivery
+ const killed=createCasManifestApp(new CasManifestService(versions as never,resources as never,{document,namespace:'snapshot',inventorySha256:inventory,engineReleaseId:RENPY_RELEASE,packRollout:{disabled:true}}));
+ const fallback=await (await killed.request('/api/player/clannad/resources')).json();
+ assert.equal(fallback.delivery,'cas');
+ assert.equal(fallback.ons.files.length,1);
+ assert(manifestScans>0);
+
+ // Disabling per-version pack binding also reverts to delivery='cas'
+ packEnabled=false;
+ const reverted=await (await app.request('/api/player/clannad/resources')).json();
+ assert.equal(reverted.delivery,'cas');
+});

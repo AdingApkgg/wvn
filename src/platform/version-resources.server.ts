@@ -14,10 +14,39 @@ CREATE TABLE wvn_version_resources(
   path_prefix text COLLATE "C" NOT NULL CHECK(length(path_prefix) BETWEEN 1 AND 4096 AND right(path_prefix,1)='/'),
   created_at timestamptz NOT NULL DEFAULT now()
 );
+` }, { id: '008-version-pack-bindings', sql: `
+CREATE TABLE wvn_version_pack_bindings(
+  version_id text PRIMARY KEY REFERENCES wvn_version_resources(version_id),
+  namespace text NOT NULL REFERENCES wvn_resource_snapshots(namespace),
+  inventory_sha256 text NOT NULL CHECK(inventory_sha256 ~ '^[0-9a-f]{64}$'),
+  manifest_sha256 text NOT NULL CHECK(manifest_sha256 ~ '^[0-9a-f]{64}$'),
+  manifest_bytes bigint NOT NULL CHECK(manifest_bytes BETWEEN 1 AND 33554432),
+  page_bytes integer NOT NULL CHECK(page_bytes BETWEEN 65536 AND 4194304 AND (page_bytes & (page_bytes - 1)) = 0),
+  small_file_max_bytes integer NOT NULL CHECK(small_file_max_bytes BETWEEN 1024 AND 4194304),
+  pack_count integer NOT NULL CHECK(pack_count BETWEEN 1 AND 4096),
+  entry_count integer NOT NULL CHECK(entry_count BETWEEN 1 AND 60000),
+  enabled boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
 ` }];
 
 type Binding = { versionId: string; namespace: string; inventorySha256: string; prefix: string };
+export type VersionPackBinding = {
+  versionId: string;
+  namespace: string;
+  inventorySha256: string;
+  manifestSha256: string;
+  manifestBytes: number;
+  pageBytes: number;
+  smallFileMaxBytes: number;
+  packCount: number;
+  entryCount: number;
+  enabled: boolean;
+};
+export type BindPackInput = Omit<VersionPackBinding, 'enabled'> & { enabled?: boolean; replaceManifest?: boolean };
 const fields = `r.key::text AS key,r.sha256,o.bytes,COALESCE(o.http_content_type,r.content_type) AS "contentType",r.original_path AS "originalPath"`;
+function isPowerOfTwo(value: number) { return Number.isSafeInteger(value) && value > 0 && (value & (value - 1)) === 0; }
 export class VersionResources {
   readonly ready: Promise<void>;
   constructor(private readonly catalog: Store, private readonly resources: ResourceRepository) {
@@ -37,6 +66,64 @@ export class VersionResources {
       if (actual?.namespace !== input.namespace || actual.inventory_sha256 !== input.inventorySha256 || actual.path_prefix !== input.prefix)
         throw new ResourceRequestError('Version resource binding is immutable');
     });
+  }
+  async bindPack(input: BindPackInput): Promise<VersionPackBinding> {
+    await this.ready;
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(input.versionId) || !validNamespace(input.namespace) || !SHA256.test(input.inventorySha256)
+      || !SHA256.test(input.manifestSha256) || !Number.isSafeInteger(input.manifestBytes) || input.manifestBytes < 1 || input.manifestBytes > 33554432
+      || !isPowerOfTwo(input.pageBytes) || input.pageBytes < 65536 || input.pageBytes > 4194304
+      || !Number.isSafeInteger(input.smallFileMaxBytes) || input.smallFileMaxBytes < 1024 || input.smallFileMaxBytes > 4194304
+      || !Number.isSafeInteger(input.packCount) || input.packCount < 1 || input.packCount > 4096
+      || !Number.isSafeInteger(input.entryCount) || input.entryCount < 1 || input.entryCount > 60000) {
+      throw new ResourceRequestError('Invalid version pack binding');
+    }
+    if ((await this.catalog.raw(input.versionId))?.status !== 'published') throw new ResourceRequestError('Published version required');
+    const enabled = input.enabled === true;
+    return this.resources.db.transaction(async () => {
+      const base = await this.resources.db.prepare(`SELECT b.namespace,b.inventory_sha256 FROM wvn_version_resources b
+        JOIN wvn_resource_snapshots s ON s.namespace=b.namespace AND s.inventory_sha256=b.inventory_sha256 AND s.published
+        WHERE b.version_id=$1`).get(input.versionId);
+      if (!base || base.namespace !== input.namespace || base.inventory_sha256 !== input.inventorySha256)
+        throw new ResourceRequestError('Matching published version resource binding required');
+      const existing = await this.resources.db.prepare('SELECT * FROM wvn_version_pack_bindings WHERE version_id=$1').get(input.versionId);
+      if (existing) {
+        const same = existing.namespace === input.namespace && existing.inventory_sha256 === input.inventorySha256
+          && existing.manifest_sha256 === input.manifestSha256 && Number(existing.manifest_bytes) === input.manifestBytes
+          && Number(existing.page_bytes) === input.pageBytes && Number(existing.small_file_max_bytes) === input.smallFileMaxBytes
+          && Number(existing.pack_count) === input.packCount && Number(existing.entry_count) === input.entryCount;
+        if (!same && !input.replaceManifest) throw new ResourceRequestError('Version pack binding conflict');
+        const nextEnabled = input.enabled !== undefined ? enabled : Boolean(existing.enabled);
+        await this.resources.db.prepare(`UPDATE wvn_version_pack_bindings
+          SET manifest_sha256=$2,manifest_bytes=$3,page_bytes=$4,small_file_max_bytes=$5,pack_count=$6,entry_count=$7,enabled=$8,updated_at=now()
+          WHERE version_id=$1`).run(input.versionId, input.manifestSha256, input.manifestBytes, input.pageBytes, input.smallFileMaxBytes, input.packCount, input.entryCount, nextEnabled);
+        return { versionId: input.versionId, namespace: input.namespace, inventorySha256: input.inventorySha256, manifestSha256: input.manifestSha256, manifestBytes: input.manifestBytes, pageBytes: input.pageBytes, smallFileMaxBytes: input.smallFileMaxBytes, packCount: input.packCount, entryCount: input.entryCount, enabled: nextEnabled };
+      }
+      await this.resources.db.prepare(`INSERT INTO wvn_version_pack_bindings(version_id,namespace,inventory_sha256,manifest_sha256,manifest_bytes,page_bytes,small_file_max_bytes,pack_count,entry_count,enabled)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`).run(input.versionId, input.namespace, input.inventorySha256, input.manifestSha256, input.manifestBytes, input.pageBytes, input.smallFileMaxBytes, input.packCount, input.entryCount, enabled);
+      return { versionId: input.versionId, namespace: input.namespace, inventorySha256: input.inventorySha256, manifestSha256: input.manifestSha256, manifestBytes: input.manifestBytes, pageBytes: input.pageBytes, smallFileMaxBytes: input.smallFileMaxBytes, packCount: input.packCount, entryCount: input.entryCount, enabled };
+    });
+  }
+  async setPackEnabled(versionId: string, enabled: boolean): Promise<VersionPackBinding | undefined> {
+    await this.ready;
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(versionId)) throw new ResourceRequestError('Invalid version');
+    const row = await this.resources.db.prepare(`UPDATE wvn_version_pack_bindings SET enabled=$2,updated_at=now()
+      WHERE version_id=$1 RETURNING version_id AS "versionId",namespace,inventory_sha256 AS "inventorySha256",
+      manifest_sha256 AS "manifestSha256",manifest_bytes AS "manifestBytes",page_bytes AS "pageBytes",
+      small_file_max_bytes AS "smallFileMaxBytes",pack_count AS "packCount",entry_count AS "entryCount",enabled`).get<VersionPackBinding>(versionId, enabled);
+    return row ? { ...row, manifestBytes: Number(row.manifestBytes), pageBytes: Number(row.pageBytes), smallFileMaxBytes: Number(row.smallFileMaxBytes), packCount: Number(row.packCount), entryCount: Number(row.entryCount), enabled: Boolean(row.enabled) } : undefined;
+  }
+  async findPackBinding(versionId: string): Promise<VersionPackBinding | undefined> {
+    await this.ready;
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(versionId)) throw new ResourceRequestError('Invalid version');
+    if ((await this.catalog.raw(versionId))?.status !== 'published') return;
+    const row = await this.resources.db.prepare(`SELECT p.version_id AS "versionId",p.namespace,p.inventory_sha256 AS "inventorySha256",
+      p.manifest_sha256 AS "manifestSha256",p.manifest_bytes AS "manifestBytes",p.page_bytes AS "pageBytes",
+      p.small_file_max_bytes AS "smallFileMaxBytes",p.pack_count AS "packCount",p.entry_count AS "entryCount",p.enabled
+      FROM wvn_version_pack_bindings p
+      JOIN wvn_version_resources b ON b.version_id=p.version_id AND b.namespace=p.namespace AND b.inventory_sha256=p.inventory_sha256
+      JOIN wvn_resource_snapshots s ON s.namespace=p.namespace AND s.inventory_sha256=p.inventory_sha256 AND s.published
+      WHERE p.version_id=$1 AND p.enabled=true`).get<VersionPackBinding>(versionId);
+    return row ? { ...row, manifestBytes: Number(row.manifestBytes), pageBytes: Number(row.pageBytes), smallFileMaxBytes: Number(row.smallFileMaxBytes), packCount: Number(row.packCount), entryCount: Number(row.entryCount), enabled: Boolean(row.enabled) } : undefined;
   }
   private async binding(versionId: string) {
     await this.ready;
