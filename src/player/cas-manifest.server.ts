@@ -1,12 +1,14 @@
 import {Hono} from 'hono';
 import {createHash} from 'node:crypto';
-import {gzipSync} from 'node:zlib';
+import {promisify} from 'node:util';
+import {gzip} from 'node:zlib';
 import {players} from '../../public/player/registry.mjs';
 import assets from '../../ops/b2/public-assets.mjs';
 import type {VersionResources} from '../platform/version-resources.server.ts';
 import type {ResourceRepository} from '../resources/repository.ts';
 import {ResourceRequestError, SHA256, validMetadata, validNamespace, type Resource} from '../resources/types.ts';
 
+const gzipAsync=promisify(gzip);
 export const RENPY_RELEASE='renpy-5b572ebfa6248cac249cab61f698c967cac82b7d225da7515971b383d0f0a3cf';
 const ORIGIN='https://wvn-s3-zi0.saop.cc', RELEASE='releases/20261027-01/';
 const MAX_ROWS=60000, MAX_BYTES=32*1024*1024;
@@ -44,11 +46,15 @@ export class CasManifestService {
   }while(cursor);
   if(!await this.published())return;
   const aliases=assets.media as Record<string,string>;
-  for(const [alias,file] of Object.entries(aliases)){
-   if(!alias.startsWith(id+'\0'))continue;
-   const relative=alias.slice(id.length+1);if(!/^[0-9a-f]{64}\.mp4$/.test(file))throw Error('Invalid media registration');
-   const matches=[...entries.keys()].filter(path=>path.toLowerCase()===relative);if(matches.length!==1)throw Error('Missing or ambiguous media alias');
-   entries.set(matches[0],await this.dependency(RELEASE+'media/'+file,matches[0]));
+  const gameAliases=Object.entries(aliases).filter(([alias])=>alias.startsWith(id+'\0'));
+  if(gameAliases.length){
+   const byLower=new Map<string,string[]>();
+   for(const path of entries.keys()){const key=path.toLowerCase();const list=byLower.get(key);if(list)list.push(path);else byLower.set(key,[path]);}
+   for(const [alias,file] of gameAliases){
+    const relative=alias.slice(id.length+1);if(!/^[0-9a-f]{64}\.(?:mp4|webm|opus|ogg|webp)$/.test(file))throw Error('Invalid media registration');
+    const matches=byLower.get(relative);if(!matches||matches.length!==1)throw Error('Missing or ambiguous media alias');
+    entries.set(matches[0],await this.dependency(RELEASE+'media/'+file,matches[0]));
+   }
   }
   const engineFiles:Entry[]=[];
   if(kind==='RenPy')for(const file of ['renpy-pre.js','renpy.js','renpy.wasm','renpy.data'])engineFiles.push(await this.dependency(RELEASE+'engines/'+engineId+'/'+file,file));
@@ -87,7 +93,7 @@ export function createCasManifestApp(service:CasManifestService){
   const query=new URL(c.req.url).searchParams;
   if([...query.keys()].some(key=>key!=='engine'||query.getAll(key).length!==1)||query.has('engine')&&!/^[A-Za-z0-9_-]{1,128}$/.test(query.get('engine')!))throw new ResourceRequestError();
   const body=await service.manifest(c.req.param('id'),query.get('engine')??undefined);if(body===undefined)return c.json({error:'not_found'},404);
-  const compressed=acceptsGzip(c.req.header('Accept-Encoding')??'');const data=compressed?new Uint8Array(gzipSync(body)):body;
+  const compressed=acceptsGzip(c.req.header('Accept-Encoding')??'');const data=compressed?new Uint8Array(await gzipAsync(body)):body;
   return new Response(c.req.method==='HEAD'?null:data,{headers:{'cache-control':'no-store, no-transform','content-type':'application/json; charset=utf-8','content-length':String(typeof data==='string'?Buffer.byteLength(data):data.byteLength),'vary':'Accept-Encoding','x-content-type-options':'nosniff',...(compressed?{'content-encoding':'gzip'}:{})}});
  });return app;
 }

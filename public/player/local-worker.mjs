@@ -28,7 +28,7 @@ function localWorkerRuntime(config,port,nonce,plan){
  }
  port.onmessage=({data})=>{
   if(data?.nonce!==nonce||data.plan!==plan)return;
-  if(data.type==='files'){for(const [k,v]of data.entries)mappings.set(k,v);for(const [k,v]of data.files){files.set(k,v);owned.add(k)}for(const [k,v]of data.inline)inline.set(k,v);return}
+  if(data.type==='files'){for(const [k,v]of data.entries)mappings.set(k,v);for(const [k,v]of data.fallbacks??[])fallbacks.set(k,v);for(const [k,v]of data.files){files.set(k,v);owned.add(k)}for(const [k,v]of data.inline)inline.set(k,v);return}
   const task=pending.get(data.id);if(!task)return;pending.delete(data.id);data.ok?task.resolve(data):task.reject(Error(data.error??'Public resource read failed'));
  };
  self.fetch=async(input,options)=>{
@@ -37,12 +37,17 @@ function localWorkerRuntime(config,port,nonce,plan){
   const method=String(options?.method??input?.method??'GET').toUpperCase();if(!['GET','HEAD'].includes(method))throw Error('Cached resources are read only');
   const range=byteRange(file.size,new Headers(options?.headers??input?.headers));let stream=null;
   if(method==='GET'&&range.status!==416&&range.bytes){
-   const response=await request('open',{url:target,start:range.start,end:range.end}),readId=response.readId;
-   const stop=()=>{void request('cancel',{readId}).catch(()=>{})};let streamController;
-   const abort=()=>{stop();streamController?.error(signal.reason??new DOMException('Resource cancelled','AbortError'))};
-   if(signal?.aborted){stop();signal.throwIfAborted()}
-   stream=new ReadableStream({start(controller){streamController=controller},async pull(controller){try{signal?.throwIfAborted();const chunk=await request('read',{readId});signal?.throwIfAborted();if(chunk.done){signal?.removeEventListener('abort',abort);controller.close()}else controller.enqueue(chunk.bytes)}catch(error){signal?.removeEventListener('abort',abort);stop();controller.error(error)}},cancel(){signal?.removeEventListener('abort',abort);stop()}});
-   signal?.addEventListener('abort',abort,{once:true});
+   const cached=inline.get(target);
+   if(cached){
+    stream=cached.subarray(range.start,range.end+1);
+   }else{
+    const response=await request('open',{url:target,start:range.start,end:range.end}),readId=response.readId;
+    const stop=()=>{void request('cancel',{readId}).catch(()=>{})};let streamController;
+    const abort=()=>{stop();streamController?.error(signal.reason??new DOMException('Resource cancelled','AbortError'))};
+    if(signal?.aborted){stop();signal.throwIfAborted()}
+    stream=new ReadableStream({start(controller){streamController=controller},async pull(controller){try{signal?.throwIfAborted();const chunk=await request('read',{readId});signal?.throwIfAborted();if(chunk.done){signal?.removeEventListener('abort',abort);controller.close()}else controller.enqueue(chunk.bytes)}catch(error){signal?.removeEventListener('abort',abort);stop();controller.error(error)}},cancel(){signal?.removeEventListener('abort',abort);stop()}});
+    signal?.addEventListener('abort',abort,{once:true});
+   }
   }
   const response=new NativeResponse(stream,{status:range.status,headers:resourceHeaders(file,range)});Object.defineProperty(response,'url',{value:input instanceof NativeRequest?input.url:String(input)});return response;
  };
@@ -66,10 +71,10 @@ function localWorkerRuntime(config,port,nonce,plan){
    const s=states.get(this);if(!s)return send.call(this,body);if(s.active)throw new DOMException('Request already sent','InvalidStateError');s.active=true;
    const type=this.responseType,current=()=>states.get(this)===s&&!s.aborted,emit=name=>this.dispatchEvent(new Event(name));
    for(const key of shadow)Object.defineProperty(this,key,{configurable:true,get:()=>{if(key==='responseText'&&!['','text'].includes(type))throw new DOMException('Response is not text','InvalidStateError');return key==='responseURL'?s.target:key==='responseText'?s.text??'':key==='response'?s.value??null:key==='statusText'?s.status===206?'Partial Content':s.status===200?'OK':'':s[key]}});
-   const finish=(bytes,range)=>{
+   const finish=(bytes,range,ownedBuffer=false)=>{
     if(!current())return;s.result={headers:resourceHeaders(s.file,range)};s.status=range.status;
     if(s.async){s.readyState=2;emit('readystatechange');if(!current())return;s.readyState=3;emit('readystatechange');if(!current())return}
-    if(type==='blob')s.value=new Blob([bytes],{type:s.file.type});else if(type==='arraybuffer')s.value=bytes.slice().buffer;else{
+    if(type==='blob')s.value=new Blob([bytes],{type:s.file.type});else if(type==='arraybuffer')s.value=ownedBuffer&&bytes.byteOffset===0&&bytes.byteLength===bytes.buffer.byteLength?bytes.buffer:bytes.slice().buffer;else{
      const charset=/charset\s*=\s*([\w-]+)/i.exec(s.mime??s.file.type)?.[1]??'utf-8';
      if(charset.toLowerCase()==='x-user-defined'){const pieces=[];for(let at=0;at<bytes.length;at+=16384)pieces.push(String.fromCharCode(...Array.from(bytes.subarray(at,at+16384),v=>v<128?v:v+0xf700)));s.text=pieces.join('')}
      else s.text=new TextDecoder(charset).decode(bytes);
@@ -78,8 +83,8 @@ function localWorkerRuntime(config,port,nonce,plan){
     this.dispatchEvent(new ProgressEvent('progress',{lengthComputable:true,loaded:bytes.length,total:bytes.length}));s.readyState=4;s.active=false;emit('readystatechange');if(current()){emit('load');emit('loadend')}
    };
    const range=byteRange(s.file.size,s.headers);
-   if(!s.async){finish(s.method==='HEAD'||range.status===416?new Uint8Array():s.bytes.subarray(range.start,range.end+1),range);return}
-   s.controller=new AbortController();void self.fetch(s.target,{method:s.method,headers:s.headers,signal:s.controller.signal}).then(r=>r.arrayBuffer()).then(value=>finish(new Uint8Array(value),range)).catch(()=>{if(current()){s.status=0;s.readyState=4;s.active=false;emit('readystatechange');emit('error');emit('loadend')}});
+   if(!s.async){finish(s.method==='HEAD'||range.status===416?new Uint8Array():s.bytes.subarray(range.start,range.end+1),range,false);return}
+   s.controller=new AbortController();void self.fetch(s.target,{method:s.method,headers:s.headers,signal:s.controller.signal}).then(r=>r.arrayBuffer()).then(value=>finish(new Uint8Array(value),range,true)).catch(()=>{if(current()){s.status=0;s.readyState=4;s.active=false;emit('readystatechange');emit('error');emit('loadend')}});
   };
   proto.abort=function(){const s=states.get(this);if(!s)return abort.call(this);const active=s.active;s.aborted=true;s.controller?.abort();s.active=false;s.status=0;s.value=null;s.text='';s.readyState=0;abort.call(this);if(active){this.dispatchEvent(new Event('readystatechange'));this.dispatchEvent(new ProgressEvent('abort'));this.dispatchEvent(new ProgressEvent('loadend'))}};
   const credentials=Object.getOwnPropertyDescriptor(proto,'withCredentials');if(credentials?.set)Object.defineProperty(proto,'withCredentials',{...credentials,set(){credentials.set.call(this,false)}});

@@ -18,7 +18,7 @@ export function registerDirectB2Resources(app:Hono,{document,origin,engineReleas
   if('runtimeKind' in player){html.set(player.id,isolateEntry(row.source,player.id,{resourceOrigin:b2ResourceOrigin,bootstrapOrigin:origin,cas}));continue;}
   const raw=JSON.parse(row.source);if(!Array.isArray(raw.files)||raw.files.length>60000||!Array.isArray(raw.args)||raw.args.length)throw Error('Invalid ONS control manifest');
   const paths=new Set<string>();const files=raw.files.filter((f:{path:string})=>!/(^|\/)\.nomedia$/.test(f.path)).map((f:{path:string;url?:string;lazyload?:boolean})=>{
-   if(!validPath(f.path.replaceAll('#','a').replace(/(^|\/)\.([^/.]+\.ogg)$/i,'$1$2'))||paths.has(f.path)||f.url&&f.url!==f.path&&f.url!=='./'+f.path||f.lazyload!==undefined&&typeof f.lazyload!=='boolean')throw Error('Unsafe public control path');
+   if(!validPath(f.path.replaceAll('#','a').replace(/(^|\/)\.([^/.]+\.(?:ogg|opus))$/i,'$1$2'))||paths.has(f.path)||f.url&&f.url!==f.path&&f.url!=='./'+f.path||f.lazyload!==undefined&&typeof f.lazyload!=='boolean')throw Error('Unsafe public control path');
    paths.add(f.path);return {path:f.path,lazyload:f.lazyload??true,url:b2ResourceOrigin+'/__ons/data/'+player.id+'/'+f.path.split('/').map(encodeURIComponent).join('/')};
   });
   const body=JSON.stringify({pilot:player.id,title:player.title,versionId:player.versionId,engine:player.engine,gamedir:'/game',savedir:'/save',args:[],resourceOrigin:b2ResourceOrigin,files});
