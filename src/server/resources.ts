@@ -12,17 +12,31 @@ const mime: Record<string, string> = {
   ".png": "image/png",
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".bmp": "image/bmp",
   ".webp": "image/webp",
+  ".avif": "image/avif",
   ".svg": "image/svg+xml",
   ".ico": "image/x-icon",
   ".ogg": "audio/ogg",
+  ".opus": "audio/ogg; codecs=opus",
   ".mp3": "audio/mpeg",
+  ".wav": "audio/wav",
+  ".m4a": "audio/mp4",
+  ".flac": "audio/flac",
+  ".weba": "audio/webm",
   ".mp4": "video/mp4",
+  ".m4v": "video/mp4",
   ".webm": "video/webm",
   ".ogv": "video/ogg",
+  ".woff": "font/woff",
   ".woff2": "font/woff2",
   ".ttf": "font/ttf",
+  ".otf": "font/otf",
 };
+export function mediaMimeType(filePath: string): string {
+  return mime[extname(filePath).toLowerCase()] ?? "application/octet-stream";
+}
 export function insideRoot(
   base: string,
   target: string,
@@ -46,7 +60,7 @@ export async function fileResponse(
       /[\\%\u0000-\u001f]/.test(decoded) ||
       decoded
         .split("/")
-        .some((x, i, parts) => x === "." || x === ".." || (x.startsWith(".") && !(allowListedHiddenOgg && i === parts.length - 1 && /^\.[^.]+\.ogg$/i.test(x)))) ||
+        .some((x, i, parts) => x === "." || x === ".." || (x.startsWith(".") && !(allowListedHiddenOgg && i === parts.length - 1 && /^\.[^.]+\.(?:ogg|opus)$/i.test(x)))) ||
       /\.(?:ps1|py|exe|sqlite|db|env)$/i.test(decoded)
     )
       return new Response(null, { status: 404 });
@@ -65,13 +79,13 @@ export async function fileResponse(
     }
     const info = await stat(real);
     if (!info.isFile()) return new Response(null, { status: 404 });
+    const ext = extname(real).toLowerCase();
     const headers = new Headers({
-      "content-type":
-        mime[extname(real).toLowerCase()] ?? "application/octet-stream",
+      "content-type": mime[ext] ?? "application/octet-stream",
       "accept-ranges": "bytes",
       "content-length": String(info.size),
       "cache-control":
-        extname(real) === ".html" ? "no-cache" : "private, max-age=3600",
+        ext === ".html" ? "no-cache" : "private, max-age=3600, no-transform",
       "x-content-type-options": "nosniff",
     });
     let start = 0,

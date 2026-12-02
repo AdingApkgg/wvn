@@ -1,7 +1,9 @@
 import {captureFilesystem} from './emscripten.mjs';
 // 旧 Artemis 的 wget_data 会反复请求字体/图片；只在本次沙箱内复用公开字节。
 // 每次交给引擎的都是独立副本，不接触保存目录，也不跨游戏共享可变缓冲区。
-export function memoizePublicBinaryLoader(read,allowed,{maxBytes=64*1024**2,maxFileBytes=32*1024**2,maxEntries=256,prepare}={}){
+// 一次性流式视频（WebM/MP4/OGV）不进入 JS 堆 LRU，避免挤出常驻字体与小图。
+const defaultCacheable=url=>!/\.(?:webm|mp4|ogv|m4v)(?:$|[?#])/i.test(String(url));
+export function memoizePublicBinaryLoader(read,allowed,{maxBytes=64*1024**2,maxFileBytes=32*1024**2,maxEntries=256,prepare,shouldCache=defaultCacheable}={}){
  const cache=new Map(),flights=new Map(),state={hits:0,downloads:0,bytes:0};
  function load(url,onload,onerror){
   if(!allowed(url))return read.apply(this,arguments);
@@ -12,11 +14,13 @@ export function memoizePublicBinaryLoader(read,allowed,{maxBytes=64*1024**2,maxF
   const failed=error=>{flights.delete(key);for(const sink of waiting)queueMicrotask(()=>sink.onerror?.(error))};
   const receiver=this,start=()=>read.call(receiver,url,buffer=>{
    flights.delete(key);
-   if(buffer instanceof ArrayBuffer&&buffer.byteLength<=maxFileBytes&&buffer.byteLength<=maxBytes&&maxEntries>0){
+   if(buffer instanceof ArrayBuffer&&shouldCache(url)&&buffer.byteLength<=maxFileBytes&&buffer.byteLength<=maxBytes&&maxEntries>0){
     while(cache.size&&(state.bytes+buffer.byteLength>maxBytes||cache.size>=maxEntries)){const [old,bytes]=cache.entries().next().value;state.bytes-=bytes.byteLength;cache.delete(old)}
     const saved=buffer.slice(0);cache.set(key,saved);state.bytes+=saved.byteLength;
    }
-   for(const sink of waiting)queueMicrotask(()=>sink.onload(buffer instanceof ArrayBuffer?buffer.slice(0):buffer));
+   // 先为额外等待者同步切片，首位等待者直接接收原缓冲区，消除不必要的第三次整包拷贝。
+   const copies=buffer instanceof ArrayBuffer?waiting.map((_,index)=>index===0?buffer:buffer.slice(0)):waiting.map(()=>buffer);
+   waiting.forEach((sink,index)=>queueMicrotask(()=>sink.onload(copies[index])));
   },failed);
   // readAsync本来就是回调式异步入口；先取得经校验的正文，再让原生XHR映射到Blob。
   // 只准备本次请求，不枚举全作。缓存失败交回原生失败分支，禁止绕过缓存回源。
@@ -147,22 +151,84 @@ export function installTyranoLoadCompatibility(win,id){
     };
   }
 }
-// 该版本的原生音频标签按UA把ogg改为m4a，但包内未必提供m4a。
-// 只选清单中确实存在且宿主声明可播放的同名ogg；不添加资源别名或放行未知URL。
+// 该版本的原生音频标签按UA改写音频后缀，但包内可能提供 Opus/Ogg/WebM 等格式。
+// 只选清单中确实存在且宿主声明可播放的同名音频；不添加资源别名或放行未知URL。
+const tyranoAudioExt=/\.(?:m4a|ogg|opus|webm|weba|mp3|wav)$/i;
+const tyranoAudioCandidates=['.opus','.ogg','.webm','.weba','.m4a','.mp3'];
+const audioMimeByExt=Object.assign(Object.create(null),{opus:'audio/ogg; codecs=opus',ogg:'audio/ogg',webm:'audio/webm',weba:'audio/webm',m4a:'audio/mp4',mp3:'audio/mpeg',wav:'audio/wav'});
+function canPlayAudioRow(row,canPlayType){
+ if(typeof canPlayType!=='function'||!row)return false;
+ let raw=String(row.contentType??'').trim().toLowerCase(),base=raw.split(';')[0].trim();
+ if(!base||base==='application/octet-stream'){
+  const ext=/\.([a-z0-9]+)$/i.exec(String(row.path??''))?.[1]?.toLowerCase();
+  raw=(ext&&audioMimeByExt[ext])||'';base=raw.split(';')[0].trim();
+  if(!base)return false;
+ }
+ const opusCodec=/;\s*codecs\s*=\s*"?[^";]*opus/i.test(raw)||/\.opus$/i.test(row.path??'');
+ if(base==='audio/opus')return !!(canPlayType('audio/opus')||canPlayType('audio/ogg; codecs="opus"'));
+ if(base==='audio/ogg'||base==='application/ogg'){
+  if(opusCodec)return !!(canPlayType('audio/ogg; codecs="opus"')||canPlayType('audio/opus'));
+  return !!(canPlayType(raw)||canPlayType('audio/ogg'));
+ }
+ if(base==='audio/webm'||base==='video/webm'){
+  return !!(canPlayType('audio/webm; codecs="opus"')||canPlayType('audio/webm'));
+ }
+ if(base==='audio/mp4'||base==='audio/aac'||base==='audio/x-m4a')return !!canPlayType('audio/mp4');
+ if(base==='audio/mpeg'||base==='audio/mp3')return !!canPlayType('audio/mpeg');
+ if(base==='audio/wav'||base==='audio/x-wav')return !!canPlayType('audio/wav');
+ return base.startsWith('audio/')?!!canPlayType(raw):false;
+}
+function audioFormatForPath(path,contentType){
+ const base=String(contentType??'').split(';')[0].trim().toLowerCase();
+ if(base==='audio/opus'||/codecs\s*=\s*"?[^";]*opus/i.test(String(contentType??'')))return base==='audio/webm'?'webm':'opus';
+ const ext=/\.([a-z0-9]+)$/i.exec(String(path??''))?.[1]?.toLowerCase();
+ if(ext&&['opus','ogg','webm','weba','m4a','mp3','wav'].includes(ext))return ext==='weba'?'webm':ext;
+ if(base==='audio/ogg'||base==='application/ogg')return 'ogg';
+ if(base==='audio/webm'||base==='video/webm')return 'webm';
+ if(base==='audio/mp4'||base==='audio/x-m4a')return 'm4a';
+ if(base==='audio/mpeg')return 'mp3';
+ return undefined;
+}
 export function selectTyranoAudioSource(source,resolver,canPlayType){
- if(typeof source!=='string'||!/\.m4a$/i.test(source))return source;
- try{resolver.row(source);return source}catch{/* 已有原格式优先。 */}
- const alternative=source.replace(/\.m4a$/i,'.ogg');let row;
- try{row=resolver.row(alternative)}catch{return source}
- return /^(?:audio|application)\/ogg(?:;|$)/i.test(row.contentType)&&canPlayType('audio/ogg')?alternative:source;
+ if(typeof source!=='string'||!tyranoAudioExt.test(source))return source;
+ const currentExt=tyranoAudioExt.exec(source)[0].toLowerCase();
+ try{
+  const existing=resolver.row(source);
+  if(canPlayAudioRow(existing,canPlayType))return source;
+  // 清单里存在原格式但当前浏览器不可播时，才探测已登记的同名前缀可播格式。
+  for(const ext of tyranoAudioCandidates){
+   if(ext===currentExt)continue;
+   const alternative=source.slice(0,-currentExt.length)+ext;
+   try{const row=resolver.row(alternative);if(canPlayAudioRow(row,canPlayType))return alternative}catch{}
+  }
+  return source;
+ }catch{/* 包内缺少请求后缀，仅在清单中查找已登记且可播的同名音频。 */}
+ for(const ext of tyranoAudioCandidates){
+  if(ext===currentExt)continue;
+  const alternative=source.slice(0,-currentExt.length)+ext;
+  try{const row=resolver.row(alternative);if(canPlayAudioRow(row,canPlayType))return alternative}catch{}
+ }
+ return source;
 }
 const compatibleAudio=new WeakSet();
 export function installTyranoAudioCompatibility(win,id,resolver){
- const Howl=win.Howl;if(id!=='tyrano-v49795-1'||!resolver||typeof Howl!=='function'||compatibleAudio.has(Howl))return;
- const audio=new win.Audio();
+ const Howl=win.Howl;if(!id?.startsWith('tyrano-')||!resolver||typeof Howl!=='function'||compatibleAudio.has(Howl))return;
+ const audio=new win.Audio(),probe=type=>audio.canPlayType(type);
  function CompatibleHowl(options,...args){
   if(!new.target)return Howl.apply(this,[options,...args]);
-  if(options&&options.format===undefined){const values=Array.isArray(options.src)?options.src:[options.src],selected=values.map(value=>selectTyranoAudioSource(value,resolver,type=>audio.canPlayType(type)));if(selected.some((value,index)=>value!==values[index]))options={...options,src:Array.isArray(options.src)?selected:selected[0]}}
+  if(options&&options.format===undefined){
+   const values=Array.isArray(options.src)?options.src:[options.src];
+   const selected=values.map(value=>selectTyranoAudioSource(value,resolver,probe));
+   const changed=selected.some((value,index)=>value!==values[index]);
+   const formats=selected.map(value=>{try{const row=resolver.row(value);return audioFormatForPath(row.path,row.contentType)}catch{return undefined}});
+   const resolvedFormats=formats.filter(Boolean);
+   const needsFormat=selected.some((value,index)=>{
+    const fmt=formats[index];if(!fmt||typeof value!=='string')return false;
+    const ext=/\.([a-z0-9]+)$/i.exec(value.split(/[?#]/)[0])?.[1]?.toLowerCase();
+    return ext!==fmt;
+   })&&resolvedFormats.length;
+   if(changed||needsFormat)options={...options,src:Array.isArray(options.src)?selected:selected[0],...(needsFormat?{format:[...new Set(resolvedFormats)]}:{})};
+  }
   return Reflect.construct(Howl,[options,...args],new.target===CompatibleHowl?Howl:new.target);
  }
  CompatibleHowl.prototype=Howl.prototype;Object.setPrototypeOf(CompatibleHowl,Howl);compatibleAudio.add(CompatibleHowl);win.Howl=CompatibleHowl;
@@ -265,11 +331,12 @@ export function installTyranoResourcePreparation(win,id,prepare,onFailure=()=>{}
   if(kind==='position')return pm.frame==='none'?[]:[resource('image',pm.frame)].filter(Boolean);
   if(kind==='image')return [resource(pm.folder||(pm.layer==='base'||!pm.layer?'bgimage':'fgimage'),pm.storage)].filter(Boolean);
   if(kind==='playbgm')return [resource(pm.target==='se'?'sound':'bgm',pm.storage)].filter(Boolean);
+  if(kind==='movie'||kind==='bgmovie')return [resource('video',pm.storage)].filter(Boolean);
   const folder=kind==='glink'?'image':pm.folder||'image';
   return [...['graphic','enterimg','clickimg'].map(k=>resource(folder,pm[k])),...['clickse','enterse','leavese'].map(k=>resource('sound',pm[k]))].filter(Boolean);
  };
  for(const table of new Set([win.tyrano?.plugin?.kag?.tag,win.TYRANO?.kag?.ftag?.master_tag])){
-  for(const kind of ['image','button','glink','playbgm','position']){
+  for(const kind of ['image','button','glink','playbgm','position','movie','bgmovie']){
    const tag=table?.[kind],method=kind==='playbgm'?'play':'start',original=tag?.[method];if(typeof original!=='function'||preparedTyranoText.has(original))continue;
    const wrapped=function(...args){const paths=tagPaths(kind,args[0]);if(!paths.length)return original.apply(this,args);const receiver=this;void Promise.resolve().then(()=>Promise.all([...new Set(paths)].map(path=>prepare(path)))).then(()=>original.apply(receiver,args)).catch(error=>{if(error?.name!=='AbortError')onFailure(error)})};
    preparedTyranoText.add(wrapped);tag[method]=wrapped;
@@ -330,19 +397,26 @@ export function installAnonymousMedia(win){
   const NativeAudio=win.Audio;
   win.Audio=function Audio(source){const audio=new NativeAudio();audio.crossOrigin='anonymous';if(source!==undefined)audio.src=source;return audio};
   win.Audio.prototype=NativeAudio.prototype;Object.setPrototypeOf(win.Audio,NativeAudio);
-  const resources=[[win.HTMLImageElement,'src'],[win.HTMLMediaElement,'src']];
-  if(win.HTMLLinkElement)resources.push([win.HTMLLinkElement,'href']);
-  for(const [Type,property] of resources){
-    const descriptor=Object.getOwnPropertyDescriptor(Type.prototype,property);
-    Object.defineProperty(Type.prototype,property,{...descriptor,set(value){this.crossOrigin='anonymous';descriptor.set.call(this,value)}});
+  const resources=[[win.HTMLImageElement,['src','srcset']],[win.HTMLMediaElement,['src']]];
+  if(win.HTMLVideoElement)resources.push([win.HTMLVideoElement,['poster']]);
+  if(win.HTMLLinkElement)resources.push([win.HTMLLinkElement,['href']]);
+  for(const [Type,properties] of resources){
+    if(!Type?.prototype)continue;
+    for(const property of properties){
+      const descriptor=Object.getOwnPropertyDescriptor(Type.prototype,property);
+      if(descriptor?.set)Object.defineProperty(Type.prototype,property,{...descriptor,set(value){this.crossOrigin='anonymous';descriptor.set.call(this,value)}});
+    }
     const setAttribute=Type.prototype.setAttribute;
-    Type.prototype.setAttribute=function(name,value){if(String(name).toLowerCase()===property)this.crossOrigin='anonymous';return setAttribute.call(this,name,value)};
+    if(typeof setAttribute==='function'){
+      Type.prototype.setAttribute=function(name,value){if(properties.includes(String(name).toLowerCase()))this.crossOrigin='anonymous';return setAttribute.call(this,name,value)};
+    }
   }
+  const types=resources.map(([Type])=>Type).filter(Boolean);
   const observer=new win.MutationObserver(records=>{
-    const prepare=node=>{if(resources.some(([Type])=>node instanceof Type)){if(node.crossOrigin!=='anonymous')node.crossOrigin='anonymous'}node.querySelectorAll?.('img,video,audio,link').forEach(prepare)};
+    const prepare=node=>{if(types.some(Type=>node instanceof Type)){if(node.crossOrigin!=='anonymous')node.crossOrigin='anonymous'}else if(win.HTMLSourceElement&&node instanceof win.HTMLSourceElement&&node.parentElement&&types.some(Type=>node.parentElement instanceof Type)){if(node.parentElement.crossOrigin!=='anonymous')node.parentElement.crossOrigin='anonymous'}node.querySelectorAll?.('img,video,audio,link').forEach(prepare)};
     for(const record of records){if(record.type==='attributes')prepare(record.target);else for(const node of record.addedNodes)prepare(node)}
   });
-  observer.observe(win.document,{subtree:true,childList:true,attributes:true,attributeFilter:['src','href']});
+  observer.observe(win.document,{subtree:true,childList:true,attributes:true,attributeFilter:['src','srcset','poster','href']});
   win.document.querySelectorAll('img,video,audio,link').forEach(element=>element.crossOrigin='anonymous');
   return ()=>observer.disconnect();
 }
