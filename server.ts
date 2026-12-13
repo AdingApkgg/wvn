@@ -37,6 +37,11 @@ const handler = createRequestHandler(
   build,
   process.env.NODE_ENV ?? "production",
 );
+for (const path of ["/docs", "/docs/"]) {
+  pub.get(path, (c) =>
+    fileResponse(c.req.raw, resolve("build/client"), "/assets/wvn-player/docs/index.html"),
+  );
+}
 for (const app of [pub, admin]) {
   app.get("/assets/*", (c) =>
     fileResponse(c.req.raw, resolve("build/client"), c.req.path),

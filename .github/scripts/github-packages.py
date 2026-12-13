@@ -36,7 +36,7 @@ def source_files(root, folders, files):
     return expected
 
 
-def checked_files(root, expected, manifest):
+def checked_files(root, expected, manifest, archive_path=None):
     name, version = manifest["name"], manifest["version"]
     if name not in MIRRORS or not re.fullmatch(r"\d+\.\d+\.\d+(?:-[a-z0-9.-]+)?", version):
         raise ValueError("Unexpected npm package or version")
@@ -63,6 +63,9 @@ def checked_files(root, expected, manifest):
     if expected:
         raise ValueError(f"Missing files: {sorted(expected)}")
     print(f"{name}@{version}: {len(files)} files match Git, {sri}")
+    if archive_path is not None:
+        with archive_path.open("xb") as out:
+            out.write(data)
     return files
 
 
@@ -101,7 +104,7 @@ def write_package(target, files):
             package.addfile(entry, io.BytesIO(body))
 
 
-def build(destination):
+def build(destination, originals=False):
     player = ROOT / "packages/player"
     connect = ROOT / "connect"
     a, b = [json.loads((root / "package.json").read_bytes()) for root in (player, connect)]
@@ -116,10 +119,15 @@ def build(destination):
     ]:
         if manifest["repository"]["url"] != "git+https://github.com/AdingApkgg/wvn.git":
             raise ValueError("Unexpected target repository")
-        files = checked_files(root, expected, manifest)
-        name = MIRRORS[manifest["name"]]
-        target = destination / (name.split("/")[1] + ".tgz")
-        write_package(target, files)
+        if originals:
+            name = manifest["name"]
+            target = destination / (name[1:].replace("/", "-") + "-" + manifest["version"] + ".tgz")
+            checked_files(root, expected, manifest, target)
+        else:
+            files = checked_files(root, expected, manifest)
+            name = MIRRORS[manifest["name"]]
+            target = destination / (name.split("/")[1] + ".tgz")
+            write_package(target, files)
         digest = hashlib.sha256(target.read_bytes()).hexdigest()
         sums.append(f"{digest}  {target.name}\n")
         print(f"{name}@{manifest['version']}: {digest}")
@@ -127,4 +135,6 @@ def build(destination):
 
 
 if __name__ == "__main__":
-    build(Path(sys.argv[1]))
+    if len(sys.argv) != 2 and sys.argv[2:] != ["--originals"]:
+        raise SystemExit("usage: github-packages.py DEST [--originals]")
+    build(Path(sys.argv[1]), originals=len(sys.argv) == 3)

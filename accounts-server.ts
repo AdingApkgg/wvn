@@ -76,6 +76,11 @@ if (process.env.WG_ACCOUNT_UI === "1") {
   const handler = createRequestHandler(await import(buildPath), "production");
   for(const path of ['/dash','/dash/*','/dash.data','/u/:uid','/u/:uid.data','/u/:uid/*']) service.app.on(["GET","HEAD"],path,c=>handler(c.req.raw,new RouterContextProvider()));
   for(const path of ['/content','/content.data','/content/_.data'])service.app.get(path,c=>handler(c.req.raw,new RouterContextProvider()));
+  for (const path of ["/docs", "/docs/"]) {
+    service.app.get(path, (c) =>
+      fileResponse(c.req.raw, resolve("build/client"), "/assets/wvn-player/docs/index.html"),
+    );
+  }
   service.app.get("/assets/*", (c) =>
     fileResponse(c.req.raw, resolve("build/client"), c.req.path),
   );

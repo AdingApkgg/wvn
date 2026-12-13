@@ -1,0 +1,116 @@
+name: GitHub Releases · WVN
+run-name: SDK Release / ${{ inputs.mode }} · ${{ github.sha }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 检查归档，或用已核验的 npm 原件生成 GitHub Release
+        type: choice
+        required: true
+        default: check
+        options: [check, publish]
+  workflow_call:
+    inputs:
+      mode:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wvn-sdk-release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.repository == 'AdingApkgg/wvn' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      connect: ${{ steps.verify.outputs.connect }}
+      player: ${{ steps.verify.outputs.player }}
+      digest: ${{ steps.verify.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.19.0
+          package-manager-cache: false
+      - name: Verify both npm archives against Git and build static docs
+        id: verify
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/github-packages.py bundle --originals
+          (cd bundle && sha256sum -c SHA256SUMS)
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build:docs
+          node --test tests/docs-portal.test.mjs
+          echo "connect=$(jq -er .version player-kit/connect/package.json)" >> "$GITHUB_OUTPUT"
+          echo "player=$(jq -er .version player-kit/packages/player/package.json)" >> "$GITHUB_OUTPUT"
+          echo "digest=$(sha256sum bundle/SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          cat bundle/SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sdk-originals
+          path: bundle/
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    needs: prepare
+    if: inputs.mode == 'publish'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sdk-originals
+          path: bundle
+      - name: Create once and compare all downloaded attachments
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CONNECT: ${{ needs.prepare.outputs.connect }}
+          PLAYER: ${{ needs.prepare.outputs.player }}
+          DIGEST: ${{ needs.prepare.outputs.digest }}
+        run: |
+          set -euo pipefail
+          tag="connect-v$CONNECT"
+          echo "$DIGEST  bundle/SHA256SUMS" | sha256sum -c -
+          (cd bundle && sha256sum -c SHA256SUMS)
+          mkdir checked
+          gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" > refs.json
+          if ! jq -e --arg t "refs/tags/$tag" 'any(.[]; .ref == $t)' refs.json >/dev/null; then
+            cat > notes.md <<EOF
+          嵌入 WVN 播放器，或使用 Bun 初始化 React、Vue、Svelte 和原生 JS 站点。
+
+          - Connect $CONNECT
+          - Player $PLAYER
+          - [主站开发文档与目录试验台](https://wg.saop.cc/docs)
+          - [版本与校验说明](https://wg.saop.cc/docs#releases)
+
+          ~~~bash
+          bunx @web-visual-novel/connect@$CONNECT my-site --framework react --install
+          cd my-site
+          bun run start
+          ~~~
+
+          两份归档是 npm 发布原件，已逐文件对照本次提交。将两个 tgz 和 SHA256SUMS 下载到同一目录，执行 \`sha256sum -c SHA256SUMS\` 校验。
+          EOF
+            flags=()
+            if [[ "$CONNECT" == *-* || "$PLAYER" == *-* ]]; then flags+=(--prerelease --latest=false); fi
+            gh release create "$tag" --target "$GITHUB_SHA" --title "WVN Connect $CONNECT · Player $PLAYER" \
+              --notes-file notes.md "${flags[@]}" bundle/*.tgz bundle/SHA256SUMS
+          fi
+          gh release view "$tag" --json isDraft,assets,url > release.json
+          jq -e '.isDraft == false and (.assets | length == 3)' release.json
+          gh release download "$tag" --dir checked
+          diff -qr bundle checked
+          (cd checked && sha256sum -c SHA256SUMS)
+          jq -r .url release.json >> "$GITHUB_STEP_SUMMARY"

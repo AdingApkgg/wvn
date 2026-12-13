@@ -1,0 +1,240 @@
+<section id="start">
+
+<header className="intro">
+  <div className="kicker">接入指南 <span> / </span> 快速开始</div>
+  <h1>把播放器接入你的网站</h1>
+  <p>用一个组件加载视觉小说。保留你的网站界面、登录方式和存档服务，让 WVN 负责运行游戏。</p>
+  <Art />
+</header>
+
+### 创建第一个站点
+
+使用 Bun 1.4.5 或更高版本，选择前端框架，在空目录的上一级执行。
+
+<Setup />
+
+### 打开本机预览
+
+打开 [127.0.0.1:4173](http://127.0.0.1:4173/)，等作品准备好后点「开始」。在游戏菜单里保存进度，退出后再进入，读回同一句对白。默认进度保留在当前浏览器。
+
+### 更换作品
+
+在 [目录试验台](#playground) 里选取版本，把生成的 `versionId` 放到项目的 `config.mjs` 里。停止预览后重新执行 `bun run start`。同一部作品的不同版本可能使用不同的引擎或存档格式。
+
+</section>
+
+<section id="frameworks">
+
+## 接入现有项目
+
+先在已有项目中安装固定版本。前端框架由你的项目提供。新建站点已包含所选适配层，直接使用生成的 `vendor/` 即可。
+
+~~~bash
+bun add --exact @web-visual-novel/connect@CONNECT_VERSION @web-visual-novel/player@PLAYER_VERSION
+~~~
+
+### 准备公共配置
+
+把 [config.mjs](https://github.com/AdingApkgg/wvn/blob/main/player-kit/connect/starter/config.mjs) 放在入口旁，核对 [目录公钥](https://github.com/AdingApkgg/wvn/blob/main/player-kit/catalog-public.jwk)。以下示例在浏览器端执行，使用本机访客存档。
+
+~~~js
+// reader.mjs
+import { createStaticCatalog } from "@web-visual-novel/player"
+import { catalogOptions, versionId } from "./config.mjs"
+
+const catalog = await createStaticCatalog(catalogOptions)
+if (!catalog.find({ versionId })) throw Error("VERSION_NOT_REGISTERED")
+export const options = catalog.source
+export { versionId }
+~~~
+
+### 挂载组件
+
+<Adapters />
+
+保持 `options` 的对象引用稳定。SSR 项目请只在浏览器里导入并挂载播放器。切换账号、版本或路由前先等待退出结果。
+
+### 发布运行文件
+
+从模板复制 [assets.mjs](https://github.com/AdingApkgg/wvn/blob/main/player-kit/connect/starter/assets.mjs)，检查输出目录后在前端构建完成时运行 `bun assets.mjs`。将 `runtime` 和 `shell` 发布到同源 `/player/`，按[响应头模板](https://github.com/AdingApkgg/wvn/blob/main/player-kit/connect/starter/headers.txt) 替换宿主和运行区地址。只发布前端产物，保留 iframe 沙箱。
+
+</section>
+
+<section id="playground">
+
+## 目录试验台
+
+用当前 Player SDK 验证公开目录签名，按引擎查找可用版本。只在你点击时读取目录，不下载游戏正文，也不访问存档。
+
+<Playground />
+
+</section>
+
+<section id="catalog">
+
+## 目录与资源
+
+`createStaticCatalog(options)` 先核对签名或固定的 SHA-256，再校验注册信息。`catalogUrl` 使用 HTTPS。`assetOrigins` 与签名目录中的节点取交集，按宿主给出的顺序选择。一个节点不可用时，先关闭当前实例，再用 `catalog.forOrigin(origin)` 创建新配置。
+
+### 按编号查询
+
+~~~js
+const versions = catalog.findAll({ vndb: "v17" })
+const item = catalog.find({ versionId })
+if (item) console.log(item.engine, item.title)
+~~~
+
+`findAll` 支持 `workId`、`versionId`、`vndb` 和 `bangumi`，组合条件须全部满足。`find` 遇到多个结果会抛出 `AMBIGUOUS_VERSION`。用精确版本启动，别默认取第一个匹配项。
+
+### 加载模式
+
+- **demand**　按剧情进度获取资源，适合首次打开。
+- **background**　先准备启动资源，游玩时在后台继续下载。
+- **complete**　完整准备后再开始。预留足够的浏览器存储空间。
+
+宿主在 `catalogOptions.mode` 中选用一种。公开目录提供版本定位和完整性校验。要限制游玩，请由宿主服务核验资格并实现 `resolveLaunch`，不要把公开文件地址当作登录凭证。
+
+</section>
+
+<section id="player">
+
+## 播放器 API
+
+组件自带界面。需要自绘控制栏时，使用底层 `createPlayer`。下面的容器和按钮由宿主页面提供，`options` 来自[公共配置](#frameworks)。
+
+~~~js
+import { createPlayer } from "@web-visual-novel/player"
+import { options, versionId } from "./reader.mjs"
+
+const player = createPlayer(document.querySelector("#screen"), options)
+const off = player.onEvent(event => {
+  if (event.type === "state") console.log(event.state)
+})
+const info = await player.prepare({ versionId })
+document.querySelector("#play").onclick = () => player.start(
+  info.needsPlayerName ? { playerName: "旅人" } : {}
+)
+~~~
+
+### 操作与事件
+
+- `prepare({ versionId }, signal)` 准备资源和进度。组件版把版本设在元素属性上，调用 `element.prepare(signal)`。
+- `start()` 由点击触发。收到 `started` 后进入游玩。`menu()` 打开原生菜单。
+- `flushSaves()` 同步游戏已经写入的快照。监听 `saved` 的 `target` 区分本机和云端。
+- `history()` 列出本机历史。在准备阶段调用 `restoreLocal(id)` 恢复所选快照。
+- `onEvent` 返回取消监听的函数。Web Component 则通过 `wvn-event` 的 `detail` 传递事件。
+
+### 退出与重进
+
+~~~js
+const result = await player.close()
+if (result.closed) {
+  off()
+  // 现在可以卸载容器或切换路由
+} else {
+  console.warn(result.reason)
+}
+~~~
+
+出现 `pending`、`failed` 或 `conflict` 时保留当前界面。仅在玩家明确选择本地保存后使用 `close({ localOnly: true })`。重进时重新准备，检查原槽位和对白。
+
+[Player 完整类型](https://github.com/AdingApkgg/wvn/blob/main/player-kit/packages/player/index.d.ts) · [资源接口](https://github.com/AdingApkgg/wvn/blob/main/player-kit/packages/player/resources.d.ts)
+
+</section>
+
+<section id="saves">
+
+## 云存档
+
+### 在两个浏览器验证
+
+停止本机预览，在生成的项目目录使用 Bash 输入一次至少 16 个字符的测试口令。示例只监听回环地址，使用一个演示账号。
+
+~~~bash
+read -rs WVN_DEMO_LOGIN
+export WVN_DEMO_LOGIN
+bun run start
+~~~
+
+登录后确认「云存档已连接」。在游戏菜单保存，继续几句，再点「同步存档」并正常退出。用另一个浏览器登录，确认恢复后通过原生读档菜单检查先前对白。若需重启，保留 `.data/` 和同一口令，再运行 `bun run serve`。
+
+### 接入宿主账号
+
+浏览器端从 `@web-visual-novel/connect/cloud` 导入 `httpCloud`，登录后用稳定的匿名 `profileKey` 重新创建目录，传入 `{ ...catalog.source, cloud: httpCloud() }`。后端在读取请求体前分发 `/_wvn/`，从受信会话推导身份和作品权限。
+
+~~~js
+// 仅服务端。sessions、canPlay 和验签后的 catalog 由宿主提供。
+import { createCloudHandler, saveKeyFor } from "@web-visual-novel/connect/server"
+
+const store = createCloudHandler({
+  filename: "/var/lib/reader/saves.sqlite",
+  origin: "https://play.example.org",
+  async authorize(req, versionId) {
+    const user = await sessions.lookup(req)
+    if (!user || !await canPlay(user, versionId)) return null
+    return saveKeyFor(catalog, user.profileKey, versionId)
+  }
+})
+~~~
+
+校验外部 Host、Origin 和会话。保留 `httpCloud` 的同源引用策略。数据库、口令和机器令牌不能放进静态目录。提醒玩家避免填写敏感信息，尤其在使用公开对象存储或分享存档时。
+
+### 冲突处理
+
+让玩家选择保留哪份进度。底层调用 `player.resolveCloud(conflict, "cloud")` 或 `player.resolveCloud(conflict, "local")`。组件调用 `element.resolveCloud("cloud")` 或 `element.resolveCloud("local")`。选择本地会提交一个新版本。
+
+[CloudPort 类型](https://github.com/AdingApkgg/wvn/blob/main/player-kit/packages/player/saves.d.ts) · [可运行的后端示例](https://github.com/AdingApkgg/wvn/blob/main/player-kit/connect/starter/serve.mjs)
+
+</section>
+
+<section id="mcp">
+
+## MCP 与服务端 API
+
+合作站查询公开目录，管理员在隔离环境里转换、验收和回退。两套接口使用独立凭据，以下路径都相对于你部署的机器服务。主站文档页不提供管理员入口。
+
+### 合作站只读查询
+
+给客户端签发 `catalog:read`。使用 Streamable HTTP 连接 `POST /mcp/partner`。通过 `wg_capabilities` 查看能力，`wg_list_works` 分页，`wg_resolve_work` 用站内或外部编号解析版本。也可用下面的本机 stdio 配置。请将示例路径替换为自己部署的脚本、证书和令牌文件路径。
+
+~~~json
+{
+  "mcpServers": {
+    "wvn-catalog": {
+      "command": "node",
+      "args": ["/opt/reader/machine/mcp.mjs", "partner"],
+      "env": {
+        "WVN_MACHINE_ORIGIN": "https://127.0.0.1:39491",
+        "NODE_EXTRA_CA_CERTS": "/etc/wvn/qa-ca.pem",
+        "WG_PARTNER_READ_TOKEN_FILE": "/run/wvn/partner.key"
+      }
+    }
+  }
+}
+~~~
+
+### 管理员与回退
+
+受信后端使用 `POST /mcp/admin` 或 `/api/publishing/v1`。启动 API 和 worker 后，认领已登记的源，转换并验收，再切换测试目录。记录任务 ID 和幂等键，断线后按原 ID 查询。管理员能力只作用于测试环境。不要向网页分发管理员令牌。
+
+[部署与权限表](https://github.com/AdingApkgg/wvn/tree/main/machine)
+
+</section>
+
+<section id="releases">
+
+## 版本与下载
+
+<Downloads />
+
+Connect 首版包含 Web Component、框架适配和云存档示例。alpha.2 增加独立的 `--version` 和 `-v`。固定版本可复现这里的示例。
+
+~~~bash
+bunx @web-visual-novel/connect@CONNECT_VERSION --version
+~~~
+
+GitHub Releases 附带两个 npm 原始归档和 `SHA256SUMS`。下载到同一目录后执行 `sha256sum -c SHA256SUMS`。使用 Bun 初始化时无需手动下载归档。
+
+[所有版本](https://github.com/AdingApkgg/wvn/releases) · [GitHub Packages](https://github.com/AdingApkgg/wvn/packages) · [反馈问题](https://github.com/AdingApkgg/wvn/issues)
+
+</section>

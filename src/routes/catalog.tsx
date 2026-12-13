@@ -116,6 +116,7 @@ export default function Catalog() {
           </nav>
         )}
         <footer>
+          <a href="/docs">开发文档</a>
           <span>{brand.shortName} · {brand.fullName} · {brand.translation}</span>
           <span>检查记录仅反映已执行的项目。</span>
         </footer>

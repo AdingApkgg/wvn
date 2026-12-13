@@ -166,3 +166,12 @@ jobs:
     uses: ./.github/workflows/github-packages.yml
     with:
       mode: ${{ inputs.action == 'publish' && 'sync' || 'verify' }}
+
+  release:
+    needs: [publish, verify, github-packages]
+    if: inputs.action == 'publish' && success()
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    with:
+      mode: publish
