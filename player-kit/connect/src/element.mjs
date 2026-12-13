@@ -207,7 +207,7 @@ export class WvnPlayer extends LitElement {
    }
    </div>
    <footer part="controls"><output role="status">${labels[this.state]} ${this.statusText}</output><div class="buttons">
-   ${playing ? html`${button("menu", "菜单", () => this.menu())}${button("flush", "同步存档", () => this.flushSaves())}` : nothing}
+   ${playing ? html`${button("menu", "游戏菜单", () => this.menu())}${button("flush", "同步存档", () => this.flushSaves())}` : nothing}
    ${this.blocked ? button("local-close", "仅保存在本机并退出", () => this.close({ localOnly: true })) : nothing}
    ${ready || playing ? button("exit", "退出", () => this.close()) : nothing}
    ${["preparing", "starting"].includes(this.state) ? html`<button type="button" @click=${() => this.close()}>取消</button>` : nothing}

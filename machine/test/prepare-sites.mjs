@@ -24,7 +24,7 @@ for (const name of sites)
   await assert.rejects(access(join(dir, name)), { code: "ENOENT" });
 const env = Object.fromEntries(
   Object.entries(process.env).filter(([key]) =>
-    /^(PATH|HOME|TMPDIR|NODE_EXTRA_CA_CERTS|https?_proxy|no_proxy|npm_config_(offline|cache|strict_ssl|https_proxy|proxy))$/i.test(
+    /^(PATH|HOME|TMPDIR|BUN_INSTALL_CACHE_DIR|NODE_EXTRA_CA_CERTS|https?_proxy|no_proxy|npm_config_(offline|cache|strict_ssl|https_proxy|proxy))$/i.test(
       key,
     ),
   ),
@@ -32,7 +32,7 @@ const env = Object.fromEntries(
 for (const name of sites) {
   const opts = { env, stdio: "inherit", timeout: 120000 };
   execFileSync(
-    process.execPath,
+    process.env.WVN_TEST_SITE_RUNTIME === "node" ? process.execPath : "bun",
     [cli, name, "--framework", name, "--install"],
     { ...opts, cwd: dir },
   );
@@ -50,5 +50,9 @@ for (const name of sites) {
       JSON.stringify(catalogOptions) +
       ';\nexport const versionId="legacy-512eb028c2f298f534d2de34";\n',
   );
-  execFileSync("npm", ["run", "build"], { ...opts, cwd });
+  execFileSync(
+    process.env.WVN_TEST_SITE_RUNTIME === "node" ? "npm" : "bun",
+    ["run", "build"],
+    { ...opts, cwd },
+  );
 }

@@ -8,7 +8,7 @@ import { createServer } from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { snapshotDigest } from "@web-visual-novel/player/saves";
 import { createCloudHandler } from "../src/server.mjs";
-import { encodeSnapshot, verifySnapshot } from "../src/cloud.mjs";
+import { httpCloud, encodeSnapshot, verifySnapshot } from "../src/cloud.mjs";
 
 test("宿主授权，断线重送，并发冲突，跨账号隔离及重启恢复", async (t) => {
   const dir = await mkdtemp(join(tmpdir(), "cloud-"));
@@ -60,6 +60,7 @@ test("宿主授权，断线重送，并发冲突，跨账号隔离及重启恢�
     return res.json();
   }
   await call("head", {}, 403, { cookie: "guest" });
+  await call("head", {}, 403, { origin: "null" });
   await call("head", {}, 403, { origin: "https://foreign.invalid" });
   await call("head", {}, 403, { cookie: "b" });
   await call("head", { key: { ...key, saveCompatibilityId: "x" } }, 403);
@@ -139,4 +140,22 @@ test("宿主授权，断线重送，并发冲突，跨账号隔离及重启恢�
   } finally {
     inspect.close();
   }
+});
+
+test("云存档仅在宿主同源发送，显式保留同源 POST 的 Origin", async (t) => {
+  const original = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = original;
+  });
+  const calls = [];
+  globalThis.fetch = async (url, init) => {
+    calls.push(url);
+    assert.equal(init.mode, "same-origin");
+    assert.equal(init.credentials, "same-origin");
+    assert.equal(init.redirect, "error");
+    assert.equal(init.referrerPolicy, "same-origin");
+    return Response.json({ generation: 0 });
+  };
+  await httpCloud().head({ versionId: "demo" });
+  assert.deepEqual(calls, ["/_wvn/head"]);
 });

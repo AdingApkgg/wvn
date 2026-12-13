@@ -1,6 +1,7 @@
 // 真实剧情与原生存档检查共用同一组断言，只适用于已校准的 v49795。
 import assert from "node:assert/strict";
 import { sha } from "../db.mjs";
+import { waitForOpening } from "./tyrano-opening.mjs";
 export async function story(page, frame, old, { report, screenshot }) {
   const point = () =>
     frame.evaluate(() => {
@@ -55,43 +56,51 @@ export async function story(page, frame, old, { report, screenshot }) {
     frame.evaluate(() =>
       JSON.stringify(globalThis.TYRANO.kag.menu.getSaveData().data[0]),
     );
-  await page.waitForTimeout(1500);
-  for (let n = 0; n < 15; n++) {
-    if ((await point()).scenario === "t01.ks") break;
-    const button = await frame.locator("[data-event-pm]").evaluateAll((els) => {
-      for (const e of els) {
-        let pm;
-        try {
-          pm = JSON.parse(e.getAttribute("data-event-pm"));
-        } catch {
-          continue;
+  const trace = [];
+  report[old ? "reentryOpening" : "opening"] = trace;
+  await waitForOpening({
+    trace,
+    observe: () =>
+      frame.locator("[data-event-pm]").evaluateAll((els) => {
+        const k = globalThis.TYRANO.kag;
+        const at = {
+          scenario: k.stat.current_scenario,
+          index: k.ftag.current_order_index,
+        };
+        if (at.scenario === "title.ks")
+          return { ...at, clickable: k.key_mouse.canClick() };
+        // 选角页的按钮由 Tyrano 自己绑定，文本点击层此时关闭。
+        if (at.scenario !== "scene1.ks" || at.index !== 38) return at;
+        for (const e of els) {
+          let pm;
+          try {
+            pm = JSON.parse(e.getAttribute("data-event-pm"));
+          } catch {
+            continue;
+          }
+          if (pm?.storage !== "t01.ks") continue;
+          const r = e.getBoundingClientRect();
+          if (
+            r.width &&
+            r.height &&
+            getComputedStyle(e).visibility === "visible"
+          )
+            return {
+              ...at,
+              button: { x: r.x + r.width / 2, y: r.y + r.height / 2 },
+            };
         }
-        const r = e.getBoundingClientRect();
-        if (
-          r.width &&
-          r.height &&
-          getComputedStyle(e).visibility !== "hidden" &&
-          ((pm.storage &&
-            !/config|system|title|save|load|backlog|credit|gallery/i.test(
-              pm.storage,
-            )) ||
-            (pm.target &&
-              !/end|exit|load|save|config|gallery|replay|extra|credit|back|return/i.test(
-                pm.target,
-              )))
-        )
-          return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-      }
-    });
-    if (button) {
+        return at;
+      }),
+    select: async (button) => {
       const box = await (await frame.frameElement()).boundingBox();
-      await page.mouse.click(box.x + button.x, box.y + button.y, {
-        delay: 150,
-      });
-      break;
-    }
-    await advance();
-  }
+      assert(box, "Missing game frame");
+      const x = button.canvas ? box.width * 0.5 : button.x;
+      const y = button.canvas ? box.height * 0.6 : button.y;
+      await page.mouse.click(box.x + x, box.y + y, { delay: 150 });
+    },
+    sleep: (ms) => page.waitForTimeout(ms),
+  });
   const first = await ready(42);
   if (!old) {
     await menu("save");

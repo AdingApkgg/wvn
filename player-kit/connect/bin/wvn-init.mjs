@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 import { cp, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -12,6 +12,9 @@ const { values, positionals } = parseArgs({
     help: { type: "boolean", short: "h" },
   },
 });
+// 由启动 CLI 的运行时决定整条工具链，避免 Bun 生成的项目还依赖 npm。
+const bun = Boolean(process.versions.bun);
+const pm = bun ? "bun" : "npm";
 const targets = {
   vanilla: [],
   react: ["@lit/react", "react", "react-dom"],
@@ -92,14 +95,20 @@ await save(
       name: "wvn-reader-" + fw,
       private: true,
       type: "module",
-      engines: metadata.engines,
+      engines: bun ? { bun: ">=1.4.5" } : metadata.engines,
       dependencies,
       devDependencies,
-      scripts: {
-        build: "vite build && node assets.mjs",
-        start: "npm run build && node serve.mjs",
-        serve: "node serve.mjs",
-      },
+      scripts: bun
+        ? {
+            build: "bun --bun vite build && bun assets.mjs",
+            start: "bun run build && bun serve.mjs",
+            serve: "bun serve.mjs",
+          }
+        : {
+            build: "vite build && node assets.mjs",
+            start: "npm run build && node serve.mjs",
+            serve: "node serve.mjs",
+          },
     },
     null,
     2,
@@ -108,13 +117,16 @@ await save(
 await save(".gitignore", "node_modules/\ndist/\n.data/\n.env*");
 if (values.install)
   execFileSync(
-    "npm",
-    ["install", "--ignore-scripts", "--no-audit", "--no-fund"],
+    bun ? process.execPath : pm,
+    bun
+      ? ["install", "--ignore-scripts"]
+      : ["install", "--ignore-scripts", "--no-audit", "--no-fund"],
     { cwd: destination, stdio: "inherit" },
   );
 console.log(
   "已创建",
   destination,
   "。进入目录后运行",
-  values.install ? "npm start" : "npm install && npm start",
+  (values.install ? "" : pm + " install && ") +
+    (bun ? "bun run start" : "npm start"),
 );

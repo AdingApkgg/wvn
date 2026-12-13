@@ -192,10 +192,13 @@ node operator.mjs register v49795 "$APPROVED_SOURCE_JSON_SHA256"
 ```bash
 cd machine
 export WVN_TEST_WORK=v49795 WVN_TEST_MCP=http WVN_TEST_SITES=yes
+export WVN_TEST_SITE_RUNTIME=bun
 export WVN_MACHINE_ASSETS=https://assets.qa.invalid WVN_QA_CHECK_PUBLIC=no
 node operator.mjs init
 node test/prepare-sites.mjs
 node test/flow.mjs
 ```
+
+默认通过 Bun 1.4.5+ 创建、构建和运行网站，使用已安装的 Node.js 24.13+ 运行 MCP 和 Playwright 驱动。只在检查旧工具链时将 `WVN_TEST_SITE_RUNTIME` 设为 `node`，建站和测试要使用同一设置。
 
 [测试流程](test/partner-sites.mjs) 在测试发布后使用合作站 MCP 查出的版本 ID。四个站点依次独占 39507 端口。每站使用临时账号和独立 SQLite，真实点击原生保存与读取，退出后重启网站服务，换新的 Chromium 持久配置重新登录，核对槽位、对白、背景音乐和云端请求。只允许站点和测试目录请求，Pack/CAS 由浏览器测试工具从已校验的本地对象应答。报告在 `sandbox/evidence/<framework>/`。流程检查测试目录回退，保留原始失败。验证失败的站点会使整个流程失败。

@@ -45,6 +45,9 @@ export function httpCloud() {
       method: "POST",
       redirect: "error",
       mode: "same-origin",
+      // 页面可禁发 Referer。Firefox 和 WebKit 在该策略下会把同源 POST 的
+      // Origin 也变成 null。仅为同源云存档请求指定策略，仍拒绝重定向。
+      referrerPolicy: "same-origin",
       credentials: "same-origin",
       cache: "no-store",
       headers: {

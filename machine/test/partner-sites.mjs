@@ -38,16 +38,20 @@ async function device({
   output,
   allowed,
 }) {
-  const child = spawn(process.execPath, ["serve.mjs"], {
-    cwd,
-    env: {
-      ...sandboxEnv,
-      NODE_EXTRA_CA_CERTS: process.env.NODE_EXTRA_CA_CERTS,
-      PORT: "39507",
-      WVN_DEMO_LOGIN: password,
+  const child = spawn(
+    process.env.WVN_TEST_SITE_RUNTIME === "node" ? process.execPath : "bun",
+    ["serve.mjs"],
+    {
+      cwd,
+      env: {
+        ...sandboxEnv,
+        NODE_EXTRA_CA_CERTS: process.env.NODE_EXTRA_CA_CERTS,
+        PORT: "39507",
+        WVN_DEMO_LOGIN: password,
+      },
+      stdio: ["ignore", "pipe", "inherit"],
     },
-    stdio: ["ignore", "pipe", "inherit"],
-  });
+  );
   const exited = once(child, "exit");
   let context;
   try {

@@ -4,6 +4,18 @@
 
 [npm 安装包](https://www.npmjs.com/package/@web-visual-novel/player/v/0.1.0-alpha.6) · [签名目录](https://wg.saop.cc/assets/wvn-player/catalog/v1/catalog.json) · [主站验签公钥](catalog-public.jwk) · [静态接入](packages/player/README.md#静态目录)
 
+## 用 Bun 新建带云存档后端的站点
+
+从仓库根目录执行，`react` 还可以换成 `vue`、`svelte` 或 `vanilla`。
+
+```sh
+bun player-kit/connect/bin/wvn-init.mjs my-site --framework react --install
+cd my-site
+bun run start
+```
+
+默认采用本机存档。登录和跨浏览器读档按[接入说明](connect/README.md#从空目录运行)启用。站点只需要 Bun，管理工具和 MCP 服务的运行要求见[独立文档](../machine/README.md)。
+
 ## 直接运行第三方作品页
 
 在仓库根目录执行下面三行，即可用锁定的公开 npm 包启动[独立示例](examples/static-site/)。它从主站读取签名目录与版本清单，浏览器向资源节点按需读取游戏，进度保存在自己网站的浏览器存储区。

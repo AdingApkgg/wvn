@@ -27,6 +27,13 @@ test("创建独立站点，未知框架、同名目录和符号链接均拒绝�
     await run(dir, fw);
     const app = JSON.parse(await readFile(join(dir, "package.json"), "utf8"));
     assert.equal(app.dependencies["@web-visual-novel/player"], "0.1.0-alpha.6");
+    if (process.versions.bun) {
+      assert.match(app.scripts.start, /^bun run build/);
+      assert.match(app.scripts.build, /bun --bun/);
+      assert.equal(app.scripts.serve, "bun serve.mjs");
+    } else {
+      assert.equal(app.scripts.serve, "node serve.mjs");
+    }
     assert.equal(Boolean(app.dependencies.react), fw === "react");
     await writeFile(join(dir, "config.mjs"), "mine");
     await assert.rejects(run(dir, fw));
