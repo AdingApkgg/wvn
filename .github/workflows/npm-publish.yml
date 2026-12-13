@@ -5,15 +5,16 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: 构建并验证，或通过 npm 可信发布上线
+        description: 构建、核对已发布版本，或通过 npm 可信发布上线
         type: choice
         required: true
         default: pack
         options:
           - pack
+          - verify
           - publish
       version:
-        description: 仅发布时填写，必须与 package.json 的版本完全相同
+        description: 核对或发布时填写，必须与 package.json 的版本完全相同
         type: string
         required: false
 
@@ -60,7 +61,7 @@ jobs:
         run: |
           set -euo pipefail
           version=$(node -p 'require("./package.json").version')
-          if [[ "$MODE" == publish ]]; then test "$EXPECTED" = "$version"; fi
+          if [[ "$MODE" != pack ]]; then test "$EXPECTED" = "$version"; fi
           mkdir "$RUNNER_TEMP/bundle"
           bun pm pack --destination "$RUNNER_TEMP/bundle"
           file="$RUNNER_TEMP/bundle/web-visual-novel-connect-$version.tgz"
@@ -115,18 +116,41 @@ jobs:
           test -f "$file" && test ! -L "$file"
           echo "$SHA256  $file" | sha256sum --check -
           npm publish "$file" --tag latest --access public --provenance --ignore-scripts --registry=https://registry.npmjs.org/
-          for attempt in {1..12}; do
-            if url=$(npm view "@web-visual-novel/connect@$VERSION" dist.tarball --registry=https://registry.npmjs.org/ --fetch-retries=0 --fetch-timeout=10000); then
-              case "$url" in
-                "https://registry.npmjs.org/@web-visual-novel/connect/-/connect-$VERSION.tgz"|"https://registry.npmjs.org/@web-visual-novel/connect/-/web-visual-novel-connect-$VERSION.tgz") ;;
-                *) echo "Unexpected registry tarball path" >&2; exit 1 ;;
-              esac
-              if curl --fail --silent --show-error --max-time 15 "$url" -o fetched.tgz; then
-                cmp "$file" fetched.tgz
-                latest=$(npm view @web-visual-novel/connect dist-tags.latest --registry=https://registry.npmjs.org/ --fetch-retries=0 --fetch-timeout=10000) || latest=
-                if [[ "$latest" == "$VERSION" ]]; then exit 0; fi
+
+  verify:
+    needs: [pack, publish]
+    if: >-
+      !cancelled() && needs.pack.result == 'success' &&
+      (inputs.action == 'verify' || needs.publish.result == 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Verify public latest and archive without publishing
+        env:
+          VERSION: ${{ needs.pack.outputs.version }}
+          SHA256: ${{ needs.pack.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          # npm 接收包后，公开元数据和归档仍可能需要几分钟才生效。
+          registry=https://registry.npmjs.org
+          base="$registry/@web-visual-novel/connect/-"
+          deadline=$((SECONDS + 600))
+          while (( SECONDS < deadline )); do
+            if curl -fsS --max-time 15 "$registry/@web-visual-novel%2fconnect" -o package.json; then
+              url=$(jq -er --arg v "$VERSION" 'select(."dist-tags".latest == $v) | .versions[$v].dist.tarball' package.json) || url=
+              if [[ -n "$url" ]]; then
+                case "$url" in
+                  "$base/connect-$VERSION.tgz"|"$base/web-visual-novel-connect-$VERSION.tgz") ;;
+                  *) echo "Unexpected registry tarball path" >&2; exit 1 ;;
+                esac
+                if curl -fsS --max-time 15 "$url" -o fetched.tgz; then
+                  echo "$SHA256  fetched.tgz" | sha256sum --check -
+                  echo "Verified latest @web-visual-novel/connect@$VERSION" >> "$GITHUB_STEP_SUMMARY"
+                  exit 0
+                fi
               fi
             fi
-            sleep 5
+            sleep 15
           done
+          echo "::error::Public latest or tarball not ready. Verify only. Do not republish."
           exit 1
