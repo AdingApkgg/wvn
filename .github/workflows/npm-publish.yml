@@ -1,0 +1,121 @@
+name: npm · Connect
+run-name: Connect / ${{ inputs.action }} · ${{ github.sha }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 构建并验证，或通过 npm 可信发布上线
+        type: choice
+        required: true
+        default: pack
+        options:
+          - pack
+          - publish
+      version:
+        description: 仅发布时填写，必须与 package.json 的版本完全相同
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-connect
+  cancel-in-progress: false
+
+jobs:
+  pack:
+    if: github.repository == 'AdingApkgg/wvn' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    outputs:
+      sha256: ${{ steps.bundle.outputs.sha256 }}
+      version: ${{ steps.bundle.outputs.version }}
+    defaults:
+      run:
+        working-directory: player-kit/connect
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: player-kit/connect
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.19.0
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - name: Test with Bun and Node
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          bun test test/*.test.mjs
+          node --test test/*.test.mjs
+      - id: bundle
+        name: Pack once and test the archive
+        env:
+          MODE: ${{ inputs.action }}
+          EXPECTED: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          version=$(node -p 'require("./package.json").version')
+          if [[ "$MODE" == publish ]]; then test "$EXPECTED" = "$version"; fi
+          mkdir "$RUNNER_TEMP/bundle"
+          bun pm pack --destination "$RUNNER_TEMP/bundle"
+          file="$RUNNER_TEMP/bundle/web-visual-novel-connect-$version.tgz"
+          python3 test/check-package.py "$file"
+          digest=$(sha256sum "$file" | cut -d' ' -f1)
+          echo "sha256=$digest" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Connect $version · SHA-256 `$digest`" >> "$GITHUB_STEP_SUMMARY"
+          cd "$(mktemp -d)"
+          echo '{"private":true}' > package.json
+          bun add --ignore-scripts "$file"
+          bunx --no-install --package @web-visual-novel/connect wvn-init --help
+          for fw in vanilla react vue svelte; do
+            ./node_modules/.bin/wvn-init "$fw" --framework "$fw" --install
+            (cd "$fw"; bun run build; test -d dist/player/runtime; test -d dist/player/shell)
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: connect
+          path: ${{ runner.temp }}/bundle/*.tgz
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: pack
+    if: inputs.action == 'publish' && github.ref == 'refs/heads/main' && inputs.version == needs.pack.outputs.version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.19.0
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: connect
+          path: bundle
+      - name: Publish verified tarball with npm OIDC
+        env:
+          VERSION: ${{ needs.pack.outputs.version }}
+          SHA256: ${{ needs.pack.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          file="bundle/web-visual-novel-connect-$VERSION.tgz"
+          echo "$SHA256  $file" | sha256sum --check -
+          npm publish "$file" --tag latest --access public --provenance --ignore-scripts --registry=https://registry.npmjs.org/
+          for attempt in {1..12}; do
+            if curl --fail --silent --show-error --max-time 12 "https://registry.npmjs.org/@web-visual-novel/connect/-/web-visual-novel-connect-$VERSION.tgz" -o fetched.tgz; then
+              cmp "$file" fetched.tgz
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
