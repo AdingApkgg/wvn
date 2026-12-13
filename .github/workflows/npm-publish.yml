@@ -112,9 +112,15 @@ jobs:
           echo "$SHA256  $file" | sha256sum --check -
           npm publish "$file" --tag latest --access public --provenance --ignore-scripts --registry=https://registry.npmjs.org/
           for attempt in {1..12}; do
-            if curl --fail --silent --show-error --max-time 12 "https://registry.npmjs.org/@web-visual-novel/connect/-/web-visual-novel-connect-$VERSION.tgz" -o fetched.tgz; then
-              cmp "$file" fetched.tgz
-              exit 0
+            if url=$(npm view "@web-visual-novel/connect@$VERSION" dist.tarball --registry=https://registry.npmjs.org/ --fetch-retries=0 --fetch-timeout=10000); then
+              case "$url" in
+                "https://registry.npmjs.org/@web-visual-novel/connect/-/connect-$VERSION.tgz"|"https://registry.npmjs.org/@web-visual-novel/connect/-/web-visual-novel-connect-$VERSION.tgz") ;;
+                *) echo "Unexpected registry tarball path" >&2; exit 1 ;;
+              esac
+              if curl --fail --silent --show-error --max-time 15 "$url" -o fetched.tgz; then
+                cmp "$file" fetched.tgz
+                exit 0
+              fi
             fi
             sleep 5
           done
