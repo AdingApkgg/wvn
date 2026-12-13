@@ -9,6 +9,7 @@ const { values, positionals } = parseArgs({
   options: {
     framework: { type: "string", short: "f", default: "vanilla" },
     install: { type: "boolean" },
+    version: { type: "boolean", short: "v" },
     help: { type: "boolean", short: "h" },
   },
 });
@@ -21,20 +22,25 @@ const targets = {
   vue: ["vue"],
   svelte: ["svelte", "@sveltejs/vite-plugin-svelte"],
 };
+const root = new URL("../", import.meta.url);
+const metadata = JSON.parse(await readFile(new URL("package.json", root)));
+if (values.version && process.argv.length === 3) {
+  console.log(metadata.version);
+  process.exit(0);
+}
 const fw = values.framework;
 if (
+  values.version ||
   values.help ||
   !Object.hasOwn(targets, fw) ||
   positionals.length !== 1 ||
   !positionals[0]
 ) {
   console.log(
-    "wvn-init <新目录> --framework vanilla|react|vue|svelte [--install]",
+    "wvn-init <新目录> --framework vanilla|react|vue|svelte [--install]\nwvn-init --version | -v",
   );
-  process.exit(values.help ? 0 : 2);
+  process.exit(values.help && !values.version ? 0 : 2);
 }
-const root = new URL("../", import.meta.url);
-const metadata = JSON.parse(await readFile(new URL("package.json", root)));
 const versions = { ...metadata.dependencies, ...metadata.devDependencies };
 const dependencies = Object.fromEntries(
   [

@@ -17,6 +17,28 @@ import { tmpdir } from "node:os";
 const bin = fileURLToPath(new URL("../bin/wvn-init.mjs", import.meta.url));
 const run = (to, fw) =>
   promisify(execFile)(process.execPath, [bin, to, "--framework", fw]);
+test("版本参数仅显示 Connect 版本，不生成站点或安装依赖", async (t) => {
+  const cwd = await mkdtemp(join(tmpdir(), "wvn-version-"));
+  t.after(() => rm(cwd, { recursive: true }));
+  const pkg = JSON.parse(
+    await readFile(new URL("../package.json", import.meta.url), "utf8"),
+  );
+  for (const flag of ["--version", "-v"]) {
+    const { stdout } = await promisify(execFile)(process.execPath, [bin, flag], {
+      cwd,
+    });
+    assert.equal(stdout.trim(), pkg.version);
+  }
+  await assert.rejects(
+    promisify(execFile)(
+      process.execPath,
+      [bin, "--version", "site", "--install"],
+      { cwd },
+    ),
+  );
+  assert.deepEqual(await readdir(cwd), []);
+});
+
 test("创建独立站点，未知框架、同名目录和符号链接均拒绝写入", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "wvn-init-"));
   t.after(() => rm(root, { recursive: true }));

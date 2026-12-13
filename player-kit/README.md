@@ -6,9 +6,10 @@
 
 ## 用 Bun 新建带云存档后端的站点
 
-[初始化工具](https://www.npmjs.com/package/@web-visual-novel/connect) 可直接运行，无需克隆仓库。[查看示例](https://wg.saop.cc/assets/wvn-player/connect/0.1.0-alpha.1/index.html)。`react` 还可以换成 `vue`、`svelte` 或 `vanilla`。
+[初始化工具](https://www.npmjs.com/package/@web-visual-novel/connect) 可直接运行，无需克隆仓库。[查看示例](https://wg.saop.cc/assets/wvn-player/connect/0.1.0-alpha.2/index.html)。`react` 还可以换成 `vue`、`svelte` 或 `vanilla`。
 
 ```sh
+bunx @web-visual-novel/connect --version
 bunx @web-visual-novel/connect my-site --framework react --install
 cd my-site
 bun run start

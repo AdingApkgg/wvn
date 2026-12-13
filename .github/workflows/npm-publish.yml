@@ -68,11 +68,13 @@ jobs:
           digest=$(sha256sum "$file" | cut -d' ' -f1)
           echo "sha256=$digest" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "Connect $version · SHA-256 `$digest`" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Connect %s · SHA-256 `%s`\n' "$version" "$digest" >> "$GITHUB_STEP_SUMMARY"
           cd "$(mktemp -d)"
           echo '{"private":true}' > package.json
           bun add --ignore-scripts "$file"
           bunx --no-install --package @web-visual-novel/connect wvn-init --help
+          test "$(./node_modules/.bin/wvn-init --version)" = "$version"
+          test "$(./node_modules/.bin/wvn-init -v)" = "$version"
           for fw in vanilla react vue svelte; do
             ./node_modules/.bin/wvn-init "$fw" --framework "$fw" --install
             (cd "$fw"; bun run build; test -d dist/player/runtime; test -d dist/player/shell)
@@ -119,7 +121,8 @@ jobs:
               esac
               if curl --fail --silent --show-error --max-time 15 "$url" -o fetched.tgz; then
                 cmp "$file" fetched.tgz
-                exit 0
+                latest=$(npm view @web-visual-novel/connect dist-tags.latest --registry=https://registry.npmjs.org/ --fetch-retries=0 --fetch-timeout=10000) || latest=
+                if [[ "$latest" == "$VERSION" ]]; then exit 0; fi
               fi
             fi
             sleep 5
