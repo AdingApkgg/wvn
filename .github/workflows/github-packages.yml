@@ -135,7 +135,16 @@ jobs:
             exit 0
           fi
           bash .github/scripts/github-registry.sh verify bundle
-          gh api graphql -f query='query {repository(owner:"AdingApkgg", name:"wvn"){packages(first:100,packageType:NPM){nodes{name}}}}' \
-            --jq '.data.repository.packages.nodes[].name' > linked.txt
-          grep -Ex '(@adingapkgg/)?wvn' linked.txt
-          grep -Ex '(@adingapkgg/)?wvn-connect' linked.txt
+          for name in wvn wvn-connect; do
+            gh api "users/AdingApkgg/packages/npm/$name" > package-info.json
+            jq '{name,visibility,html_url,repo:.repository.full_name}' package-info.json
+            jq -e --arg n "$name" '.name==$n and .repository.full_name=="AdingApkgg/wvn"' package-info.json >/dev/null
+          done
+          player=$(tar -xOzf bundle/wvn.tgz package/package.json | jq -r .version)
+          connect=$(tar -xOzf bundle/wvn-connect.tgz package/package.json | jq -r .version)
+          cd "$(mktemp -d)"
+          echo '{"private":true}' > package.json
+          npm install --ignore-scripts --no-fund --no-audit "@adingapkgg/wvn-connect@$connect"
+          test "$(jq -r .version node_modules/@adingapkgg/wvn/package.json)" = "$player"
+          test -x node_modules/.bin/wvn-init
+          echo "Installed Connect $connect with GitHub player $player"
