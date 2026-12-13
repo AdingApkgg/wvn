@@ -1,6 +1,6 @@
 # WVN
 
-[第三方接入指南](https://wg.saop.cc/assets/wvn-player/connect/0.1.0-alpha.2/index.html) · [npm 初始化工具](https://www.npmjs.com/package/@web-visual-novel/connect) · [组件与云存档文档](player-kit/connect/)
+[第三方接入指南](https://wg.saop.cc/assets/wvn-player/connect/0.1.0-alpha.2/index.html) · [npm 初始化工具](https://www.npmjs.com/package/@web-visual-novel/connect) · [GitHub Packages](https://github.com/AdingApkgg/wvn/packages) · [组件与云存档文档](player-kit/connect/)
 
 ```bash
 bunx @web-visual-novel/connect --version

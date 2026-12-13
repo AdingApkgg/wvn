@@ -157,10 +157,12 @@ jobs:
 
   github-packages:
     needs: [publish, verify]
-    if: inputs.action == 'publish' && needs.publish.result == 'success' && needs.verify.result == 'success'
+    if: >-
+      !cancelled() && needs.verify.result == 'success' &&
+      (inputs.action == 'verify' || needs.publish.result == 'success')
     permissions:
       contents: read
       packages: write
     uses: ./.github/workflows/github-packages.yml
     with:
-      mode: sync
+      mode: ${{ inputs.action == 'publish' && 'sync' || 'verify' }}
