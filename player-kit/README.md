@@ -2,7 +2,21 @@
 
 [npm 安装包](https://www.npmjs.com/package/@web-visual-novel/player/v/0.1.0-alpha.6) · [签名目录](https://wg.saop.cc/assets/wvn-player/catalog/v1/catalog.json) · [主站验签公钥](catalog-public.jwk) · [静态接入](packages/player/README.md#静态目录)
 
-### 独立接入和发布
+## 直接运行第三方作品页
+
+在仓库根目录执行下面三行，即可用锁定的公开 npm 包启动[独立示例](examples/static-site/)。它从主站读取签名目录与版本清单，浏览器向资源节点按需读取游戏，进度保存在自己网站的浏览器存储区。
+
+```sh
+cd player-kit/examples/static-site
+bun install --frozen-lockfile --ignore-scripts
+bun run start
+```
+
+打开 [本机示例](http://127.0.0.1:4173/)。选版和公钥配置在 [config.mjs](examples/static-site/config.mjs)，准备、启动和退出逻辑在 [host.mjs](examples/static-site/host.mjs)。自有站点可用 `SITE_ORIGIN=https://play.example.com bun run build` 生成独立的静态目录。如果你的站点要自行实现启动鉴权，请看下方的[动态接入](#动态接入)。
+
+## 独立接入和发布
+
+读取已有目录只需要 SDK 和固定公钥。只有自己发布目录时才需要导出工具和签名私钥。
 
 在宿主构建时固定公钥。不要同时信任同一未知来源临时返回的目录和公钥。将安装包内的 shell 和 runtime 部署在宿主同源，使用 createStaticCatalog 读取目录，向 assetOrigins 传入你允许的节点，例如 https://wvn-s3-zi0.saop.cc 。只从签名目录和宿主共同允许的节点获取对象。用 findAll 选择作品与版本，用 forOrigin 切换下一次启动的节点。独立接入无需访问主站数据库。主站的账号、游玩资格、分级和云端管理继续走原有鉴权。
 
@@ -10,11 +24,13 @@
 
 Player Kit 自有代码和示例采用 [MIT 许可证](./LICENSE)。第三方代码、引擎与游戏资源的许可范围见[来源说明](packages/player/NOTICE.md)。
 
-把在线游玩功能放进已有的网站。接入方沿用自己的作品页、账号、导航、按钮、统计和资源存储。网页直接导入 SDK，游戏仍运行在只有 `allow-scripts` 的子沙箱。无需部署 WVN 全站、登录本站或调用 MCP。
+## 动态接入
+
+当宿主需要通过自己的后端签发启动信息时，可使用下方的动态示例。接入方沿用自己的作品页、账号、导航、按钮、统计和资源存储。网页直接导入 SDK，游戏仍运行在只有 `allow-scripts` 的子沙箱。无需部署 WVN 全站、登录本站或调用 MCP。
 
 [播放器 API](packages/player/README.md) · [最小页面](examples/index.html) · [前端对接](examples/host.mjs) · [后端示例和响应头](examples/site.mjs) · [测试范围](验收.md)
 
-## 如何试用
+### 使用自己的启动接口
 
 1. 源码接入时保留 `examples` 与 `packages/player` 的相对位置。使用 Bun 安装 `bun add --exact @web-visual-novel/player@0.1.0-alpha.6`，或从本地安装 `bun add ./web-visual-novel-player-0.1.0-alpha.6.tgz`。已发布的 `@web-visual-novel/player@0.1.0-alpha.4` 只支持本机存档。三个公开入口分别为 `@web-visual-novel/player`、`@web-visual-novel/player/resources`、`@web-visual-novel/player/saves`。本包不依赖 React 或本站数据库。
 2. 把包里的 `shell/` 和 `runtime/` 原样放在自己 HTTPS 站点的 `/packages/player/` 下。静态服务器按 `staticHeaders(origin, pathname)` 给两个沙箱文档和运行模块加响应头。文档路径直接返回对应文件，禁止跳登录页、SPA 回退和跨域重定向。宿主页面 CSP 需要允许同源 frame 和登记的资源域名。只给公开运行模块开放跨域读取，账号接口沿用宿主鉴权。

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" href="data:,">
+  <title>薄暮书屋 · 在线阅读</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main>
+    <section id="shelf" aria-labelledby="title">
+      <header><strong>薄暮书屋</strong><span>WVN PLAYER KIT</span></header>
+      <div class="art" aria-hidden="true"><i></i><b></b></div>
+      <div class="panel">
+        <div id="meta">正在验证目录签名…</div>
+        <h1 id="title">选择一部作品</h1>
+        <fieldset id="edition" disabled>
+          <legend>作品与版本</legend>
+          <div id="choices"></div>
+        </fieldset>
+        <div id="ask" hidden>
+          <label for="name">游戏昵称</label>
+          <input id="name" maxlength="32" autocomplete="off" aria-describedby="hint">
+          <small id="hint">名字会存入进度，请勿填写真实姓名或联系方式。</small>
+        </div>
+        <div class="actions">
+          <button id="prepare" disabled>准备资源</button>
+          <button id="start" hidden>开始阅读</button>
+          <button id="cancel" class="quiet" hidden>取消</button>
+          <button id="reload" hidden>重新读取目录</button>
+        </div>
+        <p>按需加载 · 仅在此浏览器保存。请先在游戏内存档，再点「保存并退出」。</p>
+      </div>
+    </section>
+    <section id="reader" aria-label="游戏阅读器" hidden>
+      <div id="game"></div>
+      <nav>
+        <button id="menu" disabled>游戏菜单</button>
+        <button id="exit">保存并退出</button>
+      </nav>
+    </section>
+    <output id="status" role="status">连接目录中…</output>
+    <div id="error" role="alert" hidden></div>
+  </main>
+  <script type="module" src="./host.mjs"></script>
+</body>
+</html>

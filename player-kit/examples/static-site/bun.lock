@@ -1,0 +1,15 @@
+{
+  "lockfileVersion": 2,
+  "configVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "wvn-static-host-example",
+      "dependencies": {
+        "@web-visual-novel/player": "0.1.0-alpha.6",
+      },
+    },
+  },
+  "packages": {
+    "@web-visual-novel/player": ["@web-visual-novel/player@0.1.0-alpha.6", "", {}, "sha512-0HS/o03F41UGmgdqM1z4k5P9urtS+n92IHbb30b9ilBZsza+87I5SMCcKOWyKeZ/vm08+evxpSlagMDOeVw3yg=="],
+  }
+}
