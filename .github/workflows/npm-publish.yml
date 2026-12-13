@@ -110,7 +110,9 @@ jobs:
           SHA256: ${{ needs.pack.outputs.sha256 }}
         run: |
           set -euo pipefail
-          file="bundle/web-visual-novel-connect-$VERSION.tgz"
+          # npm 会把 bundle/文件名 识别为 GitHub 仓库，使用绝对路径指定本次归档。
+          file="$GITHUB_WORKSPACE/bundle/web-visual-novel-connect-$VERSION.tgz"
+          test -f "$file" && test ! -L "$file"
           echo "$SHA256  $file" | sha256sum --check -
           npm publish "$file" --tag latest --access public --provenance --ignore-scripts --registry=https://registry.npmjs.org/
           for attempt in {1..12}; do
