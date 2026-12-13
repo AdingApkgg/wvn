@@ -1,3 +1,5 @@
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { createToolServer } from "./mcp-tools.mjs";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:https";
@@ -74,6 +76,36 @@ async function publicFile(db, req, res, path) {
 const env = await settings(),
   pool = poolFor(process.env.WVN_MACHINE_PG);
 const reader = await partnerReader(env);
+async function execute(op, p, secret) {
+  const auth = { secret, role: op.role, scope: op.scope };
+  if (op.role === "partner") {
+    await authorize(pool, auth);
+    const result = await reader(op.tool, p);
+    await authorize(pool, auth);
+    return result;
+  }
+  return transaction(pool, async (db) =>
+    publishing(db, await authorize(db, auth), op, p),
+  );
+}
+// 每个 POST 都重新鉴权和筛选工具，不能复用另一身份的会话或工具列表。
+async function serveMcp(req, res, url, role, secret) {
+  need(!url.search, "INVALID_QUERY", 400);
+  const identity = await authorize(pool, { secret, role });
+  res.setHeader("Allow", "POST");
+  need(req.method === "POST", "POST_REQUIRED", 405);
+  const rpc = await body(req, url);
+  const transport = new StreamableHTTPServerTransport({
+    sessionIdGenerator: undefined,
+    enableJsonResponse: true,
+  });
+  const mcp = createToolServer(role, identity, (op, p) =>
+    execute(op, p, secret),
+  );
+  res.once("close", () => void mcp.close().catch(() => {}));
+  await mcp.connect(transport);
+  await transport.handleRequest(req, res, rpc);
+}
 const server = createServer(
   {
     minVersion: "TLSv1.2",
@@ -113,6 +145,8 @@ const server = createServer(
       );
       const secret =
         req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1] ?? "";
+      const mcpRole = /^\/mcp\/(partner|admin)$/.exec(path)?.[1];
+      if (mcpRole) return await serveMcp(req, res, url, mcpRole, secret);
       const role = Object.keys(bases).find(
         (k) => path === `${bases[k]}/identity`,
       );
@@ -138,16 +172,10 @@ const server = createServer(
         data.idempotencyKey = req.headers["idempotency-key"];
       }
       const p = parse(op, data);
-      let result;
-      if (op.role === "partner") {
-        result = await reader(op.tool, p);
-        await authorize(pool, auth);
-      } else
-        result = await transaction(pool, async (db) =>
-          publishing(db, await authorize(db, auth), op, p),
-        );
+      const result = await execute(op, p, secret);
       send(op.mutates && result.jobId ? 202 : 200, result);
     } catch (e) {
+      if (res.headersSent || res.destroyed) return res.destroy();
       const conflict = e.code === "23505";
       if (!e.publicCode && !conflict)
         console.error(

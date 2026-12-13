@@ -1,5 +1,7 @@
 # WVN Player Kit
 
+[快速接入 · Lit 组件、React / Vue / Svelte、初始化 CLI 和宿主云存档](connect/)
+
 [npm 安装包](https://www.npmjs.com/package/@web-visual-novel/player/v/0.1.0-alpha.6) · [签名目录](https://wg.saop.cc/assets/wvn-player/catalog/v1/catalog.json) · [主站验签公钥](catalog-public.jwk) · [静态接入](packages/player/README.md#静态目录)
 
 ## 直接运行第三方作品页

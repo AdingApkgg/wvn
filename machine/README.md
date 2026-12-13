@@ -1,6 +1,6 @@
 # WVN 机器接口 · 测试环境
 
-两套 **stdio MCP** 分别连接同一个回环 HTTPS 服务。也可以由合作站后端或管理脚本直接调用 HTTP API。浏览器嵌入游戏时用 [Player SDK 和静态站示例](../player-kit/examples/static-site/)，不要把机器令牌发给网页、游戏、对话或 URL。
+合作站与管理员分别使用独立的 Streamable HTTP MCP 路径，也保留原有 stdio 客户端。也可以由合作站后端或管理脚本直接调用 HTTP API。浏览器嵌入游戏时用 [Player SDK 和静态站示例](../player-kit/examples/static-site/)，不要把机器令牌发给网页、游戏、对话或 URL。
 
 | 客户端 | 能做什么 | 不给它的权限 |
 | --- | --- | --- |
@@ -18,6 +18,7 @@ cd machine
 npm ci --ignore-scripts
 npm test
 npm run test:isolated
+WVN_TEST_MCP=http npm run test:isolated
 npm run --silent openapi > /tmp/wvn-machine.openapi.json
 ```
 
@@ -86,6 +87,40 @@ node operator.mjs issue admin admin-demo release:read,release:stage,release:conv
 }
 ```
 
+## MCP 服务端
+
+启动上面的 API 进程即可使用两个 HTTPS 入口。管理员操作还需要启动 worker。测试实例只监听 TLS 回环端口，示例客户端在同一受信环境运行。不要在公开站点代理管理员路径。
+
+| 路径 | 身份 | 完整权限下的工具数 |
+| --- | --- | --- |
+| `POST /mcp/partner` | 合作站目录读取令牌 | 3 |
+| `POST /mcp/admin` | 管理员发布令牌 | 10 |
+
+使用无会话的 Streamable HTTP，响应为 JSON，按令牌权限返回工具列表。每次请求都检查令牌和角色。业务写入沿用 HTTP API 的事务、幂等键、任务归属和撤销检查。拒绝浏览器来源、Cookie、查询参数和未授权角色。GET 返回 405，不提供常驻 SSE 流。恢复中的客户端可按原 job ID 查状态。
+
+以下是后端合作站客户端示例。先用上面的本机命令签发专用令牌，再配置 `WG_PARTNER_READ_TOKEN_FILE` 和 TLS 信任链。不要把此段打包进网页。
+
+```js
+import {readFile} from "node:fs/promises";
+import {Client} from "@modelcontextprotocol/sdk/client/index.js";
+import {StreamableHTTPClientTransport} from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+const token = (await readFile(process.env.WG_PARTNER_READ_TOKEN_FILE,"utf8")).trim();
+const uri = new URL("/mcp/partner", process.env.WVN_MACHINE_ORIGIN);
+const client = new Client({name:"reader-backend",version:"1"});
+try {
+  await client.connect(new StreamableHTTPClientTransport(uri, {
+    requestInit:{headers:{Authorization:"Bearer "+token}}
+  }));
+  const result = await client.callTool({name:"wg_list_works",arguments:{catalog:"staging",limit:10}});
+  if (result.isError) throw Error("查询失败");
+  console.log(result.structuredContent);
+} finally {
+  await client.close();
+}
+```
+
+[systemd 测试模板](deploy/wvn-machine@.service) 提供 `wvn-machine@api` 与 `wvn-machine@worker` 两个实例。示例使用 `/opt/wvn/machine`、专用账户 `wvn-machine` 和数据目录 `/var/lib/wvn-machine`。分别在 `/etc/wvn/qa-api.env` 与 `/etc/wvn/qa-worker.env` 填写前述环境变量，使用绝对路径和实际值，限制文件权限。API 只需要 TLS 证书、证书密钥、QA 库与目录配置。执行器需要固定的验收脚本、发布签名材料和相同的 QA 库。按测试机的浏览器沙箱和音频环境配置执行器。模板只提供给管理员审阅，本仓库的隔离验收不注册系统服务。
+
 ## 合作站查询
 
 需 `catalog:read`。MCP 工具与 HTTPS 一一对应。HTTP 请求加 `Authorization: Bearer <token>`，拒绝 Cookie、Origin 和 Sec-Fetch-Site。GET 用查询串，POST 用 JSON。两个前缀下均可 `GET /identity` 查看角色及授权范围。
@@ -149,3 +184,18 @@ node operator.mjs register v49795 "$APPROVED_SOURCE_JSON_SHA256"
 浏览器加载仓库内 SDK 与第三方站示例，校验签名和真实 Pack，使用独立配置目录。在第 41 个脚本位置存档，推进到 48，读回 42，退出再进后再读一次，对比存档和对白摘要、播放状态和错误。测试中所有浏览器资源在本机应答，发布后由执行器从回环 HTTPS 读取目录和清单。证据在 `$WVN_MACHINE_ROOT/evidence/<evidenceId>/`。这不能替代公网存储验收。
 
 其他版本需要各自校准的原生操作。由运维在本机固定 `WVN_MACHINE_VERIFIER` 的绝对路径，按受信作品和版本分派。执行器接收一个 JSON 参数，其中包括 step、nonce、releaseId、versionId、manifestSha256、artifactDigest、workId、dir、assets、catalogUrl。标准输出仅写一份 JSON，回传 nonce 和双摘要，以及 loaded、advanced、saved、reentered、restored、errorFree 六项严格布尔值。可附 evidence 报告 SHA-256。遇限流时立即结束游戏操作并返回对应 status 429 或 503。验收命令最多运行十分钟。MCP 无权传脚本、指定成功结果或覆盖这些检查。
+
+## 四种第三方站点的跨浏览器配置验收
+
+[生成测试网站](test/prepare-sites.mjs) 使用本次测试实例的公开 JWK、回环目录和独立的网站目录。请在新的私有工作目录下运行，数据库名必须为 `wvn_machine_qa`，专用根目录名为 `sandbox`。上级目录不能有同名站点。准备已经校验的 v49795 源包及固定执行器，使用与上文相同的环境变量。不要预先起 API 和 worker，流程会启动并收尾。若指定系统 Chromium，使用 `WVN_TEST_CHROMIUM` 设置受信任的可执行文件路径。
+
+```bash
+cd machine
+export WVN_TEST_WORK=v49795 WVN_TEST_MCP=http WVN_TEST_SITES=yes
+export WVN_MACHINE_ASSETS=https://assets.qa.invalid WVN_QA_CHECK_PUBLIC=no
+node operator.mjs init
+node test/prepare-sites.mjs
+node test/flow.mjs
+```
+
+[测试流程](test/partner-sites.mjs) 在测试发布后使用合作站 MCP 查出的版本 ID。四个站点依次独占 39507 端口。每站使用临时账号和独立 SQLite，真实点击原生保存与读取，退出后重启网站服务，换新的 Chromium 持久配置重新登录，核对槽位、对白、背景音乐和云端请求。只允许站点和测试目录请求，Pack/CAS 由浏览器测试工具从已校验的本地对象应答。报告在 `sandbox/evidence/<framework>/`。流程检查测试目录回退，保留原始失败。验证失败的站点会使整个流程失败。

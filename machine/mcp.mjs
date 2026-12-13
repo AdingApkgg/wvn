@@ -1,6 +1,6 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { createToolServer } from "./mcp-tools.mjs";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { actions, bases, need, parse } from "./contract.mjs";
+import { bases, need } from "./contract.mjs";
 import { origin, secret } from "./settings.mjs";
 
 const role = process.argv[2];
@@ -36,48 +36,7 @@ async function query(method, path, p = {}) {
 }
 const identity = await query("GET", `${bases[role]}/identity`);
 need(identity.role === role, "WRONG_AUDIENCE");
-const server = new McpServer({ name: `wvn-${role}`, version: "0.1.0" });
-for (const op of actions) {
-  if (op.role !== role || !identity.scopes.includes(op.scope)) continue;
-  server.registerTool(
-    op.tool,
-    {
-      description: op.description,
-      inputSchema: op.schema,
-      annotations: {
-        readOnlyHint: !op.mutates,
-        destructiveHint: [
-          "wvn_publish_release",
-          "wvn_rollback_release",
-        ].includes(op.tool),
-        idempotentHint: true,
-        openWorldHint: role === "partner",
-      },
-    },
-    async (params) => {
-      try {
-        const { id, ...fields } = parse(op, params);
-        const result = await query(
-          op.method,
-          op.path.replace(":id", id),
-          fields,
-        );
-        return {
-          structuredContent: result,
-          content: [{ type: "text", text: JSON.stringify(result) }],
-        };
-      } catch (e) {
-        return {
-          isError: true,
-          content: [
-            {
-              type: "text",
-              text: e.publicCode ?? "TRANSPORT_ERROR_CHECK_ORIGINAL_JOB",
-            },
-          ],
-        };
-      }
-    },
-  );
-}
+const server = createToolServer(role, identity, (op, { id, ...fields }) =>
+  query(op.method, op.path.replace(":id", id), fields),
+);
 await server.connect(new StdioServerTransport());

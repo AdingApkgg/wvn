@@ -7,6 +7,7 @@ import { once } from "node:events";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { one, poolFor, sha } from "../db.mjs";
@@ -22,6 +23,7 @@ assert(
     root.endsWith("/sandbox") &&
     new URL(conn).pathname === "/wvn_machine_qa",
 );
+const useHttp = process.env.WVN_TEST_MCP === "http";
 const pool = poolFor(conn),
   clients = [],
   processes = [];
@@ -56,12 +58,24 @@ async function connect({ role, file }) {
     role === "partner"
       ? "WG_PARTNER_READ_TOKEN_FILE"
       : "WVN_PUBLISH_TOKEN_FILE";
-  const transport = new StdioClientTransport({
-    command: process.execPath,
-    args: [resolve("mcp.mjs"), role],
-    env: { WVN_MACHINE_ORIGIN: base, [variable]: file, NODE_EXTRA_CA_CERTS },
-    stderr: "inherit",
-  });
+  const transport = useHttp
+    ? new StreamableHTTPClientTransport(new URL("/mcp/" + role, base), {
+        requestInit: {
+          headers: {
+            authorization: "Bearer " + (await readFile(file, "utf8")).trim(),
+          },
+        },
+      })
+    : new StdioClientTransport({
+        command: process.execPath,
+        args: [resolve("mcp.mjs"), role],
+        env: {
+          WVN_MACHINE_ORIGIN: base,
+          [variable]: file,
+          NODE_EXTRA_CA_CERTS,
+        },
+        stderr: "inherit",
+      });
   clients.push(client);
   await client.connect(transport);
   const { tools } = await client.listTools();
@@ -105,6 +119,7 @@ async function complete(api, jobId, expected = "succeeded") {
   throw Error("JOB_TIMEOUT");
 }
 async function run() {
+  let siteError;
   ops("init");
   const recipe = sha(await readFile(`${root}/inputs/${workId}/source.json`));
   ops("register", workId, recipe);
@@ -116,6 +131,16 @@ async function run() {
   const secondary = key("admin", "release:read,release:stage", "other");
   const revoked = key("admin", "release:convert");
   await start("api.mjs");
+  assert.equal(await http(null, "/mcp/admin"), 401);
+  assert.equal(await http(partner, "/mcp/admin"), 403);
+  assert.equal(await http(admin, "/mcp/partner"), 403);
+  assert.equal(await http(admin, "/mcp/admin"), 405);
+  assert.equal(await http(admin, "/mcp/admin?secret=test"), 400);
+  assert.equal(await http(partner, "/mcp/partner", { cookie: "x=1" }), 403);
+  assert.equal(
+    await http(admin, "/mcp/admin", { origin: "https://other.invalid" }),
+    403,
+  );
   const a = await connect(admin),
     b = await connect(partner),
     limited = await connect(secondary),
@@ -183,11 +208,17 @@ async function run() {
   await call("wvn_renew_claim", { id: claimId, ...next() });
   const denied = await short.call("wvn_convert_work", { claimId, ...next() });
   ops("revoke", revoked.id);
-  await short.call(
-    "wvn_convert_work",
-    { claimId, ...next() },
-    "UNAUTHENTICATED",
-  );
+  if (useHttp)
+    await assert.rejects(
+      short.call("wvn_convert_work", { claimId, ...next() }),
+      /401|UNAUTHENTICATED/,
+    );
+  else
+    await short.call(
+      "wvn_convert_work",
+      { claimId, ...next() },
+      "UNAUTHENTICATED",
+    );
   await start("worker.mjs");
   assert.equal(
     (await complete(call, denied.jobId, "failed")).error,
@@ -281,6 +312,19 @@ async function run() {
       versionId: published.versionId,
     });
     assert.equal(list.total, 1);
+    if (process.env.WVN_TEST_SITES === "yes") {
+      const { checkSites } = await import("./partner-sites.mjs");
+      try {
+        await checkSites({
+          base,
+          root,
+          versionId: published.versionId,
+          manifestSha256: result.manifestSha256,
+        });
+      } catch (error) {
+        siteError = error;
+      }
+    }
     assert.equal(
       (
         await query("wg_list_works", {
@@ -374,6 +418,7 @@ async function run() {
     "rollback OK; audit events",
     (await one(pool, "SELECT count(*)::int AS n FROM audit")).n,
   );
+  if (siteError) throw siteError;
 }
 try {
   await run();
