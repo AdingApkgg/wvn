@@ -3,7 +3,6 @@
   "version": "0.1.0-alpha.1",
   "type": "module",
   "license": "MIT",
-  "private": true,
   "bin": {
     "wvn-init": "./bin/wvn-init.mjs"
   },
@@ -54,5 +53,45 @@
     "vue": "^3.5.0",
     "vite": "^8.0.0",
     "@sveltejs/vite-plugin-svelte": "^7.0.0"
-  }
+  },
+  "description": "Scaffold a WVN site with Bun, Lit, React, Vue or Svelte and host your own cloud saves",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AdingApkgg/wvn.git",
+    "directory": "player-kit/connect"
+  },
+  "homepage": "https://github.com/AdingApkgg/wvn/tree/main/player-kit/connect#readme",
+  "bugs": {
+    "url": "https://github.com/AdingApkgg/wvn/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "files": [
+    "bin/wvn-init.mjs",
+    "src/*.mjs",
+    "src/*.d.mts",
+    "src/Player.svelte",
+    "starter/LICENSE",
+    "starter/README.md",
+    "starter/assets.mjs",
+    "starter/config.mjs",
+    "starter/headers.txt",
+    "starter/index.html",
+    "starter/main.mjs",
+    "starter/serve.mjs",
+    "starter/style.css",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "visual-novel",
+    "bun",
+    "web-components",
+    "lit",
+    "react",
+    "vue",
+    "svelte"
+  ]
 }

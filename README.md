@@ -1,6 +1,14 @@
 # WVN
 
-[快速接入 · Lit 组件、React / Vue / Svelte、初始化 CLI 和宿主云存档](player-kit/connect/)
+[第三方接入指南](https://wg.saop.cc/assets/wvn-player/connect/0.1.0-alpha.1/index.html) · [npm 初始化工具](https://www.npmjs.com/package/@web-visual-novel/connect) · [组件与云存档文档](player-kit/connect/)
+
+```bash
+bunx @web-visual-novel/connect my-site --framework react --install
+cd my-site
+bun run start
+```
+
+安装 Bun 1.4.5+ 后即可在空目录创建独立作品页。将 `react` 换成 `vanilla`、`vue` 或 `svelte` 可选择其他框架。打开 http://127.0.0.1:4173/ 。
 
 [合作站和管理员 MCP / HTTPS API（测试环境）](machine/README.md) · [第三方网站可运行示例](player-kit/examples/static-site/) · [嵌入式播放器与静态目录](player-kit/README.md) · [npm 安装 @web-visual-novel/player](https://www.npmjs.com/package/@web-visual-novel/player/v/0.1.0-alpha.6)
 

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>WVN Connect · 第三方网站接入</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./guide.css">
+  <script type="module" src="./guide.js"></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="https://wg.saop.cc/" aria-label="WVN 首页">
+      <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="currentColor"/><path d="M6 10l5 13 5-11 5 11 5-13" fill="none" stroke="white" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.6"/></svg>
+      WVN <span>Connect</span>
+    </a>
+    <nav><a href="https://github.com/AdingApkgg/wvn/tree/main/player-kit/connect">GitHub ↗</a><a href="https://www.npmjs.com/package/@web-visual-novel/connect/v/0.1.0-alpha.1">npm ↗</a></nav>
+  </header>
+  <main>
+    <p class="edition">开发者指南 &nbsp; / &nbsp; 0.1.0-alpha.1</p>
+    <h1>在你的网站里播放视觉小说</h1>
+    <p class="intro">保留自己的作品页和登录系统。用一套播放器接入 ONS、Artemis、Tyrano 和 Ren’Py，游戏在独立沙箱内运行。</p>
+    <section aria-labelledby="quick">
+      <h2 id="quick">创建示例站</h2>
+      <div class="select" aria-label="前端框架" role="group">
+        <button aria-pressed="true" data-fw="react">React</button>
+        <button aria-pressed="false" data-fw="vue">Vue</button>
+        <button aria-pressed="false" data-fw="svelte">Svelte</button>
+        <button aria-pressed="false" data-fw="vanilla">原生 HTML</button>
+      </div>
+      <div class="code">
+        <div class="tools"><span>终端 · Bun 1.4.5+</span><button id="copy">复制命令</button></div>
+        <pre><code id="commands">bunx @web-visual-novel/connect my-site --framework react --install
+cd my-site
+bun run start</code></pre>
+        <span role="status" id="feedback"></span>
+      </div>
+      <p>在新目录运行，打开 <code>http://127.0.0.1:4173/</code>。默认只在本机存档。要固定版本，可把包名改为 <code>@web-visual-novel/connect@0.1.0-alpha.1</code>。</p>
+    </section>
+    <section aria-labelledby="setup">
+      <h2 id="setup">接入你的站点</h2>
+      <ol>
+        <li><h3>选择作品</h3><p>在 <code>config.mjs</code> 中选择签名目录里的版本，保留可信公钥和允许访问的资源节点。更换作品后重新构建。</p><a href="https://github.com/AdingApkgg/wvn/blob/main/player-kit/connect/starter/config.mjs">查看配置示例 ↗</a></li>
+        <li><h3>挂载播放器</h3><p>把 <code>mount.mjs</code> 中的组件挂到作品页。按示例提供运行区文件和响应头。切换页面前等待 <code>close()</code> 确认退出。</p><a href="https://github.com/AdingApkgg/wvn/tree/main/player-kit/connect#接入现有项目">组件和事件 ↗</a></li>
+        <li><h3>验证云存档</h3><p>在服务端设置至少 16 位的 <code>WVN_DEMO_LOGIN</code> 测试口令后重新启动。登录、保存、同步，再用全新浏览器登录并读回同一句对白。上线前换成自己的账户鉴权，勿公开 <code>.data/</code> 或测试服务。</p><a href="https://github.com/AdingApkgg/wvn/tree/main/player-kit/connect#接入宿主的存档服务">后端示例 ↗</a></li>
+      </ol>
+    </section>
+  </main>
+  <footer><span>WVN Connect · MIT</span><a href="https://github.com/AdingApkgg/wvn/tree/main/player-kit/examples/static-site">纯静态示例 ↗</a><a href="https://wg.saop.cc/assets/wvn-player/connect/0.1.0-alpha.1/web-visual-novel-connect-0.1.0-alpha.1.tgz" download>下载 npm 包 ↓</a></footer>
+</body>
+</html>

@@ -2,7 +2,19 @@
 
 这是独立的第三方作品页。它从 [WVN 签名目录](https://wg.saop.cc/assets/wvn-player/catalog/v1/catalog.json) 查找版本，直接从资源节点读取 Pack 或 CAS，在宿主站内启动游戏。只依赖 [@web-visual-novel/player 0.1.0-alpha.6](https://www.npmjs.com/package/@web-visual-novel/player/v/0.1.0-alpha.6)。不用部署主站、申请 API Key、接入 MCP 或连接 WVN 数据库。
 
-## 跑起来
+## 使用框架或自建云存档
+
+如果需要 React、Vue、Svelte 或 Lit 组件，在新目录运行下面的命令。
+
+```bash
+bunx @web-visual-novel/connect my-site --framework react --install
+cd my-site
+bun run start
+```
+
+框架参数可选 `vanilla`、`react`、`vue`、`svelte`。启用测试登录前只写本机存档。参见[云端读回示例](../../connect/README.md#从空目录运行)。
+
+## 运行纯静态示例
 
 安装 [Bun](https://bun.sh/)。已有仓库时只需进入本目录执行最后两行。也可以只取示例和锁文件。
 

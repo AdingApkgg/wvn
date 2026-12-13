@@ -4,13 +4,15 @@
 
 ## 从空目录运行
 
-推荐 Bun 1.4.5 或更高版本。在仓库根目录选择一套框架运行，`--framework` 支持 `vanilla`、`react`、`vue` 和 `svelte`。CLI 和适配层随本仓库分发，无需全局注册命令。
+推荐 Bun 1.4.5 或更高版本。无需克隆仓库或全局安装 CLI。[查看命令和示例](https://wg.saop.cc/assets/wvn-player/connect/0.1.0-alpha.1/index.html)。`--framework` 支持 `vanilla`、`react`、`vue` 和 `svelte`。
 
 ```bash
-bun player-kit/connect/bin/wvn-init.mjs reader --framework react --install
-cd reader
+bunx @web-visual-novel/connect my-site --framework react --install
+cd my-site
 bun run start
 ```
+
+固定版本可用 `bunx @web-visual-novel/connect@0.1.0-alpha.1 my-site --framework react --install`。用 `bun player-kit/connect/bin/wvn-init.mjs` 可从仓库根目录运行源码，参数相同。
 
 打开 [本机阅读站](http://127.0.0.1:4173/)。默认只用本机存档。要验证跨设备同步，先停止上面的本机模式进程。在同一目录运行以下命令，第一行会静默等待你输入测试口令。
 
@@ -34,7 +36,15 @@ CLI 拒绝已存在的目标目录。不带 `--install` 时只生成文件。生
 
 ## 接入现有项目
 
-先用 CLI 生成相应框架的示例，再将 `vendor/`、`assets.mjs` 和所需依赖带入现有构建。构建完执行 `bun assets.mjs`，将 SDK 的 `runtime` 和 `shell` 复制到同源 `/player/`。按 [响应头模板](starter/headers.txt) 配置运行区 CORS、沙箱 CSP 和父页面来源，参考 [测试站服务端](starter/serve.mjs)。仅允许前端访问公开文件、签名目录和宿主指定的云存档接口。
+已有项目可以安装组件包，框架本身由宿主提供。
+
+```bash
+bun add --exact @web-visual-novel/connect@0.1.0-alpha.1 @web-visual-novel/player@0.1.0-alpha.6
+```
+
+前端入口为 `@web-visual-novel/connect`、`/react`、`/vue`、`/svelte`，同一个包的 `/cloud` 用于浏览器，`/server` 只能在后端导入。下文示例使用生成站点的相对路径。例如在现有站点中把 `./vendor/react.mjs` 换成 `@web-visual-novel/connect/react` 即可。两种引入方式只选一种。
+
+从生成目录复制 `assets.mjs` 到宿主根目录，若产物目录不是 `dist`，先调整脚本中的输出路径。构建完执行 `bun assets.mjs`，将 SDK 的 `runtime` 和 `shell` 复制到同源 `/player/`。按 [响应头模板](https://github.com/AdingApkgg/wvn/blob/main/player-kit/connect/starter/headers.txt) 配置运行区 CORS、沙箱 CSP 和父页面来源，参考 [测试站服务端](https://github.com/AdingApkgg/wvn/blob/main/player-kit/connect/starter/serve.mjs)。仅允许前端访问公开文件、签名目录和宿主指定的云存档接口。
 
 ```js
 import {createStaticCatalog} from "@web-visual-novel/player";
@@ -73,7 +83,7 @@ React 用 `ref.current`，Vue 用 `reader.value.element`，Svelte 用 `element` 
 
 ## 接入宿主的存档服务
 
-[服务端模块](src/server.mjs) 使用 Bun 和 Node 均可加载的 `node:sqlite` 接口。将以下处理器挂到自己的 HTTP 服务，`authorize` 每次都由后端根据会话、作品权限和已验签注册表推导存档空间。下面的 `sessions`、`canPlay` 由宿主实现。生产反向代理须保留外部 Host，Cookie 应为 Secure、HttpOnly，绑定当前网站。不要把浏览器提交的用户 ID 当成身份。
+[服务端模块](https://github.com/AdingApkgg/wvn/blob/main/player-kit/connect/src/server.mjs) 使用 Bun 和 Node 均可加载的 `node:sqlite` 接口。将以下处理器挂到自己的 HTTP 服务，`authorize` 每次都由后端根据会话、作品权限和已验签注册表推导存档空间。下面的 `sessions`、`canPlay` 由宿主实现。生产反向代理须保留外部 Host，Cookie 应为 Secure、HttpOnly，绑定当前网站。不要把浏览器提交的用户 ID 当成身份。
 
 ```js
 import {createCloudHandler, saveKeyFor} from "./vendor/server.mjs";
@@ -96,7 +106,7 @@ if (req.url.startsWith("/_wvn/")) return store.handle(req, res);
 
 此后端用于单机接入和联调。部署前应按可用磁盘设置配额、请求速率、存档保留策略和备份。SQLite 存档库不会和主站账号自动互通。公开游戏目录也不提供个人存档访问权限。
 
-## 验证
+## 在源码仓库验证
 
 ```bash
 cd player-kit/connect
@@ -104,4 +114,4 @@ bun install --frozen-lockfile --ignore-scripts
 bun test test/*.test.mjs
 ```
 
-[两套 MCP、测试目录和端到端验收](../../machine/README.md) 提供从转换到站点接入及回退的步骤。
+[两套 MCP、测试目录和端到端验收](https://github.com/AdingApkgg/wvn/tree/main/machine) 提供从转换到站点接入及回退的步骤。
