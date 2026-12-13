@@ -1,0 +1,141 @@
+name: GitHub Packages · WVN
+run-name: GitHub Packages / ${{ inputs.mode }} · ${{ github.sha }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 检查差异、补发 GitHub 缺失版本或只读核验
+        type: choice
+        required: true
+        default: check
+        options: [check, sync, verify]
+  workflow_call:
+    inputs:
+      mode:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wvn-github-packages
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.repository == 'AdingApkgg/wvn' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      sha256: ${{ steps.build.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts
+            player-kit/connect
+            player-kit/packages/player
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.19.0
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      - id: build
+        name: Compare public npm releases with Git and test both scoped packages
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/github-packages.py bundle
+          bash .github/scripts/check-github-starters.sh bundle
+          (cd bundle && sha256sum -c SHA256SUMS)
+          echo "sha256=$(sha256sum bundle/SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          cat bundle/SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: github-packages
+          path: bundle/
+          if-no-files-found: error
+          retention-days: 7
+
+  sync:
+    needs: prepare
+    if: inputs.mode == 'sync'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: npm
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24.19.0
+          package-manager-cache: false
+          registry-url: https://npm.pkg.github.com
+          scope: '@adingapkgg'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: github-packages
+          path: bundle
+      - name: Publish only missing GitHub versions
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA256: ${{ needs.prepare.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          echo "$SHA256  bundle/SHA256SUMS" | sha256sum -c -
+          (cd bundle && sha256sum -c SHA256SUMS)
+          bash .github/scripts/github-registry.sh sync bundle
+
+  inspect:
+    needs: [prepare, sync]
+    if: >-
+      !cancelled() && needs.prepare.result == 'success' &&
+      (inputs.mode == 'check' || inputs.mode == 'verify' || needs.sync.result == 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: 24.19.0
+          package-manager-cache: false
+          registry-url: https://npm.pkg.github.com
+          scope: '@adingapkgg'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: github-packages
+          path: bundle
+      - name: Read back archives and repository links
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MODE: ${{ inputs.mode }}
+          SHA256: ${{ needs.prepare.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          echo "$SHA256  bundle/SHA256SUMS" | sha256sum -c -
+          (cd bundle && sha256sum -c SHA256SUMS)
+          if [[ "$MODE" == check ]]; then
+            bash .github/scripts/github-registry.sh check bundle
+            exit 0
+          fi
+          bash .github/scripts/github-registry.sh verify bundle
+          gh api graphql -f query='query {repository(owner:"AdingApkgg", name:"wvn"){packages(first:100,packageType:NPM){nodes{name}}}}' \
+            --jq '.data.repository.packages.nodes[].name' > linked.txt
+          grep -Ex '(@adingapkgg/)?wvn' linked.txt
+          grep -Ex '(@adingapkgg/)?wvn-connect' linked.txt

@@ -154,3 +154,13 @@ jobs:
           done
           echo "::error::Public latest or tarball not ready. Verify only. Do not republish."
           exit 1
+
+  github-packages:
+    needs: [publish, verify]
+    if: inputs.action == 'publish' && needs.publish.result == 'success' && needs.verify.result == 'success'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/github-packages.yml
+    with:
+      mode: sync
