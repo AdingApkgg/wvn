@@ -1,0 +1,8 @@
+node_modules/
+*.key
+*.jwk
+*.pem
+*.log
+.env*
+.sandbox/
+artifacts/

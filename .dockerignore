@@ -27,3 +27,5 @@ data/metadata-sources
 data/metadata-collected.json
 data/metadata-plan.json
 all-engine-source-manifest.json
+# 独立的测试服务不进入主站镜像。
+machine/

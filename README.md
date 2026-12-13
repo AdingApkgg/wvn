@@ -1,6 +1,6 @@
 # WVN
 
-[第三方网站可运行示例](player-kit/examples/static-site/) · [嵌入式播放器与静态目录](player-kit/README.md) · [npm 安装 @web-visual-novel/player](https://www.npmjs.com/package/@web-visual-novel/player/v/0.1.0-alpha.6)
+[合作站和管理员 MCP / HTTPS API（测试环境）](machine/README.md) · [第三方网站可运行示例](player-kit/examples/static-site/) · [嵌入式播放器与静态目录](player-kit/README.md) · [npm 安装 @web-visual-novel/player](https://www.npmjs.com/package/@web-visual-novel/player/v/0.1.0-alpha.6)
 
 **Web Visual Novel · 在线视觉小说**
 
