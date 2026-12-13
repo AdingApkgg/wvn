@@ -1,3 +1,4 @@
+import {SaveStorageNotice,saveWarning,saveRetention} from "../accounts/save-storage";
 import { useEffect, useRef, useState } from 'react';
 import { type useAccount, AccountClientError, errorCopy } from '../accounts/client';
 import type { SaveProfile, SaveRevision } from '../accounts/saves.server';
@@ -19,6 +20,7 @@ function CloudPanel(props:Props&{account:ReaderAccount}){
   useEffect(()=>{props.onStatus?.(account.error?"云端账号暂时无法确认："+account.error:account.loading?"云端：正在确认账号":account.me?"云端：已登录，需手动上传":"云端：未登录，仅保留本机存档")},[account.loading,account.me?.binding,account.error,props.onStatus]);
   return <Card><CardHeader><CardTitle>账号云存档</CardTitle></CardHeader><CardContent className="space-y-4">
     <p className="text-sm text-muted-foreground">本机保存与云端上传分别确认。保留本机和云端历史，不向游戏沙箱提供账号权限。本设备存档可匿名使用；上传前请核对目标账号。</p>
+    <SaveStorageNotice/>
     {account.loading?<p>正在检查账号…</p>:account.me?<AuthenticatedCloud key={account.me.binding} {...props} account={account}/>:<div className="flex flex-wrap gap-3 items-center"><Button onClick={()=>{void account.passkey('login').catch(e=>account.setError(errorCopy(e instanceof AccountClientError?e.code:'NETWORK')))}}>使用通行密钥登录</Button><a className="underline text-sm" href="/account" target="_blank" rel="noreferrer">注册或管理账号</a><p className="text-sm">未登录时继续保留本机存档。</p></div>}
     {account.error&&<p role="alert">{account.error}</p>}
   </CardContent></Card>;
@@ -69,7 +71,7 @@ function AuthenticatedCloud({pilot,targetLabel,running,capture,restore,onBusy,on
     }finally{if(alive.current&&account.isOwner(owner))await load(check)}
   }
   async function send(check:()=>void,source:HTMLElement){
-    if(!await confirmation.ask('备份到当前账号？',`将本设备的此游戏存档上传到账号「${account.me!.user.name}」。本机副本可能来自匿名游玩或其他账号；现有云端历史会保留。`,'备份到云端',source))return;
+    if(!await confirmation.ask('备份到当前账号？',`将本设备的此游戏存档上传到账号「${account.me!.user.name}」。请确认这是你的存档。\n\n${saveWarning}${saveRetention}`,'备份到云端',source))return;
     const snapshot=await capture();check();const mod=await loadModule(),packed=await mod.packSnapshot(snapshot,pilot);check();
     const p=profile??await account.api.saveProfileCreate({body:{versionId:pilot.versionId,...(pilot.engineReleaseId?{engineReleaseId:pilot.engineReleaseId}:{})}},callOptions);check();
     const link=await mod.cloudState.link(owner,pilot.versionId,pilot.engineReleaseId);check();
@@ -95,7 +97,13 @@ function AuthenticatedCloud({pilot,targetLabel,running,capture,restore,onBusy,on
     {pilot.engineReleaseId&&<div className="rounded border p-3 space-y-3"><p>新版引擎独立云档 · {pilot.engineReleaseId.slice(0,20)}</p><Label htmlFor="ons-legacy-cloud-history">原引擎云档（只读复制）</Label><NativeSelect id="ons-legacy-cloud-history" value={legacySelected} disabled={busy} onChange={e=>setLegacySelected(e.target.value)}><NativeSelectOption value="">选择原引擎云端历史…</NativeSelectOption>{legacyHistory.map(r=><NativeSelectOption key={r.id} value={r.id}>{new Date(r.createdAt).toLocaleString()} · {r.id===legacyProfile?.head?'原引擎当前版本':'原引擎历史版本'}</NativeSelectOption>)}</NativeSelect><Button variant="outline" disabled={busy||running||!legacySelected} onClick={()=>{void action(check=>apply(check,true))}}>复制原引擎云档到新版工作区</Button>{!legacyProfile&&<p>没有原引擎云档，可先切回原引擎手动上传。</p>}{legacyNext&&legacyProfile&&<Button disabled={busy} variant="ghost" onClick={()=>{void action(async check=>{const page=await account.api.saveHistory({params:{id:legacyProfile.id},query:{cursor:legacyNext}},callOptions);check();setLegacyHistory(h=>[...new Map([...h,...page.items].map(r=>[r.id,r])).values()]);setLegacyNext(page.next)})}}>加载更早的原引擎云档</Button>}</div>}
     {busy&&<Button variant="outline" onClick={()=>{void account.refresh(true)}}>暂停云端操作，保留本机副本</Button>}
     <div className="flex flex-wrap gap-3"><Button disabled={busy||!loaded||drafts.length>0} onClick={event=>{const source=event.currentTarget;void action(check=>send(check,source))}}>备份到云端</Button><Button variant="outline" disabled={busy} onClick={()=>{void action(check=>load(check))}}>刷新云端历史</Button></div>
-    {drafts.map(d=><div key={d.captureId} className="rounded border p-3 space-y-2"><p>此账号的待上传副本 · {d.files.reduce((n,f)=>n+f.bytes,0).toLocaleString()} 字节</p><Button disabled={busy} onClick={()=>{void action(check=>upload(d,check))}}>重试此账号的上传</Button><Button variant="ghost" disabled={busy} onClick={event=>{const source=event.currentTarget;void action(async check=>{if(!await confirmation.ask('移除此待上传副本？','请确认已有本机历史或导出备份。云端历史不变。','移除此副本',source))return;check();await(await loadModule()).cloudState.discard(d.captureId);check();await load(check)})}}>移除此待上传副本</Button></div>)}
+    {drafts.map(d=><div key={d.captureId} className="rounded border p-3 space-y-2"><p>此账号的待上传副本 · {d.files.reduce((n,f)=>n+f.bytes,0).toLocaleString()} 字节</p><Button disabled={busy} onClick={event=>{
+      const source=event.currentTarget;
+      void action(async check=>{
+        if(!await confirmation.ask('重新上传这份存档？',saveWarning+saveRetention,'继续上传',source))return;
+        check();await upload(d,check);
+      });
+    }}>重试此账号的上传</Button><Button variant="ghost" disabled={busy} onClick={event=>{const source=event.currentTarget;void action(async check=>{if(!await confirmation.ask('移除此待上传副本？','请确认已有本机历史或导出备份。云端历史不变。','移除此副本',source))return;check();await(await loadModule()).cloudState.discard(d.captureId);check();await load(check)})}}>移除此待上传副本</Button></div>)}
     <div className="flex flex-wrap items-center gap-3"><Label htmlFor="ons-cloud-history">云端历史版本</Label><NativeSelect id="ons-cloud-history" value={selected} disabled={busy} onChange={e=>setSelected(e.target.value)}><NativeSelectOption value="">选择一个云端版本…</NativeSelectOption>{history.map(r=><NativeSelectOption key={r.id} value={r.id}>{new Date(r.createdAt).toLocaleString()} · {r.conflict?'冲突副本':r.id===profile?.head?'当前云端版本':'历史版本'} · {r.files.length} 个备份文件</NativeSelectOption>)}</NativeSelect><Button variant="outline" disabled={busy||running||!selected} onClick={()=>{void action(apply)}}>保留本机历史，恢复所选云端版本</Button></div>
     {next&&profile&&<Button variant="ghost" disabled={busy} onClick={()=>{void action(async check=>{const page=await account.api.saveHistory({params:{id:profile.id},query:{cursor:next}},callOptions);check();setHistory(h=>[...new Map([...h,...page.items].map(r=>[r.id,r])).values()]);setNext(page.next)})}}>加载更早的云端版本</Button>}
     <p className="text-xs text-muted-foreground">恢复只对当前游戏版本生效。请先在游戏内保存；上传不会替你创建游戏内存档槽。首次连接已有云端记录时，先恢复可建立同步基线，否则上传会保留为冲突副本。</p>

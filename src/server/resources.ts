@@ -74,6 +74,22 @@ export async function fileResponse(
         extname(real) === ".html" ? "no-cache" : "private, max-age=3600",
       "x-content-type-options": "nosniff",
     });
+    // 静态目录只允许公开目录、验签公钥和按摘要寻址的清单。账号与游戏授权路由不经过这里。
+    const catalog = /^\/assets\/wvn-player\/catalog\/v1\/(catalog\.json|public-key\.json|([a-f0-9]{64})\.bin)$/.exec(decoded);
+    if (catalog && !namespace && (req.method === "GET" || req.method === "HEAD")) {
+      const tag = catalog[2] ? `"${catalog[2]}"` : `W/"${info.ino}-${info.size}-${info.mtimeMs}"`;
+      headers.set("access-control-allow-origin", "*");
+      headers.set("access-control-expose-headers", "ETag, Content-Length, Content-Range, Accept-Ranges");
+      headers.set("cross-origin-resource-policy", "cross-origin");
+      headers.set("etag", tag);
+      headers.set("cache-control", catalog[2]
+        ? "public, max-age=31536000, immutable, no-transform"
+        : "public, max-age=60, must-revalidate, no-transform");
+      if (req.headers.get("if-none-match")?.split(",").some(t => t.trim() === tag || t.trim() === "*")) {
+        headers.delete("content-length");
+        return new Response(null, { status: 304, headers });
+      }
+    }
     let start = 0,
       end = info.size - 1,
       status = 200;

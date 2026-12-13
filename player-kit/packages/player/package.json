@@ -1,0 +1,47 @@
+{
+  "name": "@web-visual-novel/player",
+  "version": "0.1.0-alpha.6",
+  "description": "Embeddable WVN visual novel player with sandboxed runtimes, Pack/CAS resources, local saves and optional host cloud sync",
+  "license": "MIT",
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public",
+    "tag": "alpha"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./src/index.mjs"
+    },
+    "./resources": {
+      "types": "./resources.d.ts",
+      "default": "./src/resources.mjs"
+    },
+    "./saves": {
+      "types": "./saves.d.ts",
+      "default": "./src/saves.mjs"
+    }
+  },
+  "files": [
+    "src",
+    "runtime",
+    "shell",
+    "*.d.ts",
+    "README.md",
+    "LICENSE",
+    "NOTICE.md"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AdingApkgg/wvn.git",
+    "directory": "player-kit/packages/player"
+  },
+  "homepage": "https://github.com/AdingApkgg/wvn/tree/main/player-kit",
+  "bugs": {
+    "url": "https://github.com/AdingApkgg/wvn/issues"
+  }
+}

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>作品详情 · 最小宿主页</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101510;color:#eefff3;font:15px system-ui}main{position:relative;width:100vw;height:100vh}#game,iframe{height:100%;width:100%;border:0;display:block}button,input{padding:10px 14px;font:inherit;border:0;border-radius:10px}button{background:#acf2ce;color:#123021;cursor:pointer}button:disabled{opacity:.4}nav{display:flex;gap:10px;flex-wrap:wrap;align-items:center;position:absolute;top:0;left:0;z-index:1;padding:14px;background:#0d191cec;border-bottom-right-radius:18px}nav.playing{top:0;left:auto;right:0;pointer-events:none;background:transparent;padding:6px}nav.playing button{pointer-events:auto;padding:6px 10px}nav.playing output,nav.playing strong,nav.playing input{display:none}nav.playing:not(:hover):not(:focus-within){opacity:.3}output{max-width:54vw;overflow-wrap:anywhere}
+</style>
+<main>
+  <div id="game"></div>
+  <nav>
+    <strong id="title">在线游玩</strong>
+    <input id="name" aria-label="主角名字" hidden maxlength="32">
+    <button id="start" disabled>开始</button>
+    <button id="menu" hidden>游戏菜单</button>
+    <button id="exit" hidden>退出</button>
+    <output id="status" aria-live="polite">读取作品信息…</output>
+  </nav>
+</main>
+<script type="module" src="./host.mjs"></script>
+</html>

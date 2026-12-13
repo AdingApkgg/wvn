@@ -238,7 +238,7 @@ function AccountPage({account}:{account:ReaderAccount}) {
                             {busy?'等待设备创建通行密钥…':'创建通行密钥并注册'}
                           </Button>
                           <p className="text-sm text-muted-foreground">
-                            {release?"每账号提供 512 MiB 云存档空间，请妥善保管通行密钥与恢复码。":"预览账号与正式账号分开。请勿把测试凭据当作正式备份。"}
+                            {release?"每账号有 512 MiB 云存档空间。文件直链可免登录下载，请勿上传敏感信息。请妥善保管通行密钥与恢复码。":"预览账号与正式账号分开。请勿把测试凭据当作正式备份。"}
                           </p>
                         </form>
                       </TabsContent>
@@ -595,7 +595,7 @@ function AccountPage({account}:{account:ReaderAccount}) {
           <AlertDialogHeader>
             <AlertDialogTitle>永久删除这个账号？</AlertDialogTitle>
             <AlertDialogDescription>
-              私人书架、游玩记录、云端备份和所有登录密钥将被移除，此操作无法撤销。请先下载需保留的备份与待上传文件。游戏站点原有的本地存档不会被清除。
+              书架、游玩记录、云存档记录和登录密钥将被移除。公开存储中的存档文件直链仍可能有效，此操作无法撤销。请先下载需保留的备份与待上传文件。游戏站点原有的本地存档不会被清除。
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

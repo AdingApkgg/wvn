@@ -1,0 +1,257 @@
+import {sha256} from '../runtime/hash/sha2.js';
+import {sha,hex,digest,check,abortable} from './bytes.mjs';
+import {validatePackManifest,hydrateCasManifestFromPack,computePageSpans,parseStrictContentRange,casOrigin} from '../runtime/player/pack-manifest.mjs';
+import {createCasResolver} from '../runtime/player/cas-resources.mjs';
+
+const MiB=1024*1024;
+const format=/^[a-z0-9-]{1,100}$/;
+const httpOrigin=s=>{const u=new URL(s);return u.origin===s&&u.protocol==='https:'};
+const assetKey=o=>o.sha256+'.bin';
+function trusted(policy,ref){
+  const list=policy.versions.filter(v=>v.entry.versionId===ref.versionId);
+  check(list.length===1,'VERSION_NOT_REGISTERED');
+  return validateRegistration(structuredClone(list[0]));
+}
+export function validateRegistration(v){
+  const e=v.entry;
+  check(format.test(e.id)&&typeof e.versionId==='string'&&e.versionId.length>0&&
+    (!e.runtimeKind||['Tyrano','RenPy','Artemis'].includes(e.runtimeKind))&&!e.converted,'UNSUPPORTED_RUNTIME');
+  check(digest(v.manifest.sha256)&&Number.isSafeInteger(v.manifest.bytes)&&
+    v.manifest.bytes>0&&v.manifest.bytes<=32*MiB&&httpOrigin(v.manifestOrigin)&&
+    digest(v.inventorySha256)&&typeof v.engineReleaseId==='string'&&v.engineReleaseId.length>0&&
+    typeof v.saveCompatibilityId==='string'&&v.saveCompatibilityId.length>0,'INVALID_REGISTRATION');
+  return v;
+}
+export function parseLaunch(raw,ref,policy){
+  const v=trusted(policy,ref);
+  check(raw?.versionId===ref.versionId&&raw.manifestSha256===v.manifest.sha256&&
+    typeof raw.profileKey==='string'&&raw.profileKey.length>=1&&raw.profileKey.length<=256,'INVALID_LAUNCH');
+  check(Number.isFinite(Date.parse(raw.expiresAt))&&Date.parse(raw.expiresAt)>Date.now(),'LAUNCH_EXPIRED');
+  return {...v,versionId:ref.versionId,profileKey:raw.profileKey,expiresAt:raw.expiresAt};
+}
+function decode(raw,v){
+  check(raw instanceof Uint8Array&&raw.length===v.manifest.bytes&&sha(raw)===v.manifest.sha256,'MANIFEST_INTEGRITY');
+  const m=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw));
+  check(m.resourceOrigin===v.manifestOrigin&&m.engineResources?.id===v.engineReleaseId&&
+    m.pilot===v.entry.id&&m.versionId===v.versionId&&m.inventorySha256===v.inventorySha256,'MANIFEST_BINDING');
+  // 摘要校验在前。仅转换严格匹配的对象地址，沙箱内逻辑地址永远不用于联网。
+  function mapObject(row){
+    check(digest(row.sha256)&&row.url===v.manifestOrigin+'/'+assetKey(row),'INVALID_OBJECT');
+    row.url=casOrigin+'/'+assetKey(row);
+  }
+  m.resourceOrigin=casOrigin;
+  for(const f of m.engineResources.files)mapObject(f);
+  let cas;
+  if(m.format==='wvn-pack-manifest-v1'){
+    for(const p of m.packs)mapObject(p);
+    cas=hydrateCasManifestFromPack(validatePackManifest(m),v.manifest.sha256);
+  }else{
+    check(m.delivery==='cas'&&!m.packManifest,'INVALID_FORMAT');
+    for(const f of m.resources){check(!f.pack,'INVALID_FORMAT');mapObject(f)}
+    if(m.ons){
+      check(m.ons.resourceOrigin===v.manifestOrigin,'INVALID_OBJECT');
+      m.ons.resourceOrigin=casOrigin;
+      const files=new Map(m.resources.map(f=>[f.path,f]));
+      for(const f of m.ons.files){
+        const row=files.get(f.path);
+        check(row&&f.url===v.manifestOrigin+'/'+assetKey(row),'INVALID_OBJECT');
+        f.url=row.url;
+      }
+    }
+    cas=m;
+  }
+  check(Boolean(cas.ons)===!v.entry.runtimeKind,'ENGINE_MISMATCH');
+  const shared=v.entry.runtimeKind!=='RenPy'||v.sharedEngine===true;
+  const resolver=createCasResolver(cas,v.entry,{sharedEngine:shared});
+  const rows=new Map(resolver.files);
+  if(shared)for(const [path,row] of resolver.engines)rows.set(path,row);
+  return {cas,rows};
+}
+async function responseBlob(res,size,expected,signal){
+  check(res.body&&Number.isSafeInteger(size)&&size>=0,'INVALID_LENGTH');
+  const reader=res.body.getReader(),hash=sha256.create(),chunks=[];
+  let bytes=0;
+  try{
+    for(;;){
+      signal.throwIfAborted();
+      const {done,value}=await reader.read();
+      if(done)break;
+      bytes+=value.length;
+      check(bytes<=size,'OBJECT_OVERFLOW');
+      hash.update(value);chunks.push(new Blob([value]));
+    }
+    check(bytes===size&&(!expected||hex(hash.digest())===expected),'OBJECT_INTEGRITY');
+    return new Blob(chunks);
+  }catch(e){await reader.cancel().catch(()=>{});throw e}
+  finally{reader.releaseLock()}
+}
+export async function createSession({catalog,objects,ref,policy,signal,mode='demand',progress=()=>{}}){
+  check(['demand','background','complete'].includes(mode),'INVALID_MODE');
+  const controller=new AbortController();
+  const stop=()=>controller.abort(signal?.reason);
+  signal?.throwIfAborted();
+  signal?.addEventListener('abort',stop,{once:true});
+  const active=controller.signal;
+  const close=()=>{signal?.removeEventListener('abort',stop);controller.abort()};
+  try{
+    const input=Object.freeze({versionId:ref.versionId});
+    const raw=await catalog.resolve(input,active);
+    active.throwIfAborted();
+    const version=parseLaunch(raw,input,policy);
+    const {cas,rows}=decode(await catalog.readManifest(structuredClone(version),active),version);
+    active.throwIfAborted();
+    const byHash=new Map(),packs=new Map((cas.packManifest?.packs??[]).map(p=>[p.id,p]));
+    for(const row of rows.values()){
+      const prev=byHash.get(row.sha256);
+      check(!prev||prev.bytes===row.bytes,'SIZE_MISMATCH');
+      if(!prev||row.pack)byHash.set(row.sha256,row);
+    }
+    const origins=new Set(policy.assetOrigins);
+    check(origins.size&&[...origins].every(httpOrigin),'INVALID_ORIGIN');
+    const jobs=new Map(),hot=new Map(),windowBytes=2*MiB;
+    let completed=0,cache;
+    const finished=new Set(), total=[...byHash.values()].reduce((sum,f)=>sum+f.bytes,0);
+    if(globalThis.caches&&policy.cache!==false){
+      try{cache=await caches.open('wvn-kit-verified-v1')}catch{if(mode==='complete')throw Error('CACHE_UNAVAILABLE')}
+    }
+    check(mode!=='complete'||cache,'CACHE_UNAVAILABLE');
+    function flight(key,operation){
+      active.throwIfAborted();
+      if(jobs.has(key))return jobs.get(key);
+      const task=Promise.resolve().then(operation).finally(()=>jobs.delete(key));
+      jobs.set(key,task);return task;
+    }
+    async function fetchBody(asset,range){
+      active.throwIfAborted();
+      const url=new URL(objects.locate({sha256:asset.sha256,bytes:asset.bytes}));
+      check(origins.has(url.origin)&&!url.username&&!url.password&&!url.hash,'UNTRUSTED_ORIGIN');
+      const headers=range?{Range:'bytes='+range.start+'-'+range.end}:{};
+      const res=await fetch(url,{credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',headers,signal:active});
+      if([403,429,503].includes(res.status)){
+        const error=Error('HTTP_'+res.status);
+        controller.abort(error);throw error;
+      }
+      const ok=range?res.status===206&&parseStrictContentRange(res.headers.get('Content-Range'),range.start,range.end,asset.bytes):res.status===200;
+      if(!ok){await res.body?.cancel();throw Error(range?'INVALID_RANGE':'HTTP_'+res.status)}
+      return responseBlob(res,range?range.end-range.start+1:asset.bytes,range?null:asset.sha256,active);
+    }
+    function keyOf(d){return new URL('/.wvn-kit/verified/'+d,location.origin).href}
+    function remember(d,blob){
+      if(blob.size>4*MiB)return;
+      hot.set(d,blob);
+      while(hot.size>8)hot.delete(hot.keys().next().value);
+    }
+    async function cached(d,size){
+      if(hot.has(d))return hot.get(d);
+      if(!cache)return;
+      const res=await cache.match(keyOf(d));
+      if(!res)return;
+      try{
+        const blob=await responseBlob(res,size,d,active);
+        remember(d,blob);return blob;
+      }catch(e){
+        if(!['OBJECT_OVERFLOW','OBJECT_INTEGRITY'].includes(e.code))throw e;
+        await cache.delete(keyOf(d));
+      }
+    }
+    async function put(d,blob){
+      active.throwIfAborted();remember(d,blob);
+      if(cache)try{await cache.put(keyOf(d),new Response(blob))}
+      catch(e){if(mode==='complete')throw e;cache=undefined;progress({type:'error',code:'CACHE_WRITE_FAILED',retryable:true})}
+    }
+    function page(pack,index){
+      const size=pack.pageBytes, start=index*size;
+      const perWindow=Math.max(1,Math.floor(windowBytes/size));
+      const first=Math.floor(index/perWindow)*perWindow;
+      const digest=pack.pageHashes[index];
+      return flight('page/'+digest,async()=>{
+        const hit=await cached(digest,Math.min(size,pack.bytes-start));
+        if(hit)return hit;
+        const parts=await flight('range/'+pack.sha256+'/'+first,async()=>{
+          const end=Math.min(pack.bytes,(first+perWindow)*size)-1;
+          const body=await fetchBody(pack,{start:first*size,end}), parts=[];
+          for(let offset=0;offset<body.size;offset+=size){
+            const part=body.slice(offset,offset+size);
+            check(sha(new Uint8Array(await part.arrayBuffer()))===pack.pageHashes[first+parts.length],'PAGE_INTEGRITY');
+            parts.push(part);
+          }
+          for(const [i,part] of parts.entries())await put(pack.pageHashes[first+i],part);
+          return parts;
+        });
+        return parts[index-first];
+      });
+    }
+    async function direct(row){
+      if(row.bytes<=windowBytes)return row.bytes?fetchBody(row):new Blob();
+      // 独立对象只有全文件摘要。分窗读取，全部通过后才交给引擎。
+      const chunks=[],hasher=sha256.create();
+      for(let start=0;start<row.bytes;start+=windowBytes){
+        const part=await fetchBody(row,{start,end:Math.min(row.bytes,start+windowBytes)-1});
+        hasher.update(new Uint8Array(await part.arrayBuffer()));
+        chunks.push(part);
+      }
+      check(hex(hasher.digest())===row.sha256,'OBJECT_INTEGRITY');
+      return new Blob(chunks);
+    }
+    async function slice(row,offset,length){
+      check(row&&Number.isSafeInteger(offset)&&Number.isSafeInteger(length)&&offset>=0&&length>=0&&offset<=row.bytes&&length<=row.bytes-offset,'INVALID_SLICE');
+      if(!row.pack){
+        const hit=await cached(row.sha256,row.bytes);
+        if(hit)return hit.slice(offset,offset+length);
+        const blob=await direct(row);
+        if(!row.bytes)check(row.sha256===sha(new Uint8Array()),'EMPTY_HASH');
+        await put(row.sha256,blob);
+        return blob.slice(offset,offset+length);
+      }
+      const p=packs.get(row.pack.id),parts=[];
+      for(const span of computePageSpans(row.pack.offset+offset,length,p.pageBytes,p.bytes)){
+        const blob=await page(p,span.pageIndex);
+        parts.push(blob.slice(span.sliceStart,span.sliceEnd));
+      }
+      return new Blob(parts);
+    }
+    async function body(row,abort){
+      abort?.throwIfAborted();
+      check(row,'UNREGISTERED_RESOURCE');
+      const blob=await abortable(flight('body/'+row.sha256,async()=>{
+        const b=await slice(row,0,row.bytes);
+        if(row.pack)check(sha(new Uint8Array(await b.arrayBuffer()))===row.sha256,'FILE_INTEGRITY');
+        if(!finished.has(row.sha256)){
+          finished.add(row.sha256);completed+=row.bytes;
+          progress({type:'progress',phase:'cache',bytes:completed,total});
+        }
+        return b;
+      }),abort);
+      active.throwIfAborted();
+      return blob.slice(0,blob.size,row.contentType);
+    }
+    async function fill(){
+      for(const row of byHash.values()){
+        active.throwIfAborted();
+        if(!finished.has(row.sha256))await body(row);
+      }
+    }
+    return {
+      version,cas,rows,body,fill,
+      byDigest:(d,s)=>body(byHash.get(d),s),
+      read:async(path,{offset,length},s)=>{
+        active.throwIfAborted();s?.throwIfAborted();
+        const row=rows.get(path);
+        check(row&&length<=32*MiB,'INVALID_READ');
+        check(Number.isSafeInteger(length)&&Number.isSafeInteger(offset)&&offset>=0&&length>=0&&offset<=row.bytes-length,'INVALID_SLICE');
+        const whole=offset===0&&length===row.bytes;
+        const b=whole||!row.pack?await body(row,s):await abortable(slice(row,offset,length),s);
+        return new Uint8Array(await (whole||row.pack?b:b.slice(offset,offset+length)).arrayBuffer());
+      },
+      close(){close();hot.clear()}
+    };
+  }catch(e){close();throw e}
+}
+export async function openReader(options){
+  const session=await createSession(options);
+  try{
+    if(options.mode==='complete')await session.fill();
+    if(options.mode==='background')session.fill().catch(error=>options.progress?.({type:'error',code:error.message,retryable:false}));
+    return {read:session.read,close:session.close};
+  }catch(e){session.close();throw e}
+}

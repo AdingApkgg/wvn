@@ -1,12 +1,14 @@
 # WVN
 
+[嵌入式播放器与静态目录](player-kit/README.md) · [npm 安装 @web-visual-novel/player](https://www.npmjs.com/package/@web-visual-novel/player/v/0.1.0-alpha.6)
+
 **Web Visual Novel · 在线视觉小说**
 
 WVN 用浏览器运行视觉小说，并统一管理作品目录、引擎版本、账号、云存档和存档分享。
 
 - **作品与版本**：通过 VNDB / Bangumi 整理标题、封面、截图、简介和标签；作品使用 `/27448/`，版本使用 `/27448/1/`。没有确认 VNDB 编号时使用 `b` 前缀的 Bangumi 编号。
 - **统一播放器**：接入 ONScripterYuri、Artemis、Ren’Py 和 Tyrano；游戏运行在隔离沙箱中，与账号接口分开。
-- **存档**：Passkey 账号、私人云存档、历史版本、旧档导入、公开分享及链接分享。
+- **存档**：Passkey 账号、按账号管理的云存档（主站采用公开 CAS，持直链可下载）、历史版本、旧档导入、公开分享及链接分享。
 - **加载体验**：启动阶段和游玩过程的资源加载反馈，按实际可测数据展示百分比、大小与速度；ONS 支持有容量限制的 IndexedDB 缓存和空闲预加载。
 - **引擎管理**：登记 Emscripten SDK、源码构建配方、不可变产物和逐版本兼容验收；保留旧引擎及存档身份。
 - **统计**：阅读、点赞、收藏汇总，以及独立的 Umami 访问分析。

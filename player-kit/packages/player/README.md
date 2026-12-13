@@ -1,0 +1,132 @@
+# @web-visual-novel/player · 0.1.0-alpha.6
+
+Player Kit 自有代码和示例采用 [MIT 许可证](./LICENSE)。第三方代码、引擎与游戏资源的许可范围见[来源说明](NOTICE.md)。
+
+让已有作品页直接挂载 WVN 播放器。宿主负责页面、账号、作品授权和资源地址。SDK 管理引擎沙箱、Pack/CAS 读取和浏览器本机存档。网页无需跳转，游戏脚本只在单独的沙箱内执行。
+
+## 安装
+
+```sh
+bun add --exact @web-visual-novel/player@0.1.0-alpha.6
+```
+
+这是预发布版本，亦可用 `bun add ./web-visual-novel-player-0.1.0-alpha.6.tgz` 离线安装。完整宿主示例在 WVN 源码的 `player-kit/examples/` 下。请同时部署同一版本的静态文件，升级时一并更新。
+
+## 静态目录
+
+[GitHub 源码、目录导出和完整示例](https://github.com/AdingApkgg/wvn/tree/main/player-kit) · [问题反馈](https://github.com/AdingApkgg/wvn/issues)
+
+从宿主配置读取受信的 P-256 公钥，也可用构建时固定的原始目录 SHA-256。资源镜像必须同时获得宿主和目录批准。版本清单与目录放在一起。播放器模块和沙箱由宿主同源提供。
+
+```js
+import {createPlayer,createStaticCatalog} from '@web-visual-novel/player'
+
+const library = await createStaticCatalog({
+  catalogUrl: 'https://metadata.example/catalog.json',
+  publicKey: trustedPublicJwk,
+  assetOrigins: ['https://cdn.example', 'https://oss.example']
+})
+const editions = library.findAll({vndb: 'v1234'})
+// 由宿主展示 editions 并让玩家选版和节点
+const game = library.find({versionId: selectedVersionId})
+if (!game) throw Error('版本未上架')
+const player = createPlayer(container, library.forOrigin(selectedOrigin))
+await player.prepare(game)
+// 在玩家点击时调用 player.start()，退出时检查 await player.close() 的结果
+```
+
+默认使用独立的本地访客分区。多账号站点须提供稳定的 profileKey 或由 resolveLaunch 返回鉴权结果。CloudPort 继续由宿主实现。静态文件可被直接读取，受限作品应沿用授权服务和受控对象访问。
+
+## 最小接入
+
+将本包的 `runtime/` 和 `shell/` 按原目录结构放在宿主同源的 `/packages/player/` 下，配置静态文件响应头。页面提供容器与开始、退出按钮。使用打包工具时可按下列方式导入。直接引用源码时改用 `../packages/player/src/index.mjs`。
+
+```js
+import { createPlayer } from '@web-visual-novel/player'
+
+const player = createPlayer(document.querySelector('#game'), {
+  policy, catalog, objects, mode: 'demand'
+})
+const off = player.onEvent(event => {
+  if (event.type === 'error') console.error(event.code)
+  if (event.type === 'saved') console.log(event.revisionId)
+})
+const info = await player.prepare({ versionId })
+startButton.onclick = () => player.start(info.needsPlayerName
+  ? { playerName: nameField.value } : undefined)
+exitButton.onclick = async () => {
+  const result = await player.close()
+  if (!result.closed) return showSaveError()
+  off()
+  leaveGame()
+}
+```
+
+`policy` 来自宿主可信的版本登记表。`catalog.resolve` 经过宿主授权后返回当前玩家的启动描述。`catalog.readManifest` 返回登记版本的清单原始字节。`objects.locate` 仅根据 SHA-256 和长度定位公共对象。所有类型见 `index.d.ts`、`resources.d.ts`、`saves.d.ts`。
+
+| 入口 | 可单独使用的能力 |
+| --- | --- |
+| `@web-visual-novel/player` | `createPlayer`、开始、游戏菜单、事件、存档与退出 |
+| `@web-visual-novel/player/resources` | `openReader` 校验清单和摘要，按文件及字节区间读取 |
+| `@web-visual-novel/player/saves` | `openLocalSaves`、`validateSnapshot`、`snapshotDigest`、本机历史和恢复 |
+
+`prepare` 可以传入 AbortSignal。每个容器同时只能有一个实例。`start` 从用户点击入口调用。`started` 表示引擎已启动，剧情可推进和读档成功要另外验收。`menu()` 请求游戏原生菜单。`flushSaves()` 只持久化已产生的引擎快照，游戏里的原生存档仍由玩家操作。退出失败时保留当前游戏，阻止宿主导航。退出成功后重进请新建实例。
+
+`history()` 返回当前分区的历史。`restoreLocal(revisionId)` 只允许在准备完成、尚未启动时调用，使用当前版本号做并发检查。禁止把浏览器存档分区标识当作服务器登录凭证。切换账号前先关闭旧实例。同源内的可信宿主代码能访问本机存档，站点需要自行管理设备和账号边界。
+
+## 资源读取约定
+
+- `demand` 为默认模式。`background` 在引擎启动后按序补齐当前版本。`complete` 在进入前逐个读取并校验，要求 Cache Storage 可用。持久缓存仍可能被浏览器回收。没有断点队列或跨设备同步保证。
+- Pack 使用原清单页摘要，每个读取窗口以 2 MiB 为目标，单页更大时按整页取。单文件整读再核文件 SHA-256。相同会话里重复的在途请求会合并。
+- 未打包的独立对象只提供整件摘要。大于 2 MiB 时分窗传输，整件校验完成后才能返回首段。单次公开 `reader.read` 上限 32 MiB，不能据此推断整个游戏的内存峰值。
+- `403`、`429` 或 `503` 会停止当前资源会话。没有静默回源或切换域名。可信对象源须提供 HTTPS、跨域 GET、单区间 206 以及可读的 `Content-Range`。禁止把长期对象存储凭据放进浏览器。
+- 存档按宿主 profileKey、versionId、pilotId、engineReleaseId 和 saveCompatibilityId 组合隔离。引擎与存档兼容标识变化后不会主动迁移数据。联机房间和站点登录由宿主提供。
+
+## 可选云存档
+
+不传 `cloud` 时只有本机存档。接入时给 `createPlayer` 传入宿主实现的 `CloudPort`。类型从主入口或 `/saves` 导入。身份验证和持久存储由合作站负责，游戏沙箱拿不到适配器。示例项目的 `examples/memory-cloud.mjs` 仅适合联调，进程退出会丢失数据。
+
+| 方法 | 宿主责任 |
+| --- | --- |
+| `head(key, signal)` | 返回当前游标。未保存时返回 `{partition: partition(key), head: null, generation: 0, digest: null}`。有存档时填不可变版本 ID、递增正整数和存档摘要。 |
+| `read(key, id, signal)` | 返回指定版本的 `{cursor, snapshot}`。把文件解码为 Uint8Array，SDK 逐项检查路径、大小、版本和摘要。 |
+| `commit(key, input, signal)` | 在同一事务内按主体、分区及 captureId 去重，校验正文摘要并比较 expected 游标。成功保留旧版，写入新 ID，代数加一，返回 `{status:'committed', cursor}`。冲突返回 `{status:'conflict', current}`。重复提交相同操作返回原回执。 |
+
+每次请求由服务端按会话重新核对用户、作品许可和完整版本绑定。不要信任前端传来的 profileKey 或分区值。摘要须与 `snapshotDigest` 一致，拒绝同一 captureId 下不同的操作。适配器应支持取消。单次调用超时 30 秒，网络异常或适配器抛错返回 pending，没有自动重试。服务端可能已经完成写入。
+
+准备时若本机为空，播放器校验云端进度并写入本机历史，再交给游戏。两端不同时，先在宿主 UI 让玩家选择。传回本次冲突对象和选择，保留旧存档历史。
+
+```js
+const player = createPlayer(root, {policy, catalog, objects, cloud})
+const info = await player.prepare({versionId})
+let result = info.cloud
+while (result?.status === 'conflict') {
+  const choice = await askPlayer(result) // 'local' 写云端新版本，'cloud' 写本机新版本
+  if (!choice) { await player.close(); return }
+  result = await player.resolveCloud(result, choice)
+}
+if (result?.status === 'pending') { await player.close(); return }
+// 仅在宿主收到玩家的开始操作后调用 start()
+```
+
+游玩期间原生快照优先写本机。宿主可主动调用 `flushSaves()`，正常退出也会同步。强制刷新不会等待云端确认。重进后重新比较摘要，离线期间两端出现不同内容时仍需选择。游玩中发生冲突或断网时，`close()` 返回 `closed:false` 并保留画面。可重试，或在玩家明确选择后调用 `close({localOnly:true})`，仅在本机保存确认后离开，下次准备时再处理冲突。此选项不会撤回已发出的请求。
+
+## 公开存储与云存档
+
+WVN 主站把文件按 SHA-256 放在公开对象存储中。不同账号的文件只有在字节完全相同时才共用同一对象。任何拿到文件直链的人都可以免登录下载。账号记录、版本和写入权限仍由宿主控制。删除记录、撤回分享或注销账号后，直链仍可能有效。
+
+采用公开存储的宿主应在游戏起名处和首次启用云同步前明确提示玩家使用昵称，不要输入或上传真实姓名、联系方式、口令等敏感信息。提供本机保存选项。需要保密时应使用私有存储。不要把对象地址或摘要写入分析日志。
+
+```js
+import {createPublicSaves, readPublicSaveFile} from '@web-visual-novel/player'
+
+const shares = createPublicSaves('https://wg.saop.cc')
+const page = await shares.list(game.workId, {versionId: game.versionId})
+// 展示卡片时使用 textContent，尊重 spoiler 标记。url 指向主站详情和登录领取页。
+if (page.items.length) console.log((await shares.get(page.items[0].id)).title)
+
+// 在玩家主动提供文件摘要和字节数后，读取并校验单个 CAS 对象
+const data = await readPublicSaveFile({origin: trustedResourceOrigin, sha256, bytes})
+```
+
+列表与详情按主站即时审核和分级返回。卡片的 bytes 为整个存档大小，不能代替每个文件的大小。直读只校验传入的单个文件，调用方还须核对来源、版本、文件名和存档格式。用户选择导入前不要替换当前进度。公共目录中没有全站玩家和存档摘要的对应表。

@@ -1,3 +1,4 @@
+import {SaveStorageNotice,saveWarning,saveRetention} from "../accounts/save-storage";
 import { useEffect, useRef, useState } from "react";
 import type { useAccount } from "./client";
 import { AccountClientError } from "./client";
@@ -59,7 +60,7 @@ export function CloudBackups({
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState(""),
     [confirm, setConfirm] = useState<{
-      kind: "restore" | "delete" | "discard";
+      kind: "restore" | "delete" | "discard" | "upload" | "retry";
       id: string;
     } | null>(null);
   const callOptions = { context: { owner } };
@@ -264,6 +265,7 @@ export function CloudBackups({
           const work=catalog.find(work=>work.versions.some(version=>version.id===saved.versionId)),item=work?.versions.find(version=>version.id===saved.versionId);
           return <Button key={saved.id} variant="outline" disabled={busy} aria-pressed={version===saved.versionId&&release===(saved.engineReleaseId??"")} onClick={()=>{setVersion(saved.versionId);setRelease(saved.engineReleaseId??"");setFiles([]);setMessage("")}}><span>{work?.title??"已保存作品"}{item?` · 版本 ${item.number}`:""}</span><small>{saved.head?"已有云端备份":"等待首次上传"} · {saved.engineReleaseId?"独立引擎档案":"原引擎档案"}</small></Button>;
         })}</div></div>)}</section>:<p className="text-sm text-muted-foreground">还没有云端备份。可以在阅读器中备份到云端，或在这里上传游戏导出的文件。</p>}
+        <SaveStorageNotice/>
         <Label htmlFor="backup-version">选择其他作品或上传文件</Label>
         <NativeSelect
           id="backup-version"
@@ -307,7 +309,7 @@ export function CloudBackups({
               </p>
               <Button
                 disabled={busy || !files.length || pending.length > 0}
-                onClick={() => action(capture)}
+                onClick={() => setConfirm({kind:"upload", id:version})}
               >
                 上传为新的云端备份
               </Button>
@@ -342,7 +344,7 @@ export function CloudBackups({
                     <Button
                       variant="outline"
                       disabled={busy}
-                      onClick={() => action(() => upload(draft))}
+                      onClick={() => setConfirm({kind:"retry", id:draft.key})}
                     >
                       继续上传
                     </Button>
@@ -470,17 +472,21 @@ export function CloudBackups({
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>
-                {confirm?.kind === "restore"
+                {confirm?.kind === "upload" || confirm?.kind === "retry"
+                  ? "上传到公开存储？"
+                  : confirm?.kind === "restore"
                   ? "选择这份云端备份？"
                   : confirm?.kind === "delete"
                     ? "删除这个版本的云端备份？"
                     : "移除此设备的待上传副本？"}
               </AlertDialogTitle>
               <AlertDialogDescription>
-                {confirm?.kind === "restore"
+                {confirm?.kind === "upload" || confirm?.kind === "retry"
+                  ? saveWarning + saveRetention
+                  : confirm?.kind === "restore"
                   ? "会保留原有历史并创建新的当前备份。浏览器游戏里的存档不会改变；请下载后自行导入。"
                   : confirm?.kind === "delete"
-                    ? "现有云端文件将不再可下载，此版本的所有分享链接也会撤回。旧上传不会重新创建它们。游戏本地存档不受影响。"
+                    ? "此版本会从你的云端列表移除，站内分享将撤回。本机存档不受影响。文件直链仍可能有效。"
                     : "尚未上传的文件将从此设备移除。请先确认另有备份；云端已保存的历史不会改变。"}
               </AlertDialogDescription>
             </AlertDialogHeader>
@@ -492,7 +498,12 @@ export function CloudBackups({
                   setConfirm(null);
                   if (choice)
                     void action(async () => {
-                      if (choice.kind === "discard") {
+                      if (choice.kind === "upload") {
+                        if (version === choice.id && files.length && !pending.length) await capture();
+                      } else if (choice.kind === "retry") {
+                        const item = pending.find(d => d.key === choice.id && d.status === "pending");
+                        if (item) await upload(item);
+                      } else if (choice.kind === "discard") {
                         await removeDraft(choice.id);
                         await reloadDrafts();
                       } else if (choice.kind === "restore" && profile) {
@@ -512,7 +523,7 @@ export function CloudBackups({
                     });
                 }}
               >
-                确认
+                {confirm?.kind === "upload" || confirm?.kind === "retry" ? "确认上传" : "确认"}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>

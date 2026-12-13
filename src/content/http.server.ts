@@ -91,8 +91,21 @@ export function createContentFetch(next:Fetcher,store:Store,options:Options):Fet
     if(review?.suitability!=='sfw'||['title','description','progress','spoiler'].some(key=>share[key]!==review[key as keyof ShareReview]))return null;
     return {...share,work:{...share.work,title:work.title,url:work.url},version:{...share.version,title:version.title},files:[],publicSource:share.publicSource?{...share.publicSource,title:'来源分享'}:null,contentRedacted:true};
    };
-   if(Array.isArray(value.items)){const items=(await Promise.all(value.items.map(safeShare))).filter(Boolean);return replace(result,{...value,items})}
-   const share=await safeShare(value);return share?replace(result,share):failure(accessError(access),access.authenticated?403:401);
+   // SDK 只跨域读已审核的匿名公开视图。带会话、口令或私人文件的响应不开放。
+   const publicRead=request.method==='GET'&&!access.authenticated&&!restrictedAllowed(access)&&
+    !request.headers.has('cookie')&&!request.headers.has('authorization')&&!result.headers.has('set-cookie')&&
+    /^\/api\/public\/(?:save-shares\/[\w-]+|works\/[\w:-]+\/save-shares)$/.test(path);
+   const sendView=(payload:unknown,rows:any[])=>{
+    const view=replace(result,payload);
+    if(publicRead&&rows.every(item=>item.mode==='public'&&item.contentRedacted===true&&item.files.length===0)){
+     view.headers.set('Access-Control-Allow-Origin','*');
+     view.headers.delete('Access-Control-Allow-Credentials');
+     view.headers.set('Cache-Control','private, no-store');
+    }
+    return view;
+   };
+   if(Array.isArray(value.items)){const items=(await Promise.all(value.items.map(safeShare))).filter(Boolean);return sendView({items,next:value.next??null},items)}
+   const share=await safeShare(value);return share?sendView(share,[share]):failure(accessError(access),access.authenticated?403:401);
   }
   if(path==='/api/catalog')return replace(result,all.flatMap(w=>{const p=projectWork(w,access);return p?.versions.length?[p]:[]}));
   if(workId){const work=byId.get(workId);return work?replace(result,projectWork(work,access)):result}
