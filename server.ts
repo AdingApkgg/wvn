@@ -37,10 +37,18 @@ const handler = createRequestHandler(
   build,
   process.env.NODE_ENV ?? "production",
 );
+// HTML 由同一份 React Router 构建预渲染。根 loader 带会话状态，数据请求仍走 RR。
 for (const path of ["/docs", "/docs/"]) {
   pub.get(path, (c) =>
-    fileResponse(c.req.raw, resolve("build/client"), "/assets/wvn-player/docs/index.html"),
+    fileResponse(c.req.raw, resolve("build/client"), "/docs/index.html"),
   );
+}
+for (const path of ["/docs.data", "/docs/_.data"]) {
+  pub.get(path, async (c) => {
+    const result = await handler(c.req.raw, new RouterContextProvider());
+    result.headers.set("Cache-Control", "private, no-store");
+    return result;
+  });
 }
 for (const app of [pub, admin]) {
   app.get("/assets/*", (c) =>

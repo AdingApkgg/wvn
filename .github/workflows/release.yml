@@ -47,7 +47,7 @@ jobs:
           python3 .github/scripts/github-packages.py bundle --originals
           (cd bundle && sha256sum -c SHA256SUMS)
           npm ci --ignore-scripts --no-audit --no-fund
-          npm run build:docs
+          npm run build
           node --test tests/docs-portal.test.mjs
           echo "connect=$(jq -er .version player-kit/connect/package.json)" >> "$GITHUB_OUTPUT"
           echo "player=$(jq -er .version player-kit/packages/player/package.json)" >> "$GITHUB_OUTPUT"

@@ -1,6 +1,7 @@
 import { index, route, type RouteConfig } from "@react-router/dev/routes";
 export default [
   index("routes/catalog.tsx"),
+  route("docs", "routes/docs.tsx"),
   route("s/:shareId", "routes/share.tsx"),
   route("share-admin", "routes/share-admin.tsx"),
   route("dash/:section?", "routes/dashboard.tsx"),

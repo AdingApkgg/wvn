@@ -15,9 +15,9 @@ export function SiteNavigation({ preview }: { preview: boolean }) {
   const { enabled, access } = useContentAccess();
   const contentLabel = access.canViewRestricted ? "NSFW 已开启" : "公共浏览";
   // 链接分享的 fragment 可能含访问密钥，不得移入查询串或服务器日志。
-  const contentTarget = "/content?returnTo=" + encodeURIComponent(accountReturnPath(location.pathname, location.search, location.hash));
+  const contentTarget = "/content?returnTo=" + encodeURIComponent(/^\/docs\/?$/.test(location.pathname) ? "/docs" : accountReturnPath(location.pathname, location.search, location.hash));
   const links = [
-    { to: "/", label: "发现", icon: Compass, active: section === "discover" },
+    { to: "/", label: "发现", icon: Compass, active: section === "discover" && !/^\/docs\/?$/.test(location.pathname) },
     { to: "/account?tab=library", label: "书架", icon: BookOpen, active: section === "library" },
     { to: "/account?tab=saves", label: "存档", icon: HardDrive, active: section === "saves" },
     { to: "/account?tab=security", label: "设置", icon: Settings, active: section === "settings" },

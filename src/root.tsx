@@ -1,5 +1,5 @@
 import { brand } from "./brand";
-import {useEffect,useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import {
   Links,
   Meta,
@@ -9,6 +9,7 @@ import {
   isRouteErrorResponse,
   useRouteError,
   useLoaderData,
+  useRevalidator,
   useLocation,
   type LoaderFunctionArgs,
 } from "react-router";
@@ -57,10 +58,20 @@ export async function loader({ request }: LoaderFunctionArgs) {
 export default function Root() {
   const flags=useLoaderData<typeof loader>();const [notice,setNotice]=useState(false),[workerError,setWorkerError]=useState('');
   const location = useLocation();
+  // SSG 只包含公共初值。硬导航首次挂载后让 RR 重新取得当前请求的根数据。
+  const revalidator = useRevalidator();
+  const docsPage = /^\/docs\/?$/.test(location.pathname);
+  const initialDocs = useRef(docsPage);
+  useEffect(() => {
+    if (!initialDocs.current) return;
+    initialDocs.current = false;
+    void revalidator.revalidate();
+  }, [revalidator]);
   const privatePage = /^\/(?:share-admin|manage|dash)(?:\/|$)/.test(location.pathname);
   const playerPage = /^\/(?:\d+|b\d+)\/\d+\/?$/.test(location.pathname);
   useEffect(()=>{
-    if(!flags.isolated||/^\/(?:share-admin|manage|dash)(?:\/|$)/.test(location.pathname))return;
+    // 访问公共文档无需清理旧播放器缓存。离开文档后恢复主站的兼容检查。
+    if(docsPage||!flags.isolated||/^\/(?:share-admin|manage|dash)(?:\/|$)/.test(location.pathname))return;
     let active=true;
     const acknowledged=()=>setNotice(false);window.addEventListener('wg-legacy-tabs-acknowledged',acknowledged);
     const path='/player/legacy-context.mjs';
@@ -70,11 +81,11 @@ export default function Root() {
       if(active&&flags.release)setNotice(localStorage.getItem('wg-isolation-upgrade-20261020')!=='acknowledged');
     })().catch(error=>{if(active&&flags.release)setWorkerError(error.message||'请关闭旧版游戏页面后刷新重试')});
     return()=>{active=false;window.removeEventListener('wg-legacy-tabs-acknowledged',acknowledged)};
-  },[flags.isolated,flags.release]);
+  },[docsPage,flags.isolated,flags.release]);
   return <ContentProvider initial={flags.contentAccess} enabled={flags.contentEnabled&&!privatePage}>
     <Analytics websiteId={flags.analyticsWebsiteId}/>
     {!privatePage && !playerPage && <SiteNavigation preview={!flags.release} />}
-    {(notice||workerError)&&<aside className="container rounded-md border p-4 text-sm" role="status">
+    {!docsPage&&(notice||workerError)&&<aside className="container rounded-md border p-4 text-sm" role="status">
       {workerError||'如有旧版游戏页面，请先关闭，以便安全使用新版播放器。已有存档可在阅读器中导入。'}
       {notice&&!workerError&&<Button size="sm" variant="outline" className="ml-3" onClick={()=>{localStorage.setItem('wg-isolation-upgrade-20261020','acknowledged');setNotice(false)}}>我已关闭旧版页面</Button>}
     </aside>}

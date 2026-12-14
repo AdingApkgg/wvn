@@ -1,12 +1,12 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
-import { createHash } from "node:crypto"
+
 import { frameworks, commands } from "../docs/portal/examples.mjs"
 import { catalogOptions } from "../player-kit/connect/starter/config.mjs"
 
-// 先运行 npm run build:docs，下面核对实际交付的静态文件。
-const dir = new URL("../build/client/assets/wvn-player/docs/", import.meta.url)
+// 先运行 npm run build，下面核对实际交付的静态文件。
+const dir = new URL("../build/client/docs/", import.meta.url)
 const html = await readFile(new URL("index.html", dir), "utf8")
 const metadata = async path => JSON.parse(await readFile(new URL("../" + path, import.meta.url)))
 const connect = await metadata("player-kit/connect/package.json")
@@ -15,16 +15,24 @@ const player = await metadata("player-kit/packages/player/package.json")
 test("无需执行浏览器脚本即可阅读完整文档，锚点和资源有效", async () => {
   const ids = Array.from(html.matchAll(/ id="([^"]+)"/g), m=>m[1])
   assert.equal(ids.length, new Set(ids).size)
-  for (const [,anchor] of html.matchAll(/href="#([^"]+)"/g)) assert.ok(ids.includes(anchor),anchor)
+  const anchors = Array.from(html.matchAll(/href="(?:\/docs\/?)?#([^"]+)"/g), m=>m[1])
+  assert.ok(anchors.length >= 8)
+  for (const anchor of anchors) assert.ok(ids.includes(decodeURIComponent(anchor)),anchor)
   for (const id of ["start","frameworks","playground","catalog","player","saves","mcp","releases"])
     assert.ok(html.includes(`<section id="${id}">`))
-  const assets = [...html.matchAll(/(?:src|href)="\/assets\/wvn-player\/docs\/(docs-([a-f0-9]+)\.(?:css|js))"/g)]
-  assert.equal(assets.length,2)
-  for (const [,file,hash] of assets) {
-    const raw = await readFile(new URL(file,dir))
-    assert.equal(hash,createHash("sha256").update(raw).digest("hex").slice(0,12))
+  assert.match(html, /__reactRouterContext/)
+  assert.match(html, /class="site-header site-navigation"/)
+  assert.match(html, /routes\/docs/)
+  assert.doesNotMatch(html, /assets\/wvn-player\/docs\//)
+  const data = await readFile(new URL("../docs.data",dir),"utf8")
+  assert.match(data, /contentAccess/)
+  assert.doesNotMatch(data, /"authenticated":true|sessionId|userEmail/)
+  const assets = [...html.matchAll(/(?:href|src)="(\/assets\/[^"]+?\.(?:js|css))"/g)]
+  assert.ok(assets.length >= 3)
+  for (const [,file] of assets) {
+    const raw = await readFile(new URL(".." + file,dir))
+    assert.ok(raw.length > 0,file)
   }
-  assert.equal((html.match(/<script\b/g)||[]).length,1)
   assert.doesNotMatch(html,/\/srv\/wvn|\/Users\/|\/home\/i\/|CONNECT_VERSION|PLAYER_VERSION/)
 })
 
