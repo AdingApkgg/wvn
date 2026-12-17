@@ -102,6 +102,7 @@ function EnabledContentProvider({ initial, children }: { initial: ContentAccess;
   const lock = useCallback((identity = false) => {
     epoch.current++;
     sequence.current++;
+    setVerification(null);
     publish(identity ? { ...PUBLIC_CONTENT_ACCESS } : { ...current.current, displayMode: "public", canViewRestricted: false });
   }, [publish]);
 
@@ -128,20 +129,23 @@ function EnabledContentProvider({ initial, children }: { initial: ContentAccess;
         .catch((error: unknown) => { if (error instanceof ApiResponseError && error.status === 401) return { ...PUBLIC_CONTENT_ACCESS }; throw error; });
       const next = checkedAccess(result);
       if (!alive.current || start !== epoch.current || seq !== sequence.current) return current.current;
-      setError("");
-      return accept(next);
+      const accepted = accept(next);
+      if (alive.current && start === epoch.current && seq === sequence.current) {
+        setError("");
+        setVerification(!bound.loading && identity === (accountRef.current.me?.sessionIdentity ?? null) &&
+          binding === (accountRef.current.me?.binding ?? null) ? { identity, binding, initial: snapshot } : null);
+      }
+      return accepted;
     } catch {
       if (alive.current && start === epoch.current && seq === sequence.current) {
+        // 失败时可以回到公共浏览，但不能用这个回退结果启用目录预览。
+        setVerification(null);
         publish({ ...PUBLIC_CONTENT_ACCESS });
         setError("暂时无法确认浏览资格，当前使用公共浏览。请稍后重试。");
       }
       return current.current;
     } finally {
-      if (alive.current && start === epoch.current && seq === sequence.current) {
-        if (!bound.loading && identity === (accountRef.current.me?.sessionIdentity ?? null) && binding === (accountRef.current.me?.binding ?? null))
-          setVerification({ identity, binding, initial: snapshot });
-        if (!silent) setLoading(false);
-      }
+      if (!silent && alive.current && start === epoch.current && seq === sequence.current) setLoading(false);
     }
   }, [accept, publish]);
 
