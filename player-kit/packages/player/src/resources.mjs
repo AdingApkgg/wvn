@@ -1,5 +1,5 @@
 import {sha256} from '../runtime/hash/sha2.js';
-import {sha,hex,digest,check,abortable} from './bytes.mjs';
+import {sha,digest,check,abortable,sha256HexAsync,runConcurrent} from './bytes.mjs';
 import {publicGet} from './public-get.mjs';
 import {validatePackManifest,hydrateCasManifestFromPack,computePageSpans,parseStrictContentRange,casOrigin} from '../runtime/player/pack-manifest.mjs';
 import {createCasResolver} from '../runtime/player/cas-resources.mjs';
@@ -30,8 +30,8 @@ export function parseLaunch(raw,ref,policy){
   check(Number.isFinite(Date.parse(raw.expiresAt))&&Date.parse(raw.expiresAt)>Date.now(),'LAUNCH_EXPIRED');
   return {...v,versionId:ref.versionId,profileKey:raw.profileKey,expiresAt:raw.expiresAt};
 }
-function decode(raw,v){
-  check(raw instanceof Uint8Array&&raw.length===v.manifest.bytes&&sha(raw)===v.manifest.sha256,'MANIFEST_INTEGRITY');
+async function decode(raw,v){
+  check(raw instanceof Uint8Array&&raw.length===v.manifest.bytes&&await sha256HexAsync(raw)===v.manifest.sha256,'MANIFEST_INTEGRITY');
   const m=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw));
   check(m.resourceOrigin===v.manifestOrigin&&m.engineResources?.id===v.engineReleaseId&&
     m.pilot===v.entry.id&&m.versionId===v.versionId&&m.inventorySha256===v.inventorySha256,'MANIFEST_BINDING');
@@ -70,7 +70,7 @@ function decode(raw,v){
 }
 async function responseBlob(res,size,expected,signal){
   check(res.body&&Number.isSafeInteger(size)&&size>=0,'INVALID_LENGTH');
-  const reader=res.body.getReader(),hash=sha256.create(),chunks=[];
+  const reader=res.body.getReader(),chunks=[];
   let bytes=0;
   try{
     for(;;){
@@ -79,10 +79,14 @@ async function responseBlob(res,size,expected,signal){
       if(done)break;
       bytes+=value.length;
       check(bytes<=size,'OBJECT_OVERFLOW');
-      hash.update(value);chunks.push(new Blob([value]));
+      chunks.push(value);
     }
-    check(bytes===size&&(!expected||hex(hash.digest())===expected),'OBJECT_INTEGRITY');
-    return new Blob(chunks);
+    check(bytes===size,'OBJECT_INTEGRITY');
+    if(!expected)return new Blob(chunks);
+    const out=new Uint8Array(bytes);
+    let offset=0;for(const chunk of chunks){out.set(chunk,offset);offset+=chunk.length}
+    check(await sha256HexAsync(out)===expected,'OBJECT_INTEGRITY');
+    return new Blob([out]);
   }catch(e){await reader.cancel().catch(()=>{});throw e}
   finally{reader.releaseLock()}
 }
@@ -99,7 +103,7 @@ export async function createSession({catalog,objects,ref,policy,signal,mode='dem
     const raw=await catalog.resolve(input,active);
     active.throwIfAborted();
     const version=parseLaunch(raw,input,policy);
-    const {cas,rows}=decode(await catalog.readManifest(structuredClone(version),active),version);
+    const {cas,rows}=await decode(await catalog.readManifest(structuredClone(version),active),version);
     active.throwIfAborted();
     const byHash=new Map(),packs=new Map((cas.packManifest?.packs??[]).map(p=>[p.id,p]));
     for(const row of rows.values()){
@@ -110,7 +114,7 @@ export async function createSession({catalog,objects,ref,policy,signal,mode='dem
     const origins=new Set(policy.assetOrigins);
     check(origins.size&&[...origins].every(httpOrigin),'INVALID_ORIGIN');
     const jobs=new Map(),hot=new Map(),windowBytes=2*MiB;
-    let completed=0,cache;
+    let completed=0,cache,foreground=0;
     const finished=new Set(), total=[...byHash.values()].reduce((sum,f)=>sum+f.bytes,0);
     if(globalThis.caches&&policy.cache!==false){
       try{cache=await caches.open('wvn-kit-verified-v1')}catch{if(mode==='complete')throw Error('CACHE_UNAVAILABLE')}
@@ -191,52 +195,50 @@ export async function createSession({catalog,objects,ref,policy,signal,mode='dem
         const parts=await flight('range/'+pack.sha256+'/'+first,async rangeSignal=>{
           const end=Math.min(pack.bytes,(first+perWindow)*size)-1;
           const body=await fetchBody(pack,rangeSignal,{start:first*size,end}), parts=[];
-          for(let offset=0;offset<body.size;offset+=size){
-            const part=body.slice(offset,offset+size);
-            check(sha(new Uint8Array(await part.arrayBuffer()))===pack.pageHashes[first+parts.length],'PAGE_INTEGRITY');
-            parts.push(part);
-          }
+          for(let offset=0;offset<body.size;offset+=size)parts.push(body.slice(offset,offset+size));
+          const hashes=await Promise.all(parts.map(part=>part.arrayBuffer().then(buf=>sha256HexAsync(new Uint8Array(buf)))));
+          for(let i=0;i<parts.length;i++)check(hashes[i]===pack.pageHashes[first+i],'PAGE_INTEGRITY');
           for(const [i,part] of parts.entries())await put(pack.pageHashes[first+i],part);
           return parts;
         },pageSignal);
         return parts[index-first];
       },subscriber);
     }
-    async function direct(row,signal){
+    async function direct(row,signal,limit=6){
       if(row.bytes<=windowBytes)return row.bytes?fetchBody(row,signal):new Blob();
-      // 独立对象只有全文件摘要。分窗读取，全部通过后才交给引擎。
-      const chunks=[],hasher=sha256.create();
-      for(let start=0;start<row.bytes;start+=windowBytes){
-        const part=await fetchBody(row,signal,{start,end:Math.min(row.bytes,start+windowBytes)-1});
-        hasher.update(new Uint8Array(await part.arrayBuffer()));
-        chunks.push(part);
-      }
-      check(hex(hasher.digest())===row.sha256,'OBJECT_INTEGRITY');
-      return new Blob(chunks);
+      // 独立对象只有全文件摘要。分窗并行读取，全部通过后才交给引擎。
+      const windows=[];
+      for(let start=0;start<row.bytes;start+=windowBytes)windows.push({start,end:Math.min(row.bytes,start+windowBytes)-1});
+      const out=new Uint8Array(row.bytes);
+      await runConcurrent(windows,limit,async (win,index,workerSignal)=>{
+        const part=await fetchBody(row,workerSignal,{start:win.start,end:win.end});
+        const bytes=new Uint8Array(await part.arrayBuffer());
+        check(bytes.length===win.end-win.start+1,'OBJECT_INTEGRITY');
+        out.set(bytes,win.start);
+      },signal);
+      check(await sha256HexAsync(out)===row.sha256,'OBJECT_INTEGRITY');
+      return new Blob([out]);
     }
-    async function slice(row,offset,length,signal){
+    async function slice(row,offset,length,signal,limit){
       check(row&&Number.isSafeInteger(offset)&&Number.isSafeInteger(length)&&offset>=0&&length>=0&&offset<=row.bytes&&length<=row.bytes-offset,'INVALID_SLICE');
       if(!row.pack){
         const hit=await cached(row.sha256,row.bytes);
         if(hit)return hit.slice(offset,offset+length);
-        const blob=await direct(row,signal);
+        const blob=await direct(row,signal,limit??6);
         if(!row.bytes)check(row.sha256===sha(new Uint8Array()),'EMPTY_HASH');
         await put(row.sha256,blob);
         return blob.slice(offset,offset+length);
       }
-      const p=packs.get(row.pack.id),parts=[];
-      for(const span of computePageSpans(row.pack.offset+offset,length,p.pageBytes,p.bytes)){
-        const blob=await page(p,span.pageIndex,signal);
-        parts.push(blob.slice(span.sliceStart,span.sliceEnd));
-      }
-      return new Blob(parts);
+      const p=packs.get(row.pack.id),spans=computePageSpans(row.pack.offset+offset,length,p.pageBytes,p.bytes);
+      const blobs=await runConcurrent(spans,limit??4,(span,index,workerSignal)=>page(p,span.pageIndex,workerSignal),signal);
+      return new Blob(spans.map((span,index)=>blobs[index].slice(span.sliceStart,span.sliceEnd)));
     }
-    async function body(row,abort){
+    async function body(row,abort,limit){
       abort?.throwIfAborted();
       check(row,'UNREGISTERED_RESOURCE');
       const blob=await flight('body/'+row.sha256,async signal=>{
-        const b=await slice(row,0,row.bytes,signal);
-        if(row.pack)check(sha(new Uint8Array(await b.arrayBuffer()))===row.sha256,'FILE_INTEGRITY');
+        const b=await slice(row,0,row.bytes,signal,limit);
+        if(row.pack)check(await sha256HexAsync(new Uint8Array(await b.arrayBuffer()))===row.sha256,'FILE_INTEGRITY');
         if(!finished.has(row.sha256)){
           finished.add(row.sha256);completed+=row.bytes;
           progress({type:'progress',phase:'cache',bytes:completed,total});
@@ -246,10 +248,17 @@ export async function createSession({catalog,objects,ref,policy,signal,mode='dem
       active.throwIfAborted();
       return blob.slice(0,blob.size,row.contentType);
     }
+    async function waitForegroundIdle(signal){
+      while(foreground>0){
+        signal.throwIfAborted();
+        await new Promise(resolve=>setTimeout(resolve,20));
+      }
+    }
     async function fill(){
       for(const row of byHash.values()){
         active.throwIfAborted();
-        if(!finished.has(row.sha256))await body(row);
+        if(foreground>0)await waitForegroundIdle(active);
+        if(!finished.has(row.sha256))await body(row,undefined,1);
       }
     }
     let preload;
@@ -266,15 +275,21 @@ export async function createSession({catalog,objects,ref,policy,signal,mode='dem
     }
     return {
       version,cas,rows,body,fill,resumePreload,
-      byDigest:(d,s)=>body(byHash.get(d),s),
+      byDigest:(d,s)=>{
+        foreground++;
+        return body(byHash.get(d),s).finally(()=>{foreground--;});
+      },
       read:async(path,{offset,length},s)=>{
-        active.throwIfAborted();s?.throwIfAborted();
-        const row=rows.get(path);
-        check(row&&length<=32*MiB,'INVALID_READ');
-        check(Number.isSafeInteger(length)&&Number.isSafeInteger(offset)&&offset>=0&&length>=0&&offset<=row.bytes-length,'INVALID_SLICE');
-        const whole=offset===0&&length===row.bytes;
-        const b=whole||!row.pack?await body(row,s):await slice(row,offset,length,s);
-        return new Uint8Array(await (whole||row.pack?b:b.slice(offset,offset+length)).arrayBuffer());
+        foreground++;
+        try{
+          active.throwIfAborted();s?.throwIfAborted();
+          const row=rows.get(path);
+          check(row&&length<=32*MiB,'INVALID_READ');
+          check(Number.isSafeInteger(length)&&Number.isSafeInteger(offset)&&offset>=0&&length>=0&&offset<=row.bytes-length,'INVALID_SLICE');
+          const whole=offset===0&&length===row.bytes;
+          const b=whole||!row.pack?await body(row,s):await slice(row,offset,length,s);
+          return new Uint8Array(await (whole||row.pack?b:b.slice(offset,offset+length)).arrayBuffer());
+        }finally{foreground--;}
       },
       close(){close();hot.clear()}
     };

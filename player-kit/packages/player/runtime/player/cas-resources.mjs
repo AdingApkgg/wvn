@@ -1,32 +1,38 @@
 import {isAuditedLegacyAudioResource} from './cas-legacy-audio.mjs';
-import {loadPackManifest} from './pack-manifest.mjs';
+import {loadPackManifest,isHydratedPackManifest} from './pack-manifest.mjs';
 export const casOrigin='https://objects.wvn.invalid';
 const sha=/^[a-f0-9]{64}$/,uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const validPath=path=>typeof path==='string'&&path.length>0&&path.length<=12288&&!/[\\\u0000-\u001f\u007f]/.test(path)&&path.split('/').every(p=>p&&p!=='.'&&p!=='..');
 export function createCasResolver(manifest,entry,{mainOrigin,sharedEngine=true}={}){
- if(manifest?.schema!==1||manifest.delivery!=='cas'||manifest.pilot!==entry.id||manifest.versionId!==entry.versionId||!(uuid.test(manifest.versionId)||/^legacy-[a-f0-9]{24}$/.test(manifest.versionId))||!sha.test(manifest.inventorySha256)||manifest.resourceOrigin!==casOrigin||!Array.isArray(manifest.resources)||!Array.isArray(manifest.engineResources?.files)||manifest.resources.length>60000||manifest.engineResources.files.length>4||JSON.stringify(manifest).length>32*1024**2)throw Error('Invalid CAS manifest');
+ if(manifest?.schema!==1||manifest.delivery!=='cas'||manifest.pilot!==entry.id||manifest.versionId!==entry.versionId||!(uuid.test(manifest.versionId)||/^legacy-[a-f0-9]{24}$/.test(manifest.versionId))||!sha.test(manifest.inventorySha256)||manifest.resourceOrigin!==casOrigin||!Array.isArray(manifest.resources)||!Array.isArray(manifest.engineResources?.files)||manifest.resources.length>60000||manifest.engineResources.files.length>4)throw Error('Invalid CAS manifest');
  const files=new Map(),engines=new Map(),urls=new Map();
- for(const [rows,target] of [[manifest.resources,files],[manifest.engineResources.files,engines]])for(const row of rows){
+ if(isHydratedPackManifest(manifest)){
+  for(const row of manifest.resources){files.set(row.path,row);urls.set(row.url,row)}
+  for(const row of manifest.engineResources.files){engines.set(row.path,row);urls.set(row.url,row)}
+ }else for(const [rows,target] of [[manifest.resources,files],[manifest.engineResources.files,engines]])for(const row of rows){
   if((!validPath(row?.path)&&!(target===files&&isAuditedLegacyAudioResource(entry,row)))||target.has(row.path)||typeof row.key!=='string'||!row.key||!sha.test(row.sha256)||row.url!==casOrigin+'/'+row.sha256+'.bin'||!Number.isSafeInteger(row.bytes)||row.bytes<0||typeof row.contentType!=='string'||!/^[-\w!#$&^.+]+\/[-\w!#$&^.+]+(?:;[^\r\n\u0000]*)?$/.test(row.contentType))throw Error('Invalid CAS resource');
   target.set(row.path,Object.freeze({...row}));urls.set(row.url,row);
  }
- const prefix='/__player/resource/'+entry.id+'/',base=casOrigin+prefix;
+ const prefix='/__player/resource/'+entry.id+'/',base=casOrigin+prefix,enginePrefix='/__engines/resource/'+manifest.engineResources.id+'/';
+ const urlSpecial=/[\u0000-\u001f\u007f\\?#%]/;
  function path(value,relative='index.html'){
   const literal=files.get(value);if(literal&&isAuditedLegacyAudioResource(entry,literal))return value;
   if(typeof value!=='string'||/[\u0000-\u001f\u007f\\]/.test(value))throw Error('Invalid resource URL');
-  const url=new URL(value,new URL(relative.split('/').map(encodeURIComponent).join('/'),base));
+  if(relative==='index.html'&&!urlSpecial.test(value)&&!value.startsWith('/')&&(files.has(value)||engines.has(value)))return value;
+  const url=new URL(value,relative==='index.html'?base+'index.html':new URL(relative.split('/').map(encodeURIComponent).join('/'),base));
   if(url.username||url.password||![casOrigin,mainOrigin].includes(url.origin))throw Error('Untrusted resource URL');
   if(urls.has(url.origin+url.pathname)&&!url.search)return urls.get(url.origin+url.pathname).path;
   let encoded=url.pathname;
   if(encoded.startsWith(prefix))encoded=encoded.slice(prefix.length);
-  else if(encoded.startsWith('/__engines/resource/'+manifest.engineResources.id+'/'))encoded=encoded.slice(('/__engines/resource/'+manifest.engineResources.id+'/').length);
+  else if(encoded.startsWith(enginePrefix))encoded=encoded.slice(enginePrefix.length);
   else if(encoded.startsWith('/__'))throw Error('Resource escapes current game');
   else encoded=encoded.slice(1);
   const decoded=decodeURIComponent(encoded);if(!validPath(decoded)&&!isAuditedLegacyAudioResource(entry,files.get(decoded)))throw Error('Invalid resource path');return decoded;
  }
  function row(value,relative){const name=path(String(value),relative),result=(sharedEngine?engines.get(name):undefined)??files.get(name);if(!result)throw Error('Unregistered resource: '+name);return result;}
- function url(value,relative){
+ function url(value,relative='index.html'){
   const text=String(value);if(!text)return text;if(/^(?:data:|blob:)/i.test(text)||text.startsWith('#'))return text;
+  if(relative==='index.html'&&!urlSpecial.test(text)&&!text.startsWith('/')){const file=(sharedEngine?engines.get(text):undefined)??files.get(text);if(file)return file.url}
   const direct=new URL(text,base);if(urls.has(direct.href))return direct.href;
   return row(text,relative).url;
  }
@@ -84,6 +90,27 @@ function cssTokens(text){
   i+=name?.length??1;
  }
  return tokens;
+}
+// 样式表只准备可能被原生请求的登记资源：@font-face 取每个字体首个已登记来源，
+// 其余 url() 仅取图片；未登记候选与 data:/blob: 不进入准备队列。
+export function collectCasCssResources(text,path,resolver,{fonts=false,images=false,all=false}={}){
+ const rows=new Map(),add=row=>{if(!rows.has(row.sha256))rows.set(row.sha256,row)};
+ const rowOf=value=>{
+  if(!value||/^(?:data:|blob:|#)/i.test(value))return null;
+  try{return resolver.row(value,path)}catch(error){if(error.message.startsWith('Unregistered resource: '))return null;throw error}
+ };
+ if(fonts)for(const face of String(text).matchAll(/@font-face\s*\{[^{}]*\}/gi)){
+  for(const token of cssTokens(face[0])){
+   if(token.imported)continue;
+   const row=rowOf(token.value);if(!row)continue;
+   add(row);break;
+  }
+ }
+ if(images||all)for(const token of cssTokens(String(text))){
+  if(token.imported)continue;
+  const row=rowOf(token.value);if(row&&(all||/^image\//i.test(row.contentType)))add(row);
+ }
+ return [...rows.values()];
 }
 export function rewriteCasCssUrls(text,path,resolver,{ignoreImports=false}={}){
  text=text.replace(/\r\n?|\f/g,'\n').replace(/\0/g,'\ufffd');

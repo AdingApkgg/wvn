@@ -81,8 +81,8 @@ export function installResilientXHR(win,allowed,{idleMs=30000,retries=3}={}){
   const xhr=this,state={method,url,async,rest,headers:[]},events=['load','error','timeout','abort','loadend'];
   // 必须先于引擎注册的 onload/onerror，否则旧引擎会在重试前终止加载。
   const event=e=>state.handle?.(e),progress=e=>state.progress?.(e);
-  for(const name of events)xhr.addEventListener(name,event,true);xhr.addEventListener('progress',progress,true);
-  state.cleanup=()=>{for(const name of events)xhr.removeEventListener(name,event,true);xhr.removeEventListener('progress',progress,true)};
+  for(const name of events)xhr.addEventListener(name,event,true);xhr.addEventListener('progress',progress,true);xhr.addEventListener('loadstart',progress,true);
+  state.cleanup=()=>{for(const name of events)xhr.removeEventListener(name,event,true);xhr.removeEventListener('progress',progress,true);xhr.removeEventListener('loadstart',progress,true)};
   state.finish=state.cleanup;requests.set(this,state);return value;
  };
  prototype.setRequestHeader=function(name,value){requests.get(this)?.headers.push([name,value]);return setHeader.call(this,name,value)};
@@ -101,10 +101,10 @@ export function installResilientXHR(win,allowed,{idleMs=30000,retries=3}={}){
    const responseType=xhr.responseType,timeout=xhr.timeout;
    retryTimer=setTimeout(()=>{
     if(stopped)return;restarting=false;open.call(xhr,state.method,state.url,true,...state.rest);xhr.responseType=responseType;xhr.timeout=timeout;xhr.withCredentials=false;
-    for(const [name,value] of state.headers)setHeader.call(xhr,name,value);progress();send.call(xhr,data);
+    for(const [name,value] of state.headers)setHeader.call(xhr,name,value);send.call(xhr,data);
    },Math.min(4000,500*2**attempts++));
   }
-  state.finish=finish;state.handle=event;state.progress=progress;xhr.withCredentials=false;progress();
+  state.finish=finish;state.handle=event;state.progress=progress;xhr.withCredentials=false;
   try{return send.call(this,data)}catch(error){finish();throw error}
  };
 }

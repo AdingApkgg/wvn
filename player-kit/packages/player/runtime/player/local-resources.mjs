@@ -2,7 +2,7 @@
 const mime=value=>String(value).toLowerCase().replace(/;\s*/g,';');
 import {workerSource} from './local-worker.mjs';
 export function createLocalResources(resolver,initialFiles=[],{load,urls=globalThis.URL,fetcher=globalThis.fetch.bind(globalThis)}={}){
- const registered=new Map(),scoped=new Map(),files=new Map(),mapped=new Map(),rowForURL=new Map(),owned=new Set(),bodies=new Map(),workerSpecs=new Map(),workers=new Map();let closed=false;
+ const registered=new Map(),scoped=new Map(),files=new Map(),mapped=new Map(),rowForURL=new Map(),owned=new Set(),bodies=new Map(),workerSpecs=new Map(),workers=new Map(),inFlight=new Map();let closed=false;
  const create=urls.createObjectURL.bind(urls),revoke=urls.revokeObjectURL.bind(urls);
  for(const path of new Set([...resolver.files.keys(),...resolver.engines.keys()])){
   let row;try{row=resolver.row(path)}catch{continue}
@@ -82,10 +82,32 @@ export function createLocalResources(resolver,initialFiles=[],{load,urls=globalT
   void prepareWorkerConfig(spec.config,state).then(config=>{if(workers.has(worker))worker.postMessage({type:'WVN_LOCAL_WORKER_INIT',nonce:spec.nonce,plan:spec.plan,config},[channel.port2]);else channel.port2.close()}).catch(error=>{channel.port2.close();if(workers.has(worker)){worker.terminate();worker.dispatchEvent(new ErrorEvent('error',{message:error.message,filename:spec.config.base,cancelable:true}))}});
  }
  function detachWorker(worker){const state=workers.get(worker);if(state){state.port.close();state.allowed.clear();state.reads.clear();workers.delete(worker)}}
- async function prepare(input,signal){check();signal?.throwIfAborted();const value=input instanceof Request?input.url:String(input);if(!load||!value||value.startsWith('#')||value.startsWith('blob:')||value.startsWith('data:'))return;const row=resolver.row(value);if(!files.has(row.sha256)){const file=await load(row.sha256,signal);signal?.throwIfAborted();if(file?.sha256===row.sha256&&file.direct===true)return;put(file)}}
+ async function prepare(input,signal){
+ check();signal?.throwIfAborted();const value=input instanceof Request?input.url:String(input);if(!load||!value||value.startsWith('#')||value.startsWith('blob:')||value.startsWith('data:'))return;
+ const row=resolver.row(value);if(files.has(row.sha256))return;
+ let flight=inFlight.get(row.sha256);
+ if(!flight){
+  const controller=new AbortController(),waiters=new Set();
+  flight={controller,waiters,promise:null};inFlight.set(row.sha256,flight);
+  flight.promise=(async()=>{
+   const file=await load(row.sha256,controller.signal);controller.signal.throwIfAborted();
+   if(closed)throw Error('Local resource run closed');
+   if(file?.sha256===row.sha256&&file.direct===true)return;
+   put(file);
+  })().finally(()=>{if(inFlight.get(row.sha256)===flight)inFlight.delete(row.sha256)});
+ }
+ const waiter=Symbol();flight.waiters.add(waiter);
+ return new Promise((resolve,reject)=>{
+  const cleanup=()=>{signal?.removeEventListener('abort',abort);flight.waiters.delete(waiter)};
+  const abort=()=>{cleanup();const reason=signal.reason??new DOMException('The operation was aborted.','AbortError');reject(reason);if(!flight.waiters.size&&inFlight.get(row.sha256)===flight){inFlight.delete(row.sha256);flight.controller.abort(reason)}};
+  signal?.addEventListener('abort',abort,{once:true});
+  flight.promise.then(()=>{cleanup();resolve()},error=>{cleanup();reject(error)});
+  if(signal?.aborted)abort();
+ });
+}
  const api={put,path,prepare,has(input){check();return files.has(resolver.row(input).sha256)},resolve,createURL,logical,workerURL,attachWorker,detachWorker,
   async fetch(input,options){check();await prepare(input,options?.signal??input?.signal);const url=resolve(input);return fetcher(input instanceof Request?new Request(url,input):url,{...options,credentials:'omit',redirect:'error'})},
-  close(){if(closed)return;closed=true;for(const [worker,state] of workers){state.port.close();worker.terminate()}workers.clear();workerSpecs.clear();bodies.clear();for(const url of owned)revoke(url);owned.clear();mapped.clear();rowForURL.clear();files.clear()},
+  close(){if(closed)return;closed=true;for(const flight of inFlight.values())flight.controller.abort(new DOMException('Local resource run closed','AbortError'));inFlight.clear();for(const [worker,state] of workers){state.port.close();worker.terminate()}workers.clear();workerSpecs.clear();bodies.clear();for(const url of owned)revoke(url);owned.clear();mapped.clear();rowForURL.clear();files.clear()},
  };
  try{for(const file of initialFiles)put(file)}catch(error){api.close();throw error}
  return api;

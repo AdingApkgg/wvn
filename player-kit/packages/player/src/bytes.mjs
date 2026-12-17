@@ -27,3 +27,32 @@ export async function readBounded(response,maxBytes){
     }
   }finally{reader.releaseLock()}
 }
+export async function sha256HexAsync(bytes){
+  const digest=await crypto.subtle.digest('SHA-256',bytes);
+  return hex(new Uint8Array(digest));
+}
+export async function runConcurrent(items,limit=4,worker,signal){
+  const list=[...items],results=new Array(list.length);
+  if(!list.length)return results;
+  const width=Number.isFinite(limit)?Math.min(Math.max(1,Math.trunc(limit)),list.length):Math.min(4,list.length);
+  const controller=new AbortController();
+  const abort=()=>controller.abort(signal?.reason);
+  if(signal?.aborted)controller.abort(signal.reason);
+  else signal?.addEventListener('abort',abort,{once:true});
+  let next=0,failure=null;
+  const runners=Array.from({length:width},async()=>{
+    for(;;){
+      if(failure||controller.signal.aborted)return;
+      const index=next++;
+      if(index>=list.length)return;
+      try{results[index]=await worker(list[index],index,controller.signal);}
+      catch(error){if(!failure)failure=error;controller.abort(error);return;}
+    }
+  });
+  try{
+    await Promise.all(runners);
+    if(failure)throw failure;
+    if(signal?.aborted)throw signal.reason??new DOMException('The operation was aborted.','AbortError');
+    return results;
+  }finally{signal?.removeEventListener('abort',abort);}
+}

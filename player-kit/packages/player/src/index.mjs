@@ -3,7 +3,7 @@ import {RateLimitError} from './public-get.mjs';
 import {createSession} from './resources.mjs';
 import {openLocalSaves} from './saves.mjs';
 import {createCloudSession,validatePort} from './cloud.mjs';
-import {check} from './bytes.mjs';
+import {check,runConcurrent} from './bytes.mjs';
 import {nativeInputSpec,validatePlayerName} from '../runtime/player/native-input.mjs';
 export {openReader,parseLaunch} from './resources.mjs';
 export {validateSnapshot,snapshotDigest,openLocalSaves} from './saves.mjs';
@@ -108,11 +108,14 @@ export function createPlayer(container,options){
         targets.add(row.sha256);
       }
       const registered=new Set([...s.rows.values()].map(row=>row.sha256));
-      for(const sha256 of targets){
-        if(!registered.has(sha256))continue;
-        const blob=await s.byDigest(sha256);
-        resourceFiles.push({sha256,blob});
+      // Artemis/WebGAL 的引擎与启动包登记在 entry 上，与其它准备目标一起并行读取。
+      for(const files of [entry.engineFiles,entry.packageFiles]){
+        if(!files||typeof files!=='object')continue;
+        for(const sha256 of Object.values(files))if(registered.has(sha256))targets.add(sha256);
       }
+      const targetShas=[...targets].filter(sha256=>registered.has(sha256));
+      const loaded=await runConcurrent(targetShas,6,async (sha256,index,workerSignal)=>({sha256,blob:await s.byDigest(sha256,workerSignal)}),signal);
+      resourceFiles.push(...loaded);
       const extra={};
       if(engine==='ONS')extra.resourceManifest=s.cas.ons;
       else {
