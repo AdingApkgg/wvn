@@ -16,10 +16,19 @@ const mime = {
   '.txt': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png',
   '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp',
   '.avif': 'image/avif', '.bmp': 'image/bmp', '.ico': 'image/x-icon', '.ogg': 'audio/ogg',
-  '.opus': 'audio/ogg', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.flac': 'audio/flac',
-  '.mp4': 'video/mp4', '.webm': 'video/webm', '.ogv': 'video/ogg', '.woff': 'font/woff',
+  '.opus': 'audio/ogg; codecs=opus', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.flac': 'audio/flac',
+  '.m4a': 'audio/mp4', '.weba': 'audio/webm',
+  '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.webm': 'video/webm', '.ogv': 'video/ogg', '.woff': 'font/woff',
   '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf', '.zip': 'application/zip',
 };
+function contentTypeFor(path, header) {
+  const ext = extname(path).toLowerCase();
+  // Ogg 封装的 Opus 流首包固定携带 OggS + OpusHead；不额外读盘即可准确标注 codecs=opus。
+  if (ext === '.ogg' && header && header.length >= 36 && header.subarray(0, 4).toString('ascii') === 'OggS' && header.subarray(28, 36).toString('ascii') === 'OpusHead') {
+    return 'audio/ogg; codecs=opus';
+  }
+  return mime[ext] ?? 'application/octet-stream';
+}
 
 function contains(root, path) {
   const rel = relative(root, path);
@@ -67,9 +76,15 @@ async function hashFile(path, staged) {
     const before = await handle.stat({ bigint: true });
     if (!before.isFile()) throw Error('资源不是普通文件：' + path);
     const hash = createHash('sha256');
-    let bytes = 0;
+    const head = Buffer.alloc(64);
+    let bytes = 0, headLen = 0;
     async function* observe(source) {
       for await (const chunk of source) {
+        if (headLen < head.length) {
+          const take = Math.min(head.length - headLen, chunk.length);
+          chunk.copy(head, headLen, 0, take);
+          headLen += take;
+        }
         bytes += chunk.length;
         if (!Number.isSafeInteger(bytes)) throw Error('资源大小超出安全整数范围');
         hash.update(chunk);
@@ -83,7 +98,7 @@ async function hashFile(path, staged) {
     if (before.size !== BigInt(bytes) || before.size !== after.size || before.mtimeNs !== after.mtimeNs || before.ctimeNs !== after.ctimeNs) {
       throw Error('读取期间源文件发生变化：' + path);
     }
-    return { sha256: hash.digest('hex'), bytes };
+    return { sha256: hash.digest('hex'), bytes, header: head.subarray(0, headLen) };
   } finally { await handle.close(); }
 }
 async function publish(staged, destination, expected) {
@@ -171,7 +186,7 @@ export async function stageResources(options) {
       }
       if (temporary) await unlink(temporary);
       insertObject?.run(object.sha256, object.bytes);
-      insertPath?.run(options.namespace, original, object.sha256, mime[extname(original).toLowerCase()] ?? 'application/octet-stream');
+      insertPath?.run(options.namespace, original, object.sha256, contentTypeFor(original, object.header));
       report.files++;
       report.sourceBytes += object.bytes;
       if (report.files % 1000 === 0) options.onProgress?.({ ...report });

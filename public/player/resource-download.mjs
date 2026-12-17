@@ -33,7 +33,8 @@ export function createResilientFetch({fetcher=fetch,allowed=()=>false,expectedBy
    }
   }
   let response;try{response=await request()}catch(error){finish();throw error}
-  if(response.status!==200||!response.body||response.headers.has('content-range')){finish();return response}
+  // 本机已验证 Blob 响应直接透传，不额外套一层 JS ReadableStream 和逐块定时器。
+  if(response.status!==200||!response.body||response.headers.has('content-range')||response.url?.startsWith('blob:')){finish();return response}
   const raw=response.headers.get('content-length'),encoded=response.headers.get('content-encoding');
   const pinned=expectedBytes(input),total=Number.isSafeInteger(pinned)&&pinned>=0?pinned:!encoded&&raw!==null&&/^\d+$/.test(raw)&&Number.isSafeInteger(Number(raw))?Number(raw):null,etag=response.headers.get('etag');
   if(total!==null&&total>maxBytes){finish();void response.body.cancel();throw Error('Resource exceeds size limit')}

@@ -12,8 +12,8 @@ import { validPath } from "../../public/ons/protocol.mjs";
 // the two legacy filename exceptions; traversal and executable rules stay intact.
 function resourcePath(path: unknown): path is string {
   if (typeof path !== "string") return false;
-  if (path.includes("#") && !/\.(?:ogg|mp3|wav)$/i.test(path)) return false;
-  return validPath(path.replaceAll("#", "a").replace(/(^|\/)\.([^/.]+\.ogg)$/i, "$1$2"));
+  if (path.includes("#") && !/\.(?:ogg|opus|mp3|wav)$/i.test(path)) return false;
+  return validPath(path.replaceAll("#", "a").replace(/(^|\/)\.([^/.]+\.(?:ogg|opus))$/i, "$1$2"));
 }
 export function registerOnsPilot(app: Hono, root: string) {
   registerOnsModules(app);

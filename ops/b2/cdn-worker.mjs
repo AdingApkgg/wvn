@@ -8,10 +8,21 @@ const metadataTimeout = 5000;
 const cacheLimit = 32 * 1024 ** 2;
 const forwardedHeaders = ["range", "if-range", "if-none-match", "if-modified-since"];
 
+function contentTypeFor(objectPath, metadata) {
+  const ext = objectPath.split('.').at(-1).toLowerCase();
+  const base = metadata.contentType.split(';')[0].trim().toLowerCase();
+  const hasCodecs = /;\s*codecs\s*=/i.test(metadata.contentType);
+  if (ext === 'webm') return base === 'video/webm' || base === 'audio/webm' ? metadata.contentType : 'video/webm';
+  if (ext === 'weba') return base === 'audio/webm' ? metadata.contentType : 'audio/webm';
+  if (ext === 'opus') return base === 'audio/opus' || (base === 'audio/ogg' && hasCodecs) ? metadata.contentType : 'audio/ogg; codecs=opus';
+  if (ext === 'ogg') return base === 'audio/ogg' && hasCodecs ? metadata.contentType : 'audio/ogg';
+  const mime = {js:'text/javascript; charset=utf-8',mjs:'text/javascript; charset=utf-8',wasm:'application/wasm',css:'text/css; charset=utf-8',json:'application/json',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',bmp:'image/bmp',webp:'image/webp',avif:'image/avif',mp4:'video/mp4',m4v:'video/mp4',ogv:'video/ogg',mp3:'audio/mpeg',wav:'audio/wav',m4a:'audio/mp4',flac:'audio/flac',ttf:'font/ttf',otf:'font/otf',woff:'font/woff',woff2:'font/woff2'};
+  return Object.hasOwn(mime, ext) ? mime[ext] : metadata.contentType;
+}
+
 function result(response, method, cacheStatus, objectPath, metadata) {
   const headers = new Headers(response.headers);
-  const ext=objectPath.split('.').at(-1).toLowerCase(),mime={js:'text/javascript; charset=utf-8',mjs:'text/javascript; charset=utf-8',wasm:'application/wasm',css:'text/css; charset=utf-8',json:'application/json',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',mp4:'video/mp4',ogg:'audio/ogg',ogv:'video/ogg',mp3:'audio/mpeg',wav:'audio/wav',ttf:'font/ttf',otf:'font/otf',woff:'font/woff',woff2:'font/woff2'};
-  headers.set('Content-Type',mime[ext] ?? metadata.contentType);
+  headers.set('Content-Type', contentTypeFor(objectPath, metadata));
   headers.set('Access-Control-Expose-Headers','Content-Length, Content-Range, Accept-Ranges, ETag, x-bz-content-sha1, x-wvn-cdn-cache, x-wvn-resource-source, x-wvn-b2-key, x-wvn-original-key');
   headers.set('X-WVN-B2-Key',metadata.sha256+'.bin');
   headers.set('X-WVN-Original-Key',encodeURIComponent(objectPath.slice(1)));

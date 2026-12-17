@@ -1,6 +1,6 @@
 // 只用于已登记的 WebGAL Artemis 归档。保留源 hashlist 的别名与可选探测语义，
 // 不运行上游的 IndexedDB 预加载器，不把公共资源写进存档数据库。
-const extensions=['.png','.PNG','.jpg','.jpeg','.JPG','.JPEG','.psd','.PSD','.ogg','.mja','.ogv','.mp4'];
+const extensions=['.png','.PNG','.jpg','.jpeg','.JPG','.JPEG','.webp','.WEBP','.psd','.PSD','.ogg','.OGG','.opus','.OPUS','.mja','.ogv','.OGV','.mp4','.MP4','.webm','.WEBM'];
 export async function prepareWebgalResolver(resolver,{fetcher=fetch}={}){
  const row=resolver.row('hashlist.txt'),limit=8*1024**2;
  if(row.bytes>limit)throw Error('WebGAL hashlist exceeds limit');

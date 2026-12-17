@@ -4,10 +4,12 @@ const valid=sha=>{if(!/^[a-f0-9]{64}$/.test(sha))throw Error('Invalid cache key'
 const validPart=(sha,part)=>part?.id?.startsWith(sha+'-')&&/^[a-f0-9]{64}-[a-f0-9-]{36}$/.test(part.id)&&Number.isSafeInteger(part.offset)&&part.offset>=0&&Number.isSafeInteger(part.size)&&part.size>0&&part.size<=4*1024**2&&['opfs','cache-storage'].includes(part.backend);
 const request=r=>new Promise((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
 const cacheCorruption=message=>Object.assign(Error(message),{name:'CacheCorruptionError'});
+export const normalizeMime=value=>String(value??'').trim().toLowerCase().replace(/\s*;\s*/g,';').replace(/\s*=\s*/g,'=').replace(/="([^"\\;]*)"/g,(_,v)=>'='+v.trim().replace(/\s*,\s*/g,','));
 
 // 仅本模块实际校验过的不可变Blob可复用证明；不接受持久元数据或调用方自报标志。
 const verifiedFiles=new WeakMap();
 export function isVerifiedPublicFile(blob,row){const proof=verifiedFiles.get(blob);return !!proof&&proof.sha256===row.sha256&&proof.bytes===row.bytes&&blob.size===row.bytes}
+export function markVerifiedPublicFile(blob,row){if(blob instanceof Blob&&row&&/^[a-f0-9]{64}$/.test(row.sha256)&&Number.isSafeInteger(row.bytes)&&blob.size===row.bytes)verifiedFiles.set(blob,{sha256:row.sha256,bytes:row.bytes})}
 
 // Web Locks作为会话存活租约：后台冻结不会过期，崩溃后浏览器自动释放。
 // 无锁能力的会话使用不同前缀，不能被另一页面误判成遗留目录。
@@ -28,18 +30,28 @@ export async function openPublicViewSession(root,locks){
 }
 
 export const PUBLIC_FILE_VIEW_THRESHOLD=32*1024**2;
-export function publicFileViewReserve(rows,backend){return backend==='opfs'?rows.reduce((n,row)=>n+(row.bytes>=PUBLIC_FILE_VIEW_THRESHOLD?row.bytes:0),0):0}
-// 大对象仍保留原分块；只生成当前运行区私有的、校验完成后才能返回的文件视图。
+const STREAMING_MEDIA_VIEW_THRESHOLD=1024**2;
+const isStreamingMediaType=value=>/^(?:video\/(?:webm|mp4|ogg)|audio\/(?:webm|ogg|opus))(?:;|$)/i.test(String(value??''));
+export function needsPublicFileView(row){return !!row&&Number.isSafeInteger(row.bytes)&&(row.bytes>=PUBLIC_FILE_VIEW_THRESHOLD||row.bytes>STREAMING_MEDIA_VIEW_THRESHOLD&&isStreamingMediaType(row.contentType))}
+export function publicFileViewReserve(rows,backend){return backend==='opfs'?rows.reduce((n,row)=>n+(needsPublicFileView(row)?row.bytes:0),0):0}
+// 大对象与多分块流式音视频保留原分块；生成当前运行区私有、单文件连续且校验通过的文件视图，优化 WebM/Opus 随机定位并兼容 Safari Worker。
 export async function createPublicFileView({row,parts,directory,signal}){
  valid(row?.sha256);if(!Number.isSafeInteger(row.bytes)||row.bytes<0||!directory)throw Error('Invalid public file view');signal?.throwIfAborted();
- const id=row.sha256+'-'+crypto.randomUUID();let created=false,writer,complete=false,size=0;const hash=sha256.create();
+ const id=row.sha256+'-'+crypto.randomUUID(),sliceBytes=256*1024;let created=false,writer,syncHandle,complete=false,size=0;const hash=sha256.create();
  const corrupt=()=>Object.assign(Error('Public file view checksum or length differs'),{name:'CacheCorruptionError'});
  try{
-  const handle=await directory.getFileHandle(id,{create:true});created=true;signal?.throwIfAborted();writer=await handle.createWritable();
-  for await(const part of parts){if(part.offset!==size)throw corrupt();for(let offset=0;offset<part.data.size;offset+=65536){signal?.throwIfAborted();const bytes=new Uint8Array(await part.data.slice(offset,offset+65536).arrayBuffer());if(size+bytes.byteLength>row.bytes)throw corrupt();await writer.write(bytes);hash.update(bytes);size+=bytes.byteLength}}
-  signal?.throwIfAborted();const digest=[...hash.digest()].map(v=>v.toString(16).padStart(2,'0')).join('');if(size!==row.bytes||digest!==row.sha256)throw corrupt();await writer.close();writer=undefined;signal?.throwIfAborted();
+  const handle=await directory.getFileHandle(id,{create:true});created=true;signal?.throwIfAborted();
+  if(handle.createSyncAccessHandle){
+   syncHandle=await handle.createSyncAccessHandle();
+   for await(const part of parts){if(part.offset!==size)throw corrupt();for(let offset=0;offset<part.data.size;offset+=sliceBytes){signal?.throwIfAborted();const bytes=new Uint8Array(await part.data.slice(offset,offset+sliceBytes).arrayBuffer());if(size+bytes.byteLength>row.bytes)throw corrupt();if(syncHandle.write(bytes,{at:size})!==bytes.byteLength)throw Error('Short public file view write');hash.update(bytes);size+=bytes.byteLength}}
+   signal?.throwIfAborted();const digest=[...hash.digest()].map(v=>v.toString(16).padStart(2,'0')).join('');if(size!==row.bytes||digest!==row.sha256)throw corrupt();syncHandle.flush();syncHandle.close();syncHandle=undefined;signal?.throwIfAborted();
+  }else{
+   writer=await handle.createWritable();
+   for await(const part of parts){if(part.offset!==size)throw corrupt();for(let offset=0;offset<part.data.size;offset+=sliceBytes){signal?.throwIfAborted();const bytes=new Uint8Array(await part.data.slice(offset,offset+sliceBytes).arrayBuffer());if(size+bytes.byteLength>row.bytes)throw corrupt();await writer.write(bytes);hash.update(bytes);size+=bytes.byteLength}}
+   signal?.throwIfAborted();const digest=[...hash.digest()].map(v=>v.toString(16).padStart(2,'0')).join('');if(size!==row.bytes||digest!==row.sha256)throw corrupt();await writer.close();writer=undefined;signal?.throwIfAborted();
+  }
   const file=await handle.getFile();if(file.size!==row.bytes)throw corrupt();const blob=file.slice(0,file.size,row.contentType);verifiedFiles.set(blob,{sha256:row.sha256,bytes:row.bytes});complete=true;return {id,blob};
- }finally{if(writer)await writer.abort().catch(()=>{});if(created&&!complete)await directory.removeEntry(id)}
+ }finally{if(syncHandle)try{syncHandle.close()}catch{}if(writer)await writer.abort().catch(()=>{});if(created&&!complete)await directory.removeEntry(id).catch(()=>{})}
 }
 
 export async function confirmPublicCapacity({directory,storage,bytes,signal}){
@@ -47,13 +59,17 @@ export async function confirmPublicCapacity({directory,storage,bytes,signal}){
  const info=await storage?.estimate?.();signal?.throwIfAborted();
  if(!directory||!Number.isFinite(info?.quota)||!Number.isFinite(info?.usage)||info.quota<=0||info.usage<0||info.quota-info.usage>=bytes)return info;
  // WebKit会按使用量分级报告配额；用本来源原生临时文件确认容量，再读真实estimate，绝不伪造额度。
- const name='capacity-'+crypto.randomUUID();let created=false,writer;
+ const name='capacity-'+crypto.randomUUID();let created=false,writer,syncHandle;
  try{
   const handle=await directory.getFileHandle(name,{create:true});created=true;signal?.throwIfAborted();
-  if(!handle.createWritable)return info;
-  writer=await handle.createWritable();signal?.throwIfAborted();await writer.truncate(bytes);signal?.throwIfAborted();await writer.close();writer=undefined;
+  if(handle.createSyncAccessHandle){
+   syncHandle=await handle.createSyncAccessHandle();signal?.throwIfAborted();syncHandle.truncate(bytes);syncHandle.flush();syncHandle.close();syncHandle=undefined;
+  }else if(handle.createWritable){
+   writer=await handle.createWritable();signal?.throwIfAborted();await writer.truncate(bytes);signal?.throwIfAborted();await writer.close();writer=undefined;
+  }else return info;
   if((await handle.getFile()).size!==bytes)throw new DOMException('Capacity reservation was truncated','QuotaExceededError');
  }finally{
+  if(syncHandle)try{syncHandle.close()}catch{}
   if(writer)await writer.abort().catch(()=>{});
   if(created)await directory.removeEntry(name);
  }
@@ -78,36 +94,56 @@ export async function openChunkStore({indexedDB=globalThis.indexedDB,caches=glob
  })}
  const read=(name,key)=>request(db.transaction(name,'readonly').objectStore(name).get(key));
  const partURL=id=>origin+'/__wvn_cache/part/'+id;
+ let partCache=cache;
+ async function getPartCache(){if(!partCache&&caches)partCache=await caches.open(CACHE);return partCache}
+ async function writePart(id,data){
+  if(directory){const file=await directory.getFileHandle(id,{create:true});if(file.createSyncAccessHandle){const handle=await file.createSyncAccessHandle();try{if(handle.write(data,{at:0})!==data.byteLength)throw Error('Short chunk write');handle.flush()}finally{handle.close()}}else{const writer=await file.createWritable();try{await writer.write(data);await writer.close()}catch(error){await writer.abort().catch(()=>{});throw error}}}
+  else await(await getPartCache()).put(partURL(id),new Response(data,{headers:{'content-type':'application/octet-stream'}}));
+ }
  async function partBlob(part){
   if(part.backend==='opfs'){try{const file=await(await directory.getFileHandle(part.id)).getFile();return file.size===part.size?file:null;}catch(error){if(error.name==='NotFoundError')return null;throw error}}
-  const response=await(await caches.open(CACHE)).match(partURL(part.id));if(!response)return null;const blob=await response.blob();return blob.size===part.size?blob:null;
+  const c=await getPartCache(),response=await c?.match(partURL(part.id));if(!response)return null;const blob=await response.blob();return blob.size===part.size?blob:null;
  }
- async function erase(part){try{if(part.backend==='opfs')await directory.removeEntry(part.id);else await(await caches.open(CACHE)).delete(partURL(part.id))}catch{/* 缺失的可重下载公共块无需再次删除。 */}}
+ async function erase(part){try{if(part.backend==='opfs')await directory.removeEntry(part.id);else await(await getPartCache())?.delete(partURL(part.id))}catch{/* 缺失的可重下载公共块无需再次删除。 */}}
  const api={
   backend:directory?'opfs':'cache-storage',
   confirmCapacity:(bytes,{signal}={})=>confirmPublicCapacity({directory,storage,bytes,signal}),
-  async diagnostics(){const c=caches?await caches.open(CACHE):null;return {origin,opfs:!!directory,estimate:await storage?.estimate?.(),cacheKeys:c?(await c.keys()).slice(0,6).map(r=>r.url):[]}},
+  async diagnostics(){const c=await getPartCache();return {origin,opfs:!!directory,estimate:await storage?.estimate?.(),cacheKeys:c?(await c.keys()).slice(0,6).map(r=>r.url):[]}},
   async meta(sha){valid(sha);return await read('objects',sha)??null},
   async list(){return request(db.transaction('objects','readonly').objectStore('objects').getAll())},
   async *parts(sha){const meta=await api.meta(sha);for(const part of meta?.parts??[]){if(!validPart(sha,part))throw cacheCorruption('Invalid stored chunk');const data=await partBlob(part);if(!data)throw cacheCorruption('Invalid stored chunk');yield {offset:part.offset,data}}},
-  get(sha,token,{signal}={}){
+  get(sha,token,{signal,contentType}={}){
    const result=(async()=>{const checkGet=()=>{signal?.throwIfAborted();viewShutdown.signal.throwIfAborted()};
    if(closed)throw Error('Public store closed');signal?.throwIfAborted();const meta=await api.meta(sha);checkGet();if(!meta?.complete)return null;
-   const existing=viewFiles.get(sha);if(existing)return existing.blob;
+   const targetType=contentType||meta.contentType||'';
+   const existing=viewFiles.get(sha);
+   if(existing){
+    if(targetType&&normalizeMime(existing.blob.type)!==normalizeMime(targetType)){const retyped=existing.blob.slice(0,existing.blob.size,targetType);verifiedFiles.set(retyped,{sha256:sha,bytes:meta.bytes});return retyped}
+    return existing.blob;
+   }
    // 临时I/O或配额错误不能证明内容损坏；保留已提交块，交由调用者显示错误并重试。
    const chunks=[];let size=0;try{for await(const part of api.parts(sha)){checkGet();if(part.offset!==size)throw cacheCorruption('Invalid part offset');chunks.push(part.data);size+=part.data.size}if(size!==meta.bytes)throw cacheCorruption('Invalid cached size')}catch(error){checkGet();if(error.name!=='CacheCorruptionError')throw error;await api.remove(sha,token);return null}
-   if(!viewsDirectory||meta.bytes<PUBLIC_FILE_VIEW_THRESHOLD)return new Blob(chunks,{type:meta.contentType});
+   if(!viewsDirectory||chunks.length<=1||!needsPublicFileView({bytes:meta.bytes,contentType:targetType})){
+    if(chunks.length===1&&chunks[0] instanceof Blob)return normalizeMime(chunks[0].type)===normalizeMime(targetType)?chunks[0]:chunks[0].slice(0,chunks[0].size,targetType);
+    return new Blob(chunks,{type:targetType});
+   }
    let task=viewTasks.get(sha);if(!task){
     const controller=new AbortController(),signals=[viewShutdown.signal,signal].filter(Boolean),abort=()=>controller.abort(signals.find(s=>s.aborted)?.reason);for(const item of signals)item.addEventListener('abort',abort,{once:true});if(signals.some(s=>s.aborted))abort();
-    task=(async()=>{try{const row={...meta,sha256:sha},parts=(async function*(){let offset=0;for(const data of chunks){yield {offset,data};offset+=data.size}})(),result=await createPublicFileView({row,parts,directory:viewsDirectory,signal:controller.signal});viewFiles.set(sha,result);return result.blob}catch(error){if(error.name==='CacheCorruptionError'){await api.remove(sha,token);return null}throw error}finally{for(const item of signals)item.removeEventListener('abort',abort);viewTasks.delete(sha)}})();viewTasks.set(sha,task);
-   }return task;})();getTasks.add(result);void result.finally(()=>getTasks.delete(result)).catch(()=>{});return result;
+    task=(async()=>{try{const row={...meta,sha256:sha,contentType:targetType},parts=(async function*(){let offset=0;for(const data of chunks){yield {offset,data};offset+=data.size}})(),result=await createPublicFileView({row,parts,directory:viewsDirectory,signal:controller.signal});viewFiles.set(sha,result);return result.blob}catch(error){if(error.name==='CacheCorruptionError'){await api.remove(sha,token);return null}throw error}finally{for(const item of signals)item.removeEventListener('abort',abort);viewTasks.delete(sha)}})();viewTasks.set(sha,task);
+   }const viewBlob=await task;
+   if(viewBlob&&targetType&&normalizeMime(viewBlob.type)!==normalizeMime(targetType)){const retyped=viewBlob.slice(0,viewBlob.size,targetType);verifiedFiles.set(retyped,{sha256:sha,bytes:meta.bytes});return retyped}
+   return viewBlob;})();getTasks.add(result);void result.finally(()=>getTasks.delete(result)).catch(()=>{});return result;
   },
   async append(row,offset,data,token){
    valid(row.sha256);if(!(data instanceof Uint8Array)||!data.byteLength||data.byteLength>4*1024**2)throw Error('Invalid chunk');
    const id=row.sha256+'-'+crypto.randomUUID(),part={id,offset,size:data.byteLength,backend:api.backend};
-   if(directory){const file=await directory.getFileHandle(id,{create:true});if(file.createSyncAccessHandle){const handle=await file.createSyncAccessHandle();try{if(handle.write(data,{at:0})!==data.byteLength)throw Error('Short chunk write');handle.flush()}finally{handle.close()}}else{const writer=await file.createWritable();try{await writer.write(data);await writer.close()}catch(error){await writer.abort().catch(()=>{});throw error}}}
-   else await cache.put(partURL(id),new Response(data, {headers:{'content-type':'application/octet-stream'}}));
-   try{await objectTx(row.sha256,token,(store,done)=>{const req=store.get(row.sha256);req.onsuccess=()=>{const old=req.result,parts=old?.parts??[],end=parts.reduce((n,p)=>n+p.size,0);if(old?.complete||end!==offset||offset+data.byteLength>row.bytes){store.transaction.abort();return}store.put({key:row.sha256,sha256:row.sha256,bytes:row.bytes,contentType:row.contentType,parts:[...parts,part],complete:false});done()}})}catch(error){await erase(part);throw error}
+   try{await writePart(id,data);await objectTx(row.sha256,token,(store,done)=>{const req=store.get(row.sha256);req.onsuccess=()=>{const old=req.result,parts=old?.parts??[],end=parts.reduce((n,p)=>n+p.size,0);if(old?.complete||end!==offset||offset+data.byteLength>row.bytes){store.transaction.abort();return}store.put({key:row.sha256,sha256:row.sha256,bytes:row.bytes,contentType:row.contentType,parts:[...parts,part],complete:false});done()}})}catch(error){await erase(part);throw error}
+  },
+  // 小型单块 WebP/Opus 资源单事务提交，将 IndexedDB 写入事务数减半。
+  async commitSingle(row,data,token){
+   valid(row.sha256);if(!(data instanceof Uint8Array)||!data.byteLength||data.byteLength!==row.bytes||data.byteLength>4*1024**2)throw Error('Invalid chunk');
+   const id=row.sha256+'-'+crypto.randomUUID(),part={id,offset:0,size:data.byteLength,backend:api.backend};
+   try{await writePart(id,data);await objectTx(row.sha256,token,(store,done)=>{const req=store.get(row.sha256);req.onsuccess=()=>{const old=req.result;if(old?.complete||(old?.parts?.length??0)>0){store.transaction.abort();return}store.put({key:row.sha256,sha256:row.sha256,bytes:row.bytes,contentType:row.contentType,parts:[part],complete:true});done()}})}catch(error){await erase(part);throw error}
   },
   async complete(row,token){valid(row.sha256);return objectTx(row.sha256,token,(store,done)=>{const req=store.get(row.sha256);req.onsuccess=()=>{const meta=req.result??{key:row.sha256,parts:[]},size=meta.parts.reduce((n,p)=>n+p.size,0);if(size!==row.bytes){store.transaction.abort();return}store.put({...meta,sha256:row.sha256,bytes:row.bytes,contentType:row.contentType,complete:true});done()}})},
   async remove(sha,token){valid(sha);const meta=await objectTx(sha,token,(store,done)=>{const req=store.get(sha);req.onsuccess=()=>{done(req.result);store.delete(sha)}});for(const part of meta?.parts??[])if(validPart(sha,part))await erase(part)},
@@ -117,7 +153,7 @@ export async function openChunkStore({indexedDB=globalThis.indexedDB,caches=glob
   },
   async renew(token,ttl=30000){return tx('leases','readwrite',(store,done)=>{const req=store.get(token.key);req.onsuccess=()=>{const live=req.result;if(live?.owner!==token.owner||live.fence!==token.fence||live.expiresAt<=Date.now()){done(null);return}const value={...live,expiresAt:Date.now()+ttl};store.put(value);done(value)}})},
   async release(token){if(!token)return;return tx('leases','readwrite',store=>{const req=store.get(token.key);req.onsuccess=()=>{const live=req.result;if(live?.owner===token.owner&&live.fence===token.fence)store.put({...live,expiresAt:0})}})},
-  scoped(token){return {...api,get:(sha,options)=>api.get(sha,token,options),append:(row,offset,data)=>api.append(row,offset,data,token),complete:row=>api.complete(row,token),remove:sha=>api.remove(sha,token)}},
+  scoped(token){return {...api,get:(sha,options)=>api.get(sha,token,options),append:(row,offset,data)=>api.append(row,offset,data,token),commitSingle:(row,data)=>api.commitSingle(row,data,token),complete:row=>api.complete(row,token),remove:sha=>api.remove(sha,token)}},
   async protect(plan,owner){
    const members=plan.rows.map(r=>{valid(r.sha256);return r.sha256});await api.state('members/'+plan.id,members);
    return tx('leases','readwrite',(store,done)=>{const value={key:'active/'+owner,owner,planId:plan.id,fence:1,expiresAt:Date.now()+30000};store.put(value);done(value)});

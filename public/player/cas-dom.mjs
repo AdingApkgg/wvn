@@ -16,7 +16,7 @@ export function installCasBrowser(win,resolver,{prepareScript,prepareFont,prepar
  const mediaLoad=win.HTMLMediaElement?.prototype.load;
  // RenPy停止独立video时会设src为空；Firefox会把它作为逻辑目录重新请求。
  // 无source子节点时按原生load流程撤销旧资源，不伪造媒体正文或放行目录。
- function clearRenpyVideo(node,name,value){if(!clearRenpyVideoSources||String(name).toLowerCase()!=='src'||value!==''||!win.HTMLVideoElement||!(node instanceof win.HTMLVideoElement)||node.querySelector('source'))return false;remove.call(node,'src');mediaLoad.call(node);return true;}
+ function clearRenpyVideo(node,name,value){if(!clearRenpyVideoSources||String(name).toLowerCase()!=='src'||value!==''||!win.HTMLVideoElement||!(node instanceof win.HTMLVideoElement)||node.querySelector('source'))return false;remove.call(node,'src');mediaLoad?.call(node);return true;}
  const fragmentMethods=Object.fromEntries(['append','prepend','replaceChildren'].map(name=>[name,win.DocumentFragment.prototype[name]]));
  const inner=Object.getOwnPropertyDescriptor(EP,'innerHTML'),text=Object.getOwnPropertyDescriptor(NP,'textContent');
  const nativeFetch=win.fetch.bind(win),open=win.XMLHttpRequest.prototype.open;
@@ -59,9 +59,20 @@ export function installCasBrowser(win,resolver,{prepareScript,prepareFont,prepar
   const value=new TextDecoder().decode(bytes),prepared=digest?applyCasCssCompatibility(value,path,resolver,digest):{text:value};
   if(prepared.applied){compatibility.push(prepared.applied);win.console.info('WVN CSS compatibility',JSON.stringify(prepared.applied));}
   const fonts=await prepareAuditedCssFonts(prepared.text,path,resolver,digest,prepareFont,signal);if(fonts.length)nativeFonts.set(path,fonts);
-  // 只准备当前样式表声明的图片；必须先于URL重写，否则旧CSS会永久持有CDN地址。
-  if(prepareResource){const images=new Set();projectCasCssUrls(prepared.text,value=>{if(value&&!/^(?:data:|blob:|#)/i.test(value)){const row=resolver.row(value,path);if(/^image\//i.test(row.contentType))images.add(row.url)}return value});for(const url of images){signal.throwIfAborted();await prepareResource(url,signal)}}
+  // 只准备当前样式表声明的图片（含 WebP）；限并发批量准备并先于 URL 重写，避免旧 CSS 永久持有 CDN 地址。
+  if(prepareResource){const images=new Set();projectCasCssUrls(prepared.text,value=>{if(value&&!/^(?:data:|blob:|#)/i.test(value)){const row=resolver.row(value,path);if(/^image\//i.test(row.contentType))images.add(row.url)}return value});await prepareBatch([...images],signal)}
   cssCache.set(path,prepared.text);return prepared.text;
+ }
+ async function prepareBatch(urls,signal){
+  if(!prepareResource||!urls.length)return;
+  const batch=new win.AbortController(),onAbort=()=>batch.abort(signal.reason);
+  signal?.addEventListener('abort',onAbort,{once:true});if(signal?.aborted)batch.abort(signal.reason);
+  const queue=[...urls];let failure=null;
+  const worker=async()=>{while(queue.length&&!failure){batch.signal.throwIfAborted();const url=queue.shift();try{await prepareResource(url,batch.signal)}catch(error){if(!failure){failure=error;batch.abort(error)}throw error}}};
+  try{
+   const tasks=Array.from({length:Math.min(4,queue.length)},worker);
+   await Promise.all(tasks);
+  }finally{signal?.removeEventListener('abort',onAbort)}
  }
  function sourceText(node){const value=text.get.call(node),saved=textSources.get(node);return saved?.rendered===value?saved.source:value;}
  function prepareStyle(node,nodes=[...node.childNodes]){
@@ -141,9 +152,13 @@ export function installCasBrowser(win,resolver,{prepareScript,prepareFont,prepar
   }
   return false;
  }
- EP.setAttribute=function(name,value){if(clearRenpyVideo(this,name,String(value)))return;if(linkAttribute(this,String(name),String(value)))return;return set.call(this,name,attr(this,name,String(value)));};
+ function ensureAnonymous(node,name){
+  const key=String(name).toLowerCase(),tag=node.localName;
+  if(['img','script','video','audio','link'].includes(tag)&&(key==='src'||key==='srcset'||key==='poster'||key==='href'&&tag==='link'))set.call(node,'crossorigin','anonymous');
+ }
+ EP.setAttribute=function(name,value){if(clearRenpyVideo(this,name,String(value)))return;if(linkAttribute(this,String(name),String(value)))return;ensureAnonymous(this,name);return set.call(this,name,attr(this,name,String(value)));};
  EP.removeAttribute=function(name){if(this.localName==='link'&&['href','rel'].includes(String(name).toLowerCase())){cancel(this,'link');if(String(name).toLowerCase()==='href')remove.call(this,'data-cas-href');}return remove.call(this,name)};
- const setNS=EP.setAttributeNS;EP.setAttributeNS=function(ns,name,value){if((ns==null||ns==='')&&clearRenpyVideo(this,name,String(value)))return;if((ns==null||ns==='')&&(name==='rel'||name==='href')&&linkAttribute(this,name,String(value)))return;return setNS.call(this,ns,name,attr(this,name,String(value)))};
+ const setNS=EP.setAttributeNS;EP.setAttributeNS=function(ns,name,value){if((ns==null||ns==='')&&clearRenpyVideo(this,name,String(value)))return;if((ns==null||ns==='')&&(name==='rel'||name==='href')&&linkAttribute(this,name,String(value)))return;if(ns==null||ns==='')ensureAnonymous(this,name);return setNS.call(this,ns,name,attr(this,name,String(value)))};
  for(const [type,props] of [['HTMLImageElement',['src','srcset']],['HTMLScriptElement',['src']],['HTMLMediaElement',['src']],['HTMLVideoElement',['poster']],['HTMLSourceElement',['src','srcset']],['HTMLTrackElement',['src']],['HTMLInputElement',['src']],['HTMLLinkElement',['href','rel']]]){
   const proto=win[type]?.prototype;if(!proto)continue;
   for(const prop of props){const d=Object.getOwnPropertyDescriptor(proto,prop);if(!d?.set)continue;Object.defineProperty(proto,prop,{...d,...(type==='HTMLScriptElement'&&prop==='src'&&d.get&&resolver.logical?{get(){const value=d.get.call(this);try{return value?resolver.logical(value):value}catch{return value}}}:{}),set(value){
@@ -233,8 +248,19 @@ export function installCasBrowser(win,resolver,{prepareScript,prepareFont,prepar
  async function prepareMarkupResources(html,{signal}={}){
   if(!prepareResource)return;signal?.throwIfAborted();const urls=new Set(),template=doc.createElement('template');inner.set.call(template,String(html));
   const collect=value=>{if(!value||/^(?:data:|#)/i.test(value))return value;if(/^blob:/i.test(value)){resolver.url(value);return value}urls.add(resolver.row(value).url);return value},roots=[template.content];
+  let mediaProbe;
+  const canPlayMedia=(parentTag,type)=>{if(!type)return true;mediaProbe??={video:doc.createElement('video'),audio:doc.createElement('audio')};const el=parentTag==='audio'?mediaProbe.audio:mediaProbe.video;return typeof el?.canPlayType==='function'?!!el.canPlayType(type):true};
+  const selectedSources=new WeakSet();
   while(roots.length)for(const node of roots.pop().querySelectorAll('*')){
    if(node.localName==='template')roots.push(node.content);
+   if(node.localName==='source'){
+    const parent=node.parentElement,parentTag=parent?.localName;
+    if(parentTag==='video'||parentTag==='audio'){
+     if(parent.getAttribute('src')||selectedSources.has(parent))continue;
+     if(!node.getAttribute('src')||!canPlayMedia(parentTag,node.getAttribute('type')))continue;
+     selectedSources.add(parent);
+    }
+   }
    for(const {name,value} of [...node.attributes]){
     const key=name.toLowerCase();if(key==='style')projectCasCssUrls(value,collect);
     else if(key==='srcset')srcset(value,collect);
@@ -242,7 +268,7 @@ export function installCasBrowser(win,resolver,{prepareScript,prepareFont,prepar
    }
    if(node.localName==='style')projectCasCssUrls(text.get.call(node),collect);
   }
-  for(const url of urls){signal?.throwIfAborted();await prepareResource(url,signal)}
+  await prepareBatch([...urls],signal);
  }
  Object.defineProperty(EP,'innerHTML',{...inner,set(value){if(this.localName==='style')return inlineStyle(this,String(value));if(this.localName==='template'||preparing)return inner.set.call(this,value);const content=fragment(value);while(this.firstChild)this.removeChild(this.firstChild);append.call(this,content);reconcile();}});
  const outer=Object.getOwnPropertyDescriptor(EP,'outerHTML');if(outer?.set)Object.defineProperty(EP,'outerHTML',{...outer,set(value){if(!this.parentNode)return;const content=fragment(value);insert.call(this.parentNode,content,this);this.remove()}});

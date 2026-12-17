@@ -2,7 +2,9 @@
 import urllib.request,urllib.parse,json,pathlib,os,concurrent.futures,time,subprocess
 ROOT=pathlib.Path(__file__).resolve().parents[1];MEDIA=ROOT/'media';MEDIA.mkdir(exist_ok=True)
 PROXY=os.environ.get('HTTPS_PROXY') or os.environ.get('https_proxy') or 'http://127.0.0.1:11090'
-REVIEWED={url for s in json.loads((ROOT/'data/metadata-official-sources.json').read_text()).values() for url in s['images']}
+OFFICIAL=json.loads((ROOT/'data/metadata-official-sources.json').read_text()).values()
+REVIEWED_REFERRERS={url:s['url'] for s in OFFICIAL for url in s['images']}
+REVIEWED=set(REVIEWED_REFERRERS)
 PINNED={r['sourceUrl']:r for r in json.loads((ROOT/'data/cover-review-20261114.json').read_text())['records'] if r['selected']}
 def verify_reviewed(url,raw):
  record=PINNED.get(url)
@@ -18,9 +20,10 @@ class Redirect(urllib.request.HTTPRedirectHandler):
   if not trusted(newurl):raise ValueError('Untrusted image redirect')
   return super().redirect_request(req,fp,code,msg,headers,newurl)
 def download(image):
- url=image['sourceUrl'];name=pathlib.Path(image['url']).stem
+ url=image['sourceUrl'];target=pathlib.Path(image['url']);name=target.stem;preferred=target.suffix.lstrip('.').lower()
  if not trusted(url):return url,None,'Untrusted source'
- for ext in ['jpg','png','webp']:
+ exts=[preferred,*[e for e in ('webp','jpg','png') if e!=preferred]] if preferred in ('jpg','png','webp') else ['webp','jpg','png']
+ for ext in exts:
   file=MEDIA/(name+'.'+ext)
   if file.exists() and file.stat().st_size>0:
    try:verify_reviewed(url,file.read_bytes())
@@ -31,7 +34,7 @@ def download(image):
    if url in REVIEWED:
     # Some publisher CDNs require curl's TLS stack. Keep verification enabled;
     # do not follow redirects away from the exact reviewed asset URL.
-    referrer=next(s['url'] for s in json.loads((ROOT/'data/metadata-official-sources.json').read_text()).values() if url in s['images'])
+    referrer=REVIEWED_REFERRERS[url]
     raw=subprocess.run(['curl','--silent','--show-error','--fail','--max-time','35','--max-filesize',str(3*1024*1024),'--proto','=https','--proxy',PROXY,'--user-agent','WG-Catalog-Metadata/0.1','--referer',referrer,url],check=True,capture_output=True,timeout=40).stdout
    else:
     op=urllib.request.build_opener(urllib.request.ProxyHandler({'http':PROXY,'https':PROXY}),Redirect())
@@ -39,7 +42,7 @@ def download(image):
      raw=res.read(3*1024*1024+1)
    if len(raw)>3*1024*1024:raise ValueError('Image exceeds 3 MiB')
    verify_reviewed(url,raw)
-   ext='jpg' if raw.startswith(b'\xff\xd8\xff') else 'png' if raw.startswith(b'\x89PNG\r\n\x1a\n') else 'webp' if raw[:4]==b'RIFF' and raw[8:12]==b'WEBP' else None
+   ext='jpg' if raw.startswith(b'\xff\xd8\xff') else 'png' if raw.startswith(b'\x89PNG\r\n\x1a\n') else 'webp' if len(raw)>=16 and raw[:4]==b'RIFF' and raw[8:12]==b'WEBP' and raw[12:16] in (b'VP8 ',b'VP8L',b'VP8X') else None
    if not ext:raise ValueError('Unsupported image bytes')
    file=MEDIA/(name+'.'+ext);file.write_bytes(raw);return url,'/media/'+file.name,None
   except Exception as e:
