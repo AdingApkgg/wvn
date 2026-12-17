@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {openReader} from '../src/resources.mjs';
+import {openReader,createSession} from '../src/resources.mjs';
 import {sha,bytesOf} from '../src/bytes.mjs';
 import {partition} from '../src/saves.mjs';
 const page=512*1024;
@@ -147,4 +147,39 @@ for(const mode of ['background','complete'])test(mode+' 能读回缓存，断网
   assert.deepEqual(await second.read('segment',{offset:0,length:14}),payload.slice(4*page-6,4*page+8));
   assert.equal(calls,2);
   second.close();
+});
+
+test('禁用持久缓存时，同一 2 MiB 窗口内的 64 KiB 小页预取只发一个 Range',async t=>{
+  const options=fixture(), size=64*1024;
+  const data=payload.slice(0,2*1024*1024);
+  const doc=JSON.parse(new TextDecoder().decode(await options.catalog.readManifest()));
+  doc.pageBytes=size;
+  const p=doc.packs[0];
+  Object.assign(p,{pageBytes:size,sha256:sha(data),bytes:data.length,url:source+'/'+sha(data)+'.bin',
+    pageHashes:Array.from({length:data.length/size},(_,i)=>sha(data.subarray(i*size,(i+1)*size)))});
+  doc.entries=Array.from({length:7},(_,i)=>['f'+i,0,10,sha(data.subarray(i*size,i*size+10)),1,0,i*size]);
+  const spec=bytesOf(JSON.stringify(doc)),manifestSha256=sha(spec);
+  const v=options.policy.versions[0];
+  v.manifest={sha256:manifestSha256,bytes:spec.length};
+  const old=Object.getOwnPropertyDescriptor(globalThis,'navigator');
+  Object.defineProperty(globalThis,'navigator',{configurable:true,value:{userAgent:'Mozilla/5.0 Gecko/20100101 Firefox/157.0'}});
+  t.after(()=>{if(old)Object.defineProperty(globalThis,'navigator',old);else delete globalThis.navigator});
+  v.firstFrameHints={versionId,manifestSha256,kernels:['firefox'],digests:doc.entries.map(f=>f[3])};
+  options.policy.cache=false;
+  const initial=await options.catalog.resolve();
+  options.catalog={resolve:async()=>({...initial,manifestSha256}),readManifest:async()=>spec};
+  const calls=[];
+  t.mock.method(globalThis,'fetch',async (url,o)=>{
+    calls.push(o.headers.Range);
+    return new Response(data,{status:206,headers:{'content-range':'bytes 0-2097151/2097152'}});
+  });
+  const done=Promise.withResolvers();
+  const session=await createSession({...options,progress(e){if(e.bytes===70)done.resolve()}});
+  t.after(()=>session.close());
+  const take=session.prefetchFirstFrame(new Set());
+  const timeout=setTimeout(()=>done.reject(Error('missing files')),2000);
+  try{await done.promise}finally{clearTimeout(timeout)}
+  await new Promise(r=>setImmediate(r));
+  assert.equal(take().length,7);
+  assert.deepEqual(calls,['bytes=0-2097151']);
 });

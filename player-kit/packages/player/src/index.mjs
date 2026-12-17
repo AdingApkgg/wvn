@@ -27,6 +27,7 @@ export function createPlayer(container,options){
   check(base.origin===location.origin&&base.pathname.endsWith('/')&&!base.search&&!base.hash&&!base.username&&!base.password,'INVALID_RUNTIME_BASE');
   const lifetime=new AbortController(), signal=lifetime.signal;
   const listeners=new Set(),pending=new Map(),reads=new Map();
+  let takeFirstFrame;
   let state='idle',session,storage,head,frame,port,boot,flush,closing,init,seq=0,writing=false,ackError;
   let cloud,editing=false;
   function emit(event){for(const listener of listeners)try{listener(Object.freeze(event))}catch(e){console.error('WVN listener',e)}}
@@ -45,7 +46,7 @@ export function createPlayer(container,options){
     pending.clear();
     cancelReads();
     port?.close();frame?.remove();session?.close();storage?.close();
-    init=undefined;head=null;session=storage=frame=port=undefined;
+    takeFirstFrame=undefined;init=undefined;head=null;session=storage=frame=port=undefined;
     cloud=undefined;
   }
   function cancelReads(){
@@ -114,8 +115,9 @@ export function createPlayer(container,options){
         for(const sha256 of Object.values(files))if(registered.has(sha256))targets.add(sha256);
       }
       const targetShas=[...targets].filter(sha256=>registered.has(sha256));
-      const loaded=await runConcurrent(targetShas,6,async (sha256,index,workerSignal)=>({sha256,blob:await s.byDigest(sha256,workerSignal)}),signal);
-      resourceFiles.push(...loaded);
+      const requiredStart=performance.now();
+      const loading=runConcurrent(targetShas,6,async (sha256,index,workerSignal)=>({sha256,blob:await s.byDigest(sha256,workerSignal)}),signal);
+      resourceFiles.push(...await loading);
       const extra={};
       if(engine==='ONS')extra.resourceManifest=s.cas.ons;
       else {
@@ -123,6 +125,12 @@ export function createPlayer(container,options){
         if(engine==='RenPy'&&s.version.sharedEngine)extra.engineRelease={...s.cas.engineResources,kind:engine};
       }
       alive();
+      // 必需正文已耗时较长时，不再为可选请求争带宽，避免预算到期后前台重新取同一窗口。
+      if(options.firstFrameHints!==false&&performance.now()-requiredStart<1500){
+        const skip=new Set(targetShas);
+        if(engine!=='ONS')skip.add(s.rows.get('index.html')?.sha256);
+        takeFirstFrame=s.prefetchFirstFrame(skip);
+      }
       init={type:'WG_ONS_INIT',pilot,nonce:uuid(),entry,casManifest:s.cas,resourceBroker:true,resourceFiles,...extra};
       switchTo('prepared');
       return {engine,needsPlayerName:Boolean(nativeInputSpec(pilot)),...(initial?{cloud:cloudEvent(initial)}:{})};
@@ -222,6 +230,7 @@ export function createPlayer(container,options){
       try{
         const snapshot=head?.snapshot??{schema:1,pilot:init.pilot,files:[]};
         // 不透明沙箱没有可指定的目标 origin，只向本次创建的 frame 交付一次专属端口。
+        if(takeFirstFrame)init.resourceFiles.push(...takeFirstFrame());
         frame.contentWindow.postMessage({...init,snapshot},'*',[pair.port2]);
         init.resourceFiles=[];delete init.documentSource;
       }catch(e){boot.reject(e)}

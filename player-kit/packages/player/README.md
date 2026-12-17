@@ -1,4 +1,4 @@
-# @web-visual-novel/player · 0.1.0-alpha.10
+# @web-visual-novel/player · 0.1.0-alpha.11
 
 Player Kit 自有代码和示例采用 [MIT 许可证](./LICENSE)。第三方代码、引擎与游戏资源的许可范围见[来源说明](NOTICE.md)。
 
@@ -7,10 +7,10 @@ Player Kit 自有代码和示例采用 [MIT 许可证](./LICENSE)。第三方代
 ## 安装
 
 ```sh
-bun add --exact @web-visual-novel/player@0.1.0-alpha.10
+bun add --exact @web-visual-novel/player@0.1.0-alpha.11
 ```
 
-这是预发布版本，亦可用 `bun add ./web-visual-novel-player-0.1.0-alpha.10.tgz` 离线安装。完整宿主示例在 WVN 源码的 `player-kit/examples/` 下。请同时部署同一版本的静态文件，升级时一并更新。
+这是预发布版本，亦可用 `bun add ./web-visual-novel-player-0.1.0-alpha.11.tgz` 离线安装。完整宿主示例在 WVN 源码的 `player-kit/examples/` 下。请同时部署同一版本的静态文件，升级时一并更新。
 
 ## 静态目录
 
@@ -80,6 +80,20 @@ exitButton.onclick = async () => {
 `prepare` 可以传入 AbortSignal。每个容器同时只能有一个实例。`start` 从用户点击入口调用。`started` 表示引擎已启动，剧情可推进和读档成功要另外验收。`menu()` 请求游戏原生菜单。`flushSaves()` 只持久化已产生的引擎快照，游戏里的原生存档仍由玩家操作。退出失败时保留当前游戏，阻止宿主导航。退出成功后重进请新建实例。
 
 `history()` 返回当前分区的历史。`restoreLocal(revisionId)` 只允许在准备完成、尚未启动时调用，使用当前版本号做并发检查。禁止把浏览器存档分区标识当作服务器登录凭证。切换账号前先关闭旧实例。同源内的可信宿主代码能访问本机存档，站点需要自行管理设备和账号边界。
+
+## 首帧预取
+
+当前源码支持签名目录的 `registration.firstFrameHints`。此功能尚未发布到上面的 npm 版本。宿主无需自行抓包，使用新版目录和播放器即可。需要关闭时，将开关传给 `createPlayer`。
+
+```js
+const player = createPlayer(container, {...library.source, firstFrameHints: false})
+```
+
+- 只有当前版本、清单 SHA-256 与签名提示一致，且命中 `kernels` 中的桌面 `chromium`、`firefox` 或 `webkit` 才尝试预取。识别依据是浏览器报告的 UA，仅用于性能选择，不能作权限判断。移动端、无法识别或缺少内核列表时跳过。`firstFrameHints: true` 也不会强开未校准的组合。
+- `demand` 与 `background` 在必需文件就绪后才尝试预取，`complete` 和浏览器明确启用节省流量时跳过。没有提示、版本或清单摘要不符时照常按需读取。提示不能指定 URL、绕过登记、改变存档身份或代替严格校验的 `startupPaths`。
+- 每次准备最多并行 2 个可选读取。按实际 CAS 或 Pack 窗口规划至多 8 个请求、4 MiB 正文和 4 MiB 交付文件。共享窗口只算一次。预算不包含必需读取、目录、请求头和协议开销。
+- 先读取并校验必需文件，包括非 ONS 引擎的启动文档。从开始读取必需文件到准备就绪，若耗时达到 1.5 秒，这次启动跳过预取。计时不含此前的目录、清单、存档检查，不发测速请求。
+- 通过上述检查后，预取本身最多运行 1.5 秒，不额外等待提示完成。只随沙箱初始化交付已经校验好的文件，此后停止排新任务。前台可以接手已发出的同一请求。取消预取会释放自己的订阅，前台仍需要的读取继续。失败时仍按正常读取流程校验资源与处理限流。
 
 ## 资源读取约定
 

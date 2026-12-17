@@ -2,7 +2,7 @@
 
 [快速接入 · Lit 组件、React / Vue / Svelte、初始化 CLI 和宿主云存档](connect/)
 
-[npm 安装包](https://www.npmjs.com/package/@web-visual-novel/player/v/0.1.0-alpha.10) · [签名目录](https://wg.saop.cc/assets/wvn-player/catalog/v1/catalog.json) · [主站验签公钥](catalog-public.jwk) · [静态接入](packages/player/README.md#静态目录)
+[npm 安装包](https://www.npmjs.com/package/@web-visual-novel/player/v/0.1.0-alpha.11) · [签名目录](https://wg.saop.cc/assets/wvn-player/catalog/v1/catalog.json) · [主站验签公钥](catalog-public.jwk) · [静态接入](packages/player/README.md#静态目录)
 
 ## 用 Bun 新建带云存档后端的站点
 
@@ -39,6 +39,40 @@ bun run start
 
 Player Kit 自有代码和示例采用 [MIT 许可证](./LICENSE)。第三方代码、引擎与游戏资源的许可范围见[来源说明](packages/player/NOTICE.md)。
 
+### 首帧预取的离线采集
+
+本节针对源码中的候选功能。已发布的 `0.1.0-alpha.11` 不包含这项优化。采集由版本维护方在测试站执行一次，接入方使用升级后的 SDK 和签名目录即可。提示只影响可选读取，`startupPaths` 仍用于同步启动必需资源。
+
+1. 使用一个版本、一个空白测试身份、一个播放器。每轮创建全新浏览器配置，禁用首帧提示。用本地验过 SHA-256 的副本响应匿名资源请求，拒绝其它地址。不要在用户页面或已有玩家身份上采集。
+2. 在导航前注入下方观察器。用同一个系统时钟记录准备起点和首张有效游戏画面的采样时间。检查画面，排除空白、引擎加载图和进度条。`started` 事件与首帧可能先后互换。截帧判据由作品验收器决定。
+3. 为每轮保留独立 `first.png` 与 `report.json`，记录版本、清单摘要、实测时间、读取和错误。确认首帧与启动都正常后，只把通过人工检查的校准样本交给归集器。
+
+```js
+import {observeFirstFrameReads} from './tools/first-frame-trace.mjs'
+
+await page.addInitScript(observeFirstFrameReads)
+// 现有验收器导航、准备、启动，记录 begin、frame、首帧 PNG 和错误。
+const reads = await page.evaluate(() => window.wvnFirstFrameReads)
+const report = {
+  mode: 'trace', passed, versionId, manifestSha256, frame, firstSha256,
+  errors, foreign, app: {times: {begin}, reads, errors: playerErrors}
+}
+```
+
+`begin`、`frame` 为 Unix 毫秒。三个错误或越界请求列表须为空，`firstSha256` 为同目录截图的 SHA-256。归集器只保留版本、清单摘要和首帧前的资源标识，不输出原始回执。也可以在验收器里直接调用 `firstFrameTrace({versionId, manifestSha256, begin, frame, reads})`，收集成 JSON 数组。
+
+```sh
+bun tools/collect-first-frame.mjs qa/chromium/report.json qa/firefox/report.json qa/webkit/report.json > first-frame-traces.json
+```
+
+导出时在 `release.json` 设置 `firstFrameTracesFile`，路径相对于导出进程工作目录。编程接口是 `exportCatalog({...options, firstFrameTraces})` 或 `exportDatabaseCatalog({...options, firstFrameTraces})`。导出器读取[离线校准规则](tools/first-frame-policy.mjs)，也可用参数 `firstFramePolicy` 传入规则数组。每版对应一条 `{versionId, manifestSha256, kernels, digests}`。同一版和清单摘要下，规则缺失、重复、内核列表非法或没有校准样本时省略提示。传入空数组可关闭整批提示。
+
+只导出规则、清单登记、校准记录三者交集。文件须在超过半数的校准样本中出现，单轮重复读取只算一票。签名目录包含版本、清单摘要、允许的内核及最多 64 个文件摘要。原文件、Pack 与版本清单均不变，无需重新上传。目录过大时先移除可选提示再重新签名，必需内容仍按原上限校验。
+
+SDK 先完成本次启动的必需读取。若这一步耗时达到 1.5 秒，即使命中签名规则，也直接按需加载。该耗时包含文件校验和本地存储开销，不能用来反推用户带宽。
+
+新增规则时按版本和内核分别测量开关两组的冷启动中位数、资源请求次数、沙箱读取次数与传输字节。在不同延迟和带宽下逐项比对对象摘要与 Range，检查预算到期是否导致前台重复取同一区间。仅把对照中真正提前交付的可选文件摘要放入 `digests`。任一内核的收益不稳定，移除对应的 `kernels` 项后重新签名。清单变化必须重新校准。接入方可在启动前[单独关闭预取](packages/player/README.md#首帧预取)。
+
 ## 动态接入
 
 当宿主需要通过自己的后端签发启动信息时，可使用下方的动态示例。接入方沿用自己的作品页、账号、导航、按钮、统计和资源存储。网页直接导入 SDK，游戏仍运行在只有 `allow-scripts` 的子沙箱。无需部署 WVN 全站、登录本站或调用 MCP。
@@ -47,7 +81,7 @@ Player Kit 自有代码和示例采用 [MIT 许可证](./LICENSE)。第三方代
 
 ### 使用自己的启动接口
 
-1. 源码接入时保留 `examples` 与 `packages/player` 的相对位置。使用 Bun 安装 `bun add --exact @web-visual-novel/player@0.1.0-alpha.10`，或从本地安装 `bun add ./web-visual-novel-player-0.1.0-alpha.10.tgz`。已发布的 `@web-visual-novel/player@0.1.0-alpha.4` 只支持本机存档。三个公开入口分别为 `@web-visual-novel/player`、`@web-visual-novel/player/resources`、`@web-visual-novel/player/saves`。本包不依赖 React 或本站数据库。
+1. 源码接入时保留 `examples` 与 `packages/player` 的相对位置。使用 Bun 安装 `bun add --exact @web-visual-novel/player@0.1.0-alpha.11`，或从本地安装 `bun add ./web-visual-novel-player-0.1.0-alpha.11.tgz`。已发布的 `@web-visual-novel/player@0.1.0-alpha.4` 只支持本机存档。三个公开入口分别为 `@web-visual-novel/player`、`@web-visual-novel/player/resources`、`@web-visual-novel/player/saves`。本包不依赖 React 或本站数据库。
 2. 把包里的 `shell/` 和 `runtime/` 原样放在自己 HTTPS 站点的 `/packages/player/` 下。静态服务器按 `staticHeaders(origin, pathname)` 给两个沙箱文档和运行模块加响应头。文档路径直接返回对应文件，禁止跳登录页、SPA 回退和跨域重定向。宿主页面 CSP 需要允许同源 frame 和登记的资源域名。只给公开运行模块开放跨域读取，账号接口沿用宿主鉴权。
 3. 给有权使用的作品准备已经转换好的 WVN Pack v1 或 CAS 清单、配套对象和引擎登记信息。不要重新序列化清单。示例需要同站点的启动接口。`file://` 双击页面不会运行游戏。交付包不带作品或引擎二进制。
 4. 在自己的请求处理器中按下例挂载一个已登记版本。`identify` 由接入方实现，按登录会话和游玩许可返回稳定的匿名分区名，拒绝时返回 `null`。浏览器不能自己选择他人的身份。`createSite` 只提供元数据，不代理资源正文。其他请求回到站点原有路由。

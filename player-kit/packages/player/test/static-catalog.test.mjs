@@ -23,7 +23,8 @@ function item(versionId=id){
 async function setup(t,items=[item()]){
   const dir=await mkdtemp(join(tmpdir(),'static-'));
   t.after(()=>rm(dir,{recursive:true,force:true}));
-  const conf={dir,assetOrigins:[a,b],items,signingKey:key.privateKey};
+  const firstFramePolicy=[{versionId:id,manifestSha256:item().manifestSha256,kernels:['chromium'],digests:[hash]}];
+  const conf={dir,firstFramePolicy,assetOrigins:[a,b],items,signingKey:key.privateKey};
   await exportCatalog(conf);
   const raw=await readFile(join(dir,'catalog.json'));
   const requests=[];
@@ -119,4 +120,93 @@ test('数据库发布仅选允许行，导出期间版本变化时保留上个�
   assert.deepEqual(await readFile(join(dir,'catalog.json')),raw);
   const saved=await exportDatabaseCatalog(config);
   assert.equal(saved.versions,1);assert.equal(saved.reused,1);
+});
+
+test('首帧验收记录经版本和清单绑定、登记过滤和去重后随目录签名，正文不变',async t=>{
+ const {conf,dir,opts}=await setup(t);
+ const trace={versionId:id,manifestSha256:item().manifestSha256,reads:[{sha256:hash},{sha256:hash},{sha256:'f'.repeat(64)},{key:'game:../../secret'}]};
+ const catalog=join(dir,'catalog.json');
+ const write=firstFrameTraces=>exportCatalog({...conf,firstFrameTraces});
+ const result=await write([trace]);
+ assert.equal(result.reused,1);assert.equal(result.created,0);
+ const lib=await createStaticCatalog(opts);
+ const v=lib.source.policy.versions[0];
+ assert.deepEqual(v.firstFrameHints,{versionId:id,manifestSha256:trace.manifestSha256,kernels:['chromium'],digests:[hash]});
+ assert.deepEqual(v.startupPaths,[]);
+ const changed=JSON.parse(await readFile(catalog));
+ changed.items[0].registration.firstFrameHints.digests=[];
+ await writeFile(catalog,JSON.stringify(changed));
+ await assert.rejects(createStaticCatalog(opts),/SIGNATURE/);
+ await write([{...trace,manifestSha256:'a'.repeat(64)},{...trace,versionId:'other'}]);
+ assert.equal((await createStaticCatalog(opts)).source.policy.versions[0].firstFrameHints,undefined);
+});
+
+test('缺少校准、清单变化、未验收的摘要或规则不明确时不签发首帧提示',async t=>{
+ const {conf,dir,opts}=await setup(t);
+ const [rule]=conf.firstFramePolicy;
+ const firstFrameTraces=[{versionId:id,manifestSha256:rule.manifestSha256,reads:[{sha256:hash}]}];
+ for(const firstFramePolicy of [undefined,[],[rule,rule],[{...rule,versionId:'other'}],[{...rule,manifestSha256:'a'.repeat(64)}],
+   [{...rule,digests:['0'.repeat(64)]}],[{...rule,kernels:[]}],[{...rule,kernels:['chromium','bogus']}]]){
+  await exportCatalog({...conf,firstFrameTraces,firstFramePolicy});
+  assert.equal((await createStaticCatalog(opts)).source.policy.versions[0].firstFrameHints,undefined);
+ }
+ await exportCatalog({...conf,firstFrameTraces});
+ const catalog=join(dir,'catalog.json'),changed=JSON.parse(await readFile(catalog));
+ changed.items[0].registration.firstFrameHints.kernels=['webkit'];
+ await writeFile(catalog,JSON.stringify(changed));
+ await assert.rejects(createStaticCatalog(opts),/SIGNATURE/);
+});
+
+test('验收采集只导出首幅画面之前的公开资源标识，排除存档和其它端口消息',async()=>{
+ const tools=await import('../../../tools/first-frame-trace.mjs');
+ const a={versionId:id,manifestSha256:item().manifestSha256};
+ const reads=[{time:20,key:'game:zy.jpg',payload:'discard'},{time:22,sha256:hash},
+  {time:25,sha256:'b'.repeat(64)},{time:26,key:'game:other'},{time:9,key:'save'},{time:19,sha256:'invalid'}];
+ assert.deepEqual(tools.firstFrameTrace({...a,begin:10,frame:22,reads}),
+   {...a,reads:[{key:'game:zy.jpg'},{sha256:hash}]});
+ assert.throws(()=>tools.firstFrameTrace({...a,begin:50,frame:3,reads}),/FRAME/);
+});
+
+test('同一版按验收轮次过半才采用，单轮重复消息只计一票',async t=>{
+ const {conf,opts}=await setup(t);
+ const sample=n=>({versionId:id,manifestSha256:item().manifestSha256,reads:Array(n).fill({sha256:hash})});
+ const hints=async list=>{
+  await exportCatalog({...conf,firstFrameTraces:list.map(sample)});
+  return (await createStaticCatalog(opts)).source.policy.versions[0].firstFrameHints;
+ };
+ assert.equal(await hints([3,0]),undefined);
+ assert.deepEqual((await hints([2,0,1])).digests,[hash]);
+});
+
+test('提示超出目录总预算时撤下提示并保留原有签名校验',async t=>{
+ const {conf,opts,raw}=await setup(t);
+ const row=item(),limit=4*1024*1024;
+ row.saveCompatibilityId='x'.repeat(limit-raw.length-10);
+ const firstFrameTraces=[{versionId:id,manifestSha256:row.manifestSha256,reads:[{sha256:hash}]}];
+ await exportCatalog({...conf,items:[row],firstFrameTraces});
+ const version=(await createStaticCatalog(opts)).source.policy.versions[0];
+ assert.equal(version.firstFrameHints,undefined);
+ assert.equal(version.saveCompatibilityId,row.saveCompatibilityId);
+ row.saveCompatibilityId+='x'.repeat(100);
+ await assert.rejects(exportCatalog({...conf,items:[row],firstFrameTraces}),/CATALOG_SIZE/);
+});
+
+test('离线归集只接受有首帧图且没有启用提示的成功验收，不纳入用户信息',async t=>{
+ const {collectFirstFrameTraces}=await import('../../../tools/collect-first-frame.mjs');
+ const {dir}=await setup(t);
+ const reportFile=join(dir,'report.json');
+ const trace={versionId:id,manifestSha256:item().manifestSha256};
+ const report={...trace,mode:'trace',frame:123,firstSha256:hash,passed:true,errors:[],foreign:[],
+  app:{times:{begin:100},errors:[],reads:[{time:121,sha256:hash,user:'unused'}]}};
+ const run=async overrides=>{
+  await writeFile(reportFile,JSON.stringify({...report,...overrides}));
+  return collectFirstFrameTraces([reportFile]);
+ };
+ await writeFile(join(dir,'first.png'),body);
+ assert.deepEqual(await run({}),[{...trace,reads:[{sha256:hash}]}]);
+ for(const bad of [{mode:'on'},{hints:{}},{passed:false},{foreign:['host']},{errors:['failed']},{app:{errors:['error']}},{firstSha256:'a'.repeat(64)}]){
+  await assert.rejects(run(bad),/FIRST_FRAME/);
+ }
+ await run({});
+ await assert.rejects(collectFirstFrameTraces([reportFile,reportFile]),/DUPLICATE/);
 });

@@ -23,6 +23,7 @@ export interface Registration {
   saveCompatibilityId: string;
   sharedEngine?: boolean;
   startupPaths?: readonly string[];
+  firstFrameHints?: Readonly<VersionRef & {manifestSha256:string;kernels:readonly ('chromium'|'firefox'|'webkit')[];digests:readonly string[]}>;
 }
 export interface Launch extends VersionRef {
   profileKey: string;
