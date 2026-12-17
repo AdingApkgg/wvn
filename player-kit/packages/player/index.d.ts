@@ -11,6 +11,8 @@ export interface PlayerOptions extends Source {
 }
 export type PlayerEvent = Notice
   | {type:'state';state:PlayerState}
+  /** 未完成的沙箱资源请求数，不含后台预载。 */
+  | {type:'resource-activity';active:number}
   | {type:'started';engine:Engine;versionId:string}
   | {type:'conflict';target:'cloud';conflict:CloudConflict}
   | {type:'saved';target:'local'|'cloud';revisionId:string};

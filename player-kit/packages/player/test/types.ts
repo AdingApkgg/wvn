@@ -10,7 +10,10 @@ async function withPartner(options:PlayerOptions,cloud:CloudPort,versionId:strin
 async function embed(options:PlayerOptions,key:SaveKey){
   const ref={versionId:key.versionId};
   const player=createPlayer(document.body,options);
-  const off=player.onEvent(e=>{if(e.type==='saved')console.log(e.revisionId)});
+  const off=player.onEvent(e=>{
+    if(e.type==='saved')console.log(e.revisionId);
+    if(e.type==='resource-activity')document.body.setAttribute('aria-busy',String(e.active>0));
+  });
   await player.prepare(ref);
   await player.start();
   await player.flushSaves();

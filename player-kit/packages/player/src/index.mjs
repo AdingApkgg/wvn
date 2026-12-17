@@ -31,12 +31,23 @@ export function createPlayer(container,options){
   function emit(event){for(const listener of listeners)try{listener(Object.freeze(event))}catch(e){console.error('WVN listener',e)}}
   function switchTo(next){state=next;emit({type:'state',state})}
   function alive(){signal.throwIfAborted()}
+  function resourceActivity(){emit({type:'resource-activity',active:reads.size})}
+  function finishRead(id,controller){
+    // 取消后同一编号可被复用，旧请求的 finally 不能移除新请求。
+    if(reads.get(id)!==controller)return;
+    reads.delete(id);
+    resourceActivity();
+  }
   function release(){
     lifetime.abort();boot?.reject(signal.reason);
     for(const ticket of pending.values())ticket.reject(signal.reason);
     pending.clear();
-    for(const read of reads.values())read.abort();
-    reads.clear();port?.close();frame?.remove();session?.close();storage?.close();
+    if(reads.size){
+      for(const read of reads.values())read.abort();
+      reads.clear();
+      resourceActivity();
+    }
+    port?.close();frame?.remove();session?.close();storage?.close();
     init=undefined;head=null;session=storage=frame=port=undefined;
     cloud=undefined;
   }
@@ -118,6 +129,8 @@ export function createPlayer(container,options){
     check(typeof id==='string'&&/^[a-f0-9-]{36}$/.test(id)&&!reads.has(id)&&reads.size<128,'INVALID_RESOURCE_REQUEST');
     const c=new AbortController();reads.set(id,c);
     try{
+      resourceActivity();
+      if(c.signal.aborted)return;
       let blob;
       if(ons){
         check(init.resourceManifest&&typeof d.key==='string','INVALID_ONS_RESOURCE');
@@ -131,7 +144,7 @@ export function createPlayer(container,options){
         emit({type:'error',code:error.message,retryable:false});
         if(state==='starting')boot?.reject(error);
       }
-    }finally{reads.delete(id)}
+    }finally{finishRead(id,c)}
   }
   async function onMessage({data:d}){
     if(signal.aborted||!d||d.nonce!==init.nonce||d.pilot!==init.pilot)return;
@@ -148,7 +161,11 @@ export function createPlayer(container,options){
       else emit({type:'progress',phase:'engine',bytes:Number.isFinite(d.loaded)?d.loaded:0,total:Number.isFinite(d.total)?d.total:null});
     }
     if(['ons-resource','cache-resource'].includes(d.type))return handleResource(d);
-    if(['ons-resource-cancel','cache-resource-cancel'].includes(d.type))reads.get(d.requestId)?.abort();
+    if(['ons-resource-cancel','cache-resource-cancel'].includes(d.type)){
+      const read=reads.get(d.requestId);
+      if(read){read.abort();finishRead(d.requestId,read)}
+      return;
+    }
     if(d.type!=='snapshot')return;
     check(!writing&&d.seq===seq+1,'INVALID_SNAPSHOT_SEQUENCE');
     seq++;writing=true;
