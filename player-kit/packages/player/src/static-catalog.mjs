@@ -1,5 +1,6 @@
 import {bytesOf, check, digest, readBounded, sha} from './bytes.mjs';
 import {validateRegistration} from './resources.mjs';
+import {publicGet} from './public-get.mjs';
 
 export const catalogLimit=4*1024*1024;
 const httpsOrigin=s=>typeof s==='string'&&s.startsWith('https://')&&new URL(s).origin===s;
@@ -44,7 +45,7 @@ export function validateCatalog(doc){
 }
 
 async function get(url,limit,signal,cache){
-  const r=await fetch(url,{signal,cache,redirect:'error',credentials:'omit',referrerPolicy:'no-referrer'});
+  const r=await publicGet(url,{signal,cache,redirect:'error',credentials:'omit',referrerPolicy:'no-referrer'},'CATALOG_HTTP_');
   if(r.status!==200){await r.body?.cancel();throw Error('CATALOG_HTTP_'+r.status)}
   return readBounded(r,limit);
 }

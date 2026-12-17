@@ -1,5 +1,6 @@
 import {sha256} from '../runtime/hash/sha2.js';
 import {sha,hex,digest,check,abortable} from './bytes.mjs';
+import {publicGet,RateLimitError} from './public-get.mjs';
 import {validatePackManifest,hydrateCasManifestFromPack,computePageSpans,parseStrictContentRange,casOrigin} from '../runtime/player/pack-manifest.mjs';
 import {createCasResolver} from '../runtime/player/cas-resources.mjs';
 
@@ -115,25 +116,50 @@ export async function createSession({catalog,objects,ref,policy,signal,mode='dem
       try{cache=await caches.open('wvn-kit-verified-v1')}catch{if(mode==='complete')throw Error('CACHE_UNAVAILABLE')}
     }
     check(mode!=='complete'||cache,'CACHE_UNAVAILABLE');
-    function flight(key,operation){
+    async function flight(key,operation,subscriber){
       active.throwIfAborted();
-      if(jobs.has(key))return jobs.get(key);
-      const task=Promise.resolve().then(operation).finally(()=>jobs.delete(key));
-      jobs.set(key,task);return task;
+      subscriber?.throwIfAborted();
+      let job=jobs.get(key);
+      if(!job){
+        const owner=new AbortController();
+        const stopJob=()=>owner.abort(active.reason);
+        active.addEventListener('abort',stopJob,{once:true});
+        const task=Promise.resolve().then(()=>operation(owner.signal)).finally(()=>{
+          active.removeEventListener('abort',stopJob);
+          if(jobs.get(key)===job)jobs.delete(key);
+        });
+        job={owner,task,readers:0};
+        jobs.set(key,job);
+      }
+      // 同一窗口可能有多个文件在读。只在最后一个订阅者离开时取消底层请求和退避。
+      job.readers++;
+      try{return await abortable(job.task,subscriber)}
+      finally{
+        if(--job.readers===0&&jobs.get(key)===job){
+          jobs.delete(key);
+          job.owner.abort(subscriber?.reason);
+        }
+      }
     }
-    async function fetchBody(asset,range){
-      active.throwIfAborted();
+    async function fetchBody(asset,signal,range){
+      signal.throwIfAborted();
       const url=new URL(objects.locate({sha256:asset.sha256,bytes:asset.bytes}));
       check(origins.has(url.origin)&&!url.username&&!url.password&&!url.hash,'UNTRUSTED_ORIGIN');
       const headers=range?{Range:'bytes='+range.start+'-'+range.end}:{};
-      const res=await fetch(url,{credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',headers,signal:active});
-      if([403,429,503].includes(res.status)){
-        const error=Error('HTTP_'+res.status);
+      let res;
+      try{
+        res=await publicGet(url,{credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',headers,signal});
+      }catch(error){
+        if(error instanceof RateLimitError)controller.abort(error);
+        throw error;
+      }
+      if(res.status===403){
+        const error=Error('HTTP_403');
         controller.abort(error);throw error;
       }
       const ok=range?res.status===206&&parseStrictContentRange(res.headers.get('Content-Range'),range.start,range.end,asset.bytes):res.status===200;
       if(!ok){await res.body?.cancel();throw Error(range?'INVALID_RANGE':'HTTP_'+res.status)}
-      return responseBlob(res,range?range.end-range.start+1:asset.bytes,range?null:asset.sha256,active);
+      return responseBlob(res,range?range.end-range.start+1:asset.bytes,range?null:asset.sha256,signal);
     }
     function keyOf(d){return new URL('/.wvn-kit/verified/'+d,location.origin).href}
     function remember(d,blob){
@@ -159,17 +185,17 @@ export async function createSession({catalog,objects,ref,policy,signal,mode='dem
       if(cache)try{await cache.put(keyOf(d),new Response(blob))}
       catch(e){if(mode==='complete')throw e;cache=undefined;progress({type:'error',code:'CACHE_WRITE_FAILED',retryable:true})}
     }
-    function page(pack,index){
+    function page(pack,index,subscriber){
       const size=pack.pageBytes, start=index*size;
       const perWindow=Math.max(1,Math.floor(windowBytes/size));
       const first=Math.floor(index/perWindow)*perWindow;
       const digest=pack.pageHashes[index];
-      return flight('page/'+digest,async()=>{
+      return flight('page/'+digest,async pageSignal=>{
         const hit=await cached(digest,Math.min(size,pack.bytes-start));
         if(hit)return hit;
-        const parts=await flight('range/'+pack.sha256+'/'+first,async()=>{
+        const parts=await flight('range/'+pack.sha256+'/'+first,async rangeSignal=>{
           const end=Math.min(pack.bytes,(first+perWindow)*size)-1;
-          const body=await fetchBody(pack,{start:first*size,end}), parts=[];
+          const body=await fetchBody(pack,rangeSignal,{start:first*size,end}), parts=[];
           for(let offset=0;offset<body.size;offset+=size){
             const part=body.slice(offset,offset+size);
             check(sha(new Uint8Array(await part.arrayBuffer()))===pack.pageHashes[first+parts.length],'PAGE_INTEGRITY');
@@ -177,35 +203,35 @@ export async function createSession({catalog,objects,ref,policy,signal,mode='dem
           }
           for(const [i,part] of parts.entries())await put(pack.pageHashes[first+i],part);
           return parts;
-        });
+        },pageSignal);
         return parts[index-first];
-      });
+      },subscriber);
     }
-    async function direct(row){
-      if(row.bytes<=windowBytes)return row.bytes?fetchBody(row):new Blob();
+    async function direct(row,signal){
+      if(row.bytes<=windowBytes)return row.bytes?fetchBody(row,signal):new Blob();
       // 独立对象只有全文件摘要。分窗读取，全部通过后才交给引擎。
       const chunks=[],hasher=sha256.create();
       for(let start=0;start<row.bytes;start+=windowBytes){
-        const part=await fetchBody(row,{start,end:Math.min(row.bytes,start+windowBytes)-1});
+        const part=await fetchBody(row,signal,{start,end:Math.min(row.bytes,start+windowBytes)-1});
         hasher.update(new Uint8Array(await part.arrayBuffer()));
         chunks.push(part);
       }
       check(hex(hasher.digest())===row.sha256,'OBJECT_INTEGRITY');
       return new Blob(chunks);
     }
-    async function slice(row,offset,length){
+    async function slice(row,offset,length,signal){
       check(row&&Number.isSafeInteger(offset)&&Number.isSafeInteger(length)&&offset>=0&&length>=0&&offset<=row.bytes&&length<=row.bytes-offset,'INVALID_SLICE');
       if(!row.pack){
         const hit=await cached(row.sha256,row.bytes);
         if(hit)return hit.slice(offset,offset+length);
-        const blob=await direct(row);
+        const blob=await direct(row,signal);
         if(!row.bytes)check(row.sha256===sha(new Uint8Array()),'EMPTY_HASH');
         await put(row.sha256,blob);
         return blob.slice(offset,offset+length);
       }
       const p=packs.get(row.pack.id),parts=[];
       for(const span of computePageSpans(row.pack.offset+offset,length,p.pageBytes,p.bytes)){
-        const blob=await page(p,span.pageIndex);
+        const blob=await page(p,span.pageIndex,signal);
         parts.push(blob.slice(span.sliceStart,span.sliceEnd));
       }
       return new Blob(parts);
@@ -213,15 +239,15 @@ export async function createSession({catalog,objects,ref,policy,signal,mode='dem
     async function body(row,abort){
       abort?.throwIfAborted();
       check(row,'UNREGISTERED_RESOURCE');
-      const blob=await abortable(flight('body/'+row.sha256,async()=>{
-        const b=await slice(row,0,row.bytes);
+      const blob=await flight('body/'+row.sha256,async signal=>{
+        const b=await slice(row,0,row.bytes,signal);
         if(row.pack)check(sha(new Uint8Array(await b.arrayBuffer()))===row.sha256,'FILE_INTEGRITY');
         if(!finished.has(row.sha256)){
           finished.add(row.sha256);completed+=row.bytes;
           progress({type:'progress',phase:'cache',bytes:completed,total});
         }
         return b;
-      }),abort);
+      },abort);
       active.throwIfAborted();
       return blob.slice(0,blob.size,row.contentType);
     }
@@ -240,7 +266,7 @@ export async function createSession({catalog,objects,ref,policy,signal,mode='dem
         check(row&&length<=32*MiB,'INVALID_READ');
         check(Number.isSafeInteger(length)&&Number.isSafeInteger(offset)&&offset>=0&&length>=0&&offset<=row.bytes-length,'INVALID_SLICE');
         const whole=offset===0&&length===row.bytes;
-        const b=whole||!row.pack?await body(row,s):await abortable(slice(row,offset,length),s);
+        const b=whole||!row.pack?await body(row,s):await slice(row,offset,length,s);
         return new Uint8Array(await (whole||row.pack?b:b.slice(offset,offset+length)).arrayBuffer());
       },
       close(){close();hot.clear()}

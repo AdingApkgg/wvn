@@ -1,4 +1,4 @@
-# @web-visual-novel/player · 0.1.0-alpha.7
+# @web-visual-novel/player · 0.1.0-alpha.8
 
 Player Kit 自有代码和示例采用 [MIT 许可证](./LICENSE)。第三方代码、引擎与游戏资源的许可范围见[来源说明](NOTICE.md)。
 
@@ -7,10 +7,10 @@ Player Kit 自有代码和示例采用 [MIT 许可证](./LICENSE)。第三方代
 ## 安装
 
 ```sh
-bun add --exact @web-visual-novel/player@0.1.0-alpha.7
+bun add --exact @web-visual-novel/player@0.1.0-alpha.8
 ```
 
-这是预发布版本，亦可用 `bun add ./web-visual-novel-player-0.1.0-alpha.7.tgz` 离线安装。完整宿主示例在 WVN 源码的 `player-kit/examples/` 下。请同时部署同一版本的静态文件，升级时一并更新。
+这是预发布版本，亦可用 `bun add ./web-visual-novel-player-0.1.0-alpha.8.tgz` 离线安装。完整宿主示例在 WVN 源码的 `player-kit/examples/` 下。请同时部署同一版本的静态文件，升级时一并更新。
 
 ## 静态目录
 
@@ -86,7 +86,9 @@ exitButton.onclick = async () => {
 - `demand` 为默认模式。`background` 在引擎启动后按序补齐当前版本。`complete` 在进入前逐个读取并校验，要求 Cache Storage 可用。持久缓存仍可能被浏览器回收。没有断点队列或跨设备同步保证。
 - Pack 使用原清单页摘要，每个读取窗口以 2 MiB 为目标，单页更大时按整页取。单文件整读再核文件 SHA-256。相同会话里重复的在途请求会合并。
 - 未打包的独立对象只提供整件摘要。大于 2 MiB 时分窗传输，整件校验完成后才能返回首段。单次公开 `reader.read` 上限 32 MiB，不能据此推断整个游戏的内存峰值。
-- `403`、`429` 或 `503` 会停止当前资源会话。没有静默回源或切换域名。可信对象源须提供 HTTPS、跨域 GET、单区间 206 以及可读的 `Content-Range`。禁止把长期对象存储凭据放进浏览器。
+- 可信对象源须提供 HTTPS、跨域 GET、单区间 206 以及可读的 `Content-Range`。禁止把长期对象存储凭据放进浏览器。
+- SDK 对公开目录、清单、Pack、CAS 和公开存档的匿名 GET 遇到 `429` 或 `503` 时最多重试两次。按 `Retry-After` 的秒数或 HTTP 日期等待，第一次至少 10 秒，第二次至少 20 秒，退避下限各加不足 1 秒的随机抖动。单次 GET 累计等待预算为 120 秒，超出预算直接报错，绝不缩短服务端要求。跨域时请让错误响应也允许 CORS，并通过 `Access-Control-Expose-Headers` 暴露 `Retry-After` 和 `Date`。状态可读但提示缺失或无效时使用本地退避。
+- 同一 SDK 实例按源共享冷却。到期先放一个请求，其他读取等待它返回响应头。重试沿用原 URL 和 Range，保留全部摘要检查。最后一个读取者取消或会话关闭会终止等待。对象读取遇 `403` 或耗尽重试会终止资源会话，不直连源站、不切换节点。网络异常、校验失败、登录和云存档写入均不自动重试。宿主应避免再套一层重试。
 - 存档按宿主 profileKey、versionId、pilotId、engineReleaseId 和 saveCompatibilityId 组合隔离。引擎与存档兼容标识变化后不会主动迁移数据。联机房间和站点登录由宿主提供。
 
 ## 可选云存档
