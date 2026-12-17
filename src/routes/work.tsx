@@ -7,7 +7,7 @@ import { coverKindLabel } from "../metadata-sources.ts";
 import { Button } from "../components/ui/button";
 import { Badge } from "../components/ui/badge";
 import { Card } from "../components/ui/card";
-import { Await, Form, useLoaderData, type ClientLoaderFunctionArgs } from "react-router";
+import { Await, Form, useLoaderData, useLocation, type ClientLoaderFunctionArgs } from "react-router";
 import { catalogBodies } from '../lib/catalog-body-cache';
 import { parseWorkSlug, providerLink, providerName } from "../identity.ts";
 import { getStore } from "../server/runtime.ts";
@@ -173,18 +173,19 @@ function WorkBody({ loaded, pending = false }: { loaded: WorkData; pending?: boo
 }
 
 function PlayerShares({work:w,shares}:{work:PublicWork & {saveVersion:string;saveProgress:string};shares:PublicShareProjection}) {
+  const { search } = useLocation();
   return (
     <section className="share-gallery space-y-5" id="player-saves">
       <div className="section-title">
         <h2>玩家存档</h2>
         <span>固定快照 · 按版本选择</span>
       </div>
-      <Form method="get" className="flex flex-wrap gap-3 items-center">
+      {/* 翻页也要还原已提交的筛选，刷新时不要让浏览器覆盖地址栏中的条件。 */}
+      <Form key={search} method="get" autoComplete="off" className="flex flex-wrap gap-3 items-center">
         <label htmlFor="share-version-filter">游戏版本</label>
         <NativeSelect
           id="share-version-filter"
           name="saveVersion"
-          key={w.saveVersion}
           defaultValue={w.saveVersion}
         >
           <NativeSelectOption value="">全部版本</NativeSelectOption>
@@ -198,7 +199,6 @@ function PlayerShares({work:w,shares}:{work:PublicWork & {saveVersion:string;sav
         <NativeSelect
           id="share-progress-filter"
           name="saveProgress"
-          key={w.saveProgress}
           defaultValue={w.saveProgress}
         >
           <NativeSelectOption value="">全部进度</NativeSelectOption>

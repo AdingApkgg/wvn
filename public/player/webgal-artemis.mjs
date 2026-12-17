@@ -36,8 +36,7 @@ export async function prepareWebgalResolver(resolver,{fetcher=fetch}={}){
   const path=resolver.path(String(value));return /^movie(?:_[a-z0-9]+)?\/.+\.(?:mp4|ogv|webm)$/i.test(path)&&!resolver.files.has(path);
  },optionalMissing(value){
   if(/^(?:data:|blob:)/i.test(String(value)))return false;
-  // 索引还包含包内文件。没有独立对象的 res/ 读取保留源 HTTP 的 404
-  // 语义，让原生引擎执行包内回退；不能将这个正常分支变成 JS 异常。
+  // 只对当前游戏 hashlist 中的包内文件和原有 res/ 探测返回 404，让引擎查找归档。
   const url=new URL(String(value),resolver.base);url.pathname=url.pathname.replace(/\/+$/,'');
   const base=new URL(resolver.base);
   if(url.origin===base.origin&&(url.pathname==='/'||url.pathname===base.pathname.replace(/\/$/,'')))return true;
@@ -46,7 +45,8 @@ export async function prepareWebgalResolver(resolver,{fetcher=fetch}={}){
    if(url.origin===base.origin&&url.pathname.startsWith(base.pathname+'res/'))return true;
    throw Error(error.message+' ['+String(value).slice(0,300)+']',{cause:error});
   }
-  return (path==='res'||path.startsWith('res/'))&&!resolver.files.has(path)&&!aliases.has(path);
+  const archived=url.origin===base.origin&&url.pathname.startsWith(base.pathname)&&hashes.has(path);
+  return (archived||path==='res'||path.startsWith('res/'))&&!resolver.files.has(path)&&!resolver.engines.has(path)&&!aliases.has(path);
  }};
 }
 export function installWebgalProbeFallback(win,resolver){
@@ -65,7 +65,7 @@ export function installWebgalProbeFallback(win,resolver){
   if(String(method).toUpperCase()==='GET'&&resolver.optionalMissing(url)){
    pending.set(this,{aborted:false});return;
   }
-  // 对未知核心文件保持拒绝；只有 hashlist 之外的 res/ 探测返回 404。
+  // 其余请求仍走原有资源校验。
   return open.call(this,method,url,...args);
  };
  prototype.send=function(...args){

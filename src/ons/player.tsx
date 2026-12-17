@@ -60,6 +60,9 @@ export function OnsPlayer({ pilot, workUrl, cloud = false, resourceCacheOrigin=n
   const [head, setHead] = useState<SavedRevision | null>(null);
   const inputSpec=nativeInputSpec(pilot.id),[playerName,setPlayerName]=useState("");
   const store = useRef<SaveStore | null>(null), current = useRef<SavedRevision | null>(null);
+  const workLink = useRef<HTMLAnchorElement>(null);
+  const toolbarToggle = useRef<HTMLButtonElement>(null);
+  const restoreOnCancel = useRef(false);
   const frame = useRef<HTMLIFrameElement>(null), surface = useRef<HTMLElement>(null);
   const fullscreen=useRef<ReturnType<typeof createReaderFullscreen>|null>(null),[fullscreenMode,setFullscreenMode]=useState<FullscreenMode>('none');
   useEffect(()=>{if(!surface.current)return;const controller=createReaderFullscreen(surface.current,{onChange:setFullscreenMode});fullscreen.current=controller;return()=>{controller.close();if(fullscreen.current===controller)fullscreen.current=null}},[]);
@@ -269,10 +272,10 @@ export function OnsPlayer({ pilot, workUrl, cloud = false, resourceCacheOrigin=n
   return (
     <main ref={surface} className={'reader-shell reader-surface reader-playview'+(contentBlocked?' reader-playview-blocked':'')} data-controls-visible={controlsVisible}>
       <header className="reader-heading" onMouseDown={preserveGameFocus}>
-        {controlsVisible&&<Link to={workUrl} className="brand" aria-label="返回作品">← {pilot.title}</Link>}
+        {controlsVisible&&<Link ref={workLink} to={workUrl} className="brand" aria-label="返回作品">← {pilot.title}</Link>}
         <div className="reader-view-actions">
           {controlsVisible&&<Button variant="ghost" aria-expanded={toolsOpen} aria-controls="reader-tools" onClick={()=>run(async()=>{await fullscreen.current?.exit();setSavePanel(false);setToolsOpen(open=>!open)})}>加载设置</Button>}
-          <Button variant="ghost" aria-expanded={controlsVisible} aria-controls="reader-toolbar" onClick={()=>{setControlsVisible(value=>!value);setToolsOpen(false);setSavePanel(false)}}>{controlsVisible?'隐藏操作':'显示操作'}</Button>
+          <Button ref={toolbarToggle} variant="ghost" aria-expanded={controlsVisible} aria-controls="reader-toolbar" onClick={()=>{setControlsVisible(value=>!value);setToolsOpen(false);setSavePanel(false)}}>{controlsVisible?'隐藏操作':'显示操作'}</Button>
         </div>
       </header>
       <div className="reader-stage">
@@ -346,8 +349,22 @@ export function OnsPlayer({ pilot, workUrl, cloud = false, resourceCacheOrigin=n
         <a href="https://github.com/YuriSizuku/OnscripterYuri" target="_blank" rel="noreferrer" className="text-xs underline">ONScripterYuri 源码与 GPL-2.0 许可</a>
       </CardContent></Card>
       </section>
-      <AlertDialog open={blocker.state === "blocked"} onOpenChange={open => { if (!open && blocker.state === "blocked" && !busy) blocker.reset(); }}>
-        <AlertDialogContent>
+      <AlertDialog open={blocker.state === "blocked"} onOpenChange={open => {
+        if (!open && blocker.state === "blocked" && !busy) {
+          restoreOnCancel.current = true;
+          blocker.reset();
+        }
+      }}>
+        <AlertDialogContent onCloseAutoFocus={event => {
+          // 路由拦截触发的弹窗没有 Trigger。取消离开时把焦点交还阅读页。
+          if (!restoreOnCancel.current) return;
+          restoreOnCancel.current = false;
+          const target = workLink.current ?? toolbarToggle.current;
+          if (target) {
+            event.preventDefault();
+            target.focus({ preventScroll: true });
+          }
+        }}>
           <AlertDialogHeader>
             <AlertDialogTitle>保存后离开故事？</AlertDialogTitle>
             <AlertDialogDescription>请先在游戏中保存进度。离开前，{brand.shortName} 会等待本机备份写入成功；保存失败时会保留此页。</AlertDialogDescription>
