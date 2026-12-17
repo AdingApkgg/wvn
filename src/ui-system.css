@@ -237,6 +237,8 @@ summary { cursor: pointer; }
 
 /* 播放页默认占满可视区域；所有操作独立浮在运行画面上，不挤占iframe。 */
 html:has(.reader-playview:not(.reader-playview-blocked)), body:has(.reader-playview:not(.reader-playview-blocked)) { overflow: hidden; overscroll-behavior: none; }
+/* 快速进入阅读页时，上一页动效的最后一帧可能补写内联 transform，导致 Firefox 截断固定定位的点击区域。 */
+.route-motion:has(.reader-playview) { transform: none !important; }
 .reader-shell.reader-playview { position: fixed; inset: 0; z-index: 40; isolation: isolate; display: block; width: 100%; max-width: none; height: 100dvh; min-height: 0 !important; margin: 0; padding: 0; border: 0; border-radius: 0; overflow: hidden; background: #08090b; }
 .reader-playview.reader-playview-blocked, .reader-playview [hidden] { display: none !important; }
 .reader-playview > .reader-stage { position: absolute; inset: 0; z-index: 0; }
