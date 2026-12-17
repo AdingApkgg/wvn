@@ -1,4 +1,5 @@
 import {check,digest,sha,readBounded} from './bytes.mjs';
+import {publicGet} from './public-get.mjs';
 
 function https(value){
   const u=new URL(value);
@@ -10,7 +11,7 @@ function id(value){
   return encodeURIComponent(value);
 }
 async function get(url,signal,limit){
-  const r=await fetch(url,{signal,credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer'});
+  const r=await publicGet(url,{signal,credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer'},'SAVE_HTTP_');
   if(r.status!==200){await r.body?.cancel();throw Error('SAVE_HTTP_'+r.status)}
   return readBounded(r,limit);
 }

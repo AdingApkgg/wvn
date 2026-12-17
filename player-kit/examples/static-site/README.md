@@ -1,6 +1,6 @@
 # 在自己的网站播放 WVN 作品
 
-这是独立的第三方作品页。它从 [WVN 签名目录](https://wg.saop.cc/assets/wvn-player/catalog/v1/catalog.json) 查找版本，直接从资源节点读取 Pack 或 CAS，在宿主站内启动游戏。只依赖 [@web-visual-novel/player 0.1.0-alpha.7](https://www.npmjs.com/package/@web-visual-novel/player/v/0.1.0-alpha.7)。不用部署主站、申请 API Key、接入 MCP 或连接 WVN 数据库。
+这是独立的第三方作品页。它从 [WVN 签名目录](https://wg.saop.cc/assets/wvn-player/catalog/v1/catalog.json) 查找版本，直接从资源节点读取 Pack 或 CAS，在宿主站内启动游戏。只依赖 [@web-visual-novel/player 0.1.0-alpha.8](https://www.npmjs.com/package/@web-visual-novel/player/v/0.1.0-alpha.8)。不用部署主站、申请 API Key、接入 MCP 或连接 WVN 数据库。
 
 ## 使用框架或自建云存档
 
@@ -58,7 +58,7 @@ bun run start
 - 要增加作品，可以在签名通过后用 `catalog.findAll({vndb: 'v4'})`、`catalog.findAll({bangumi: '12345'})` 或 `catalog.findAll({workId: 'v4'})` 查询。Bangumi 编号只填数字字符串。将选定记录的 `versionId` 和对应查询字段写入 `editions`。如使用 Bangumi，需同步把 [host.mjs](host.mjs) 中的查找字段改为 `bangumi`。同一作品可能有多个版本，不能用数组第一项代替选版。
 - 目录公开意味着其他人也能独立定位资源。宿主仍需自行落实作品授权、分级和访问策略。示例的版本列表只控制页面展示。主站的登录态和账号权限不随 SDK 分发。
 
-已有前端工程可安装 `bun add --exact @web-visual-novel/player@0.1.0-alpha.7`。下方展示最小接入逻辑，假设页面上已经有 `#game`、`#start` 和 `#exit`，使用示例里的固定公钥和同源运行时。完整交互请直接用 [host.mjs](host.mjs)。
+已有前端工程可安装 `bun add --exact @web-visual-novel/player@0.1.0-alpha.8`。下方展示最小接入逻辑，假设页面上已经有 `#game`、`#start` 和 `#exit`，使用示例里的固定公钥和同源运行时。完整交互请直接用 [host.mjs](host.mjs)。
 
 ```js
 import { createPlayer, createStaticCatalog } from '@web-visual-novel/player'
@@ -104,7 +104,7 @@ SITE_ORIGIN=https://play.example.com bun run build
 
 - `UNTRUSTED_ORIGIN` 表示没有共同允许的资源节点。使用 WVN 公共目录时，将 `config.mjs` 中的 `assetOrigins` 设为 `["https://cdn.galgame.ing"]`，同步更新宿主页 CSP 的 `connect-src` 并重新构建。不要从目录自动放行所有来源。
 - `CATALOG_SIGNATURE` 或 `CATALOG_DIGEST` 表示目录信任校验失败。核对发布版本、公钥和 CDN 缓存，切勿关闭校验。
-- `INVALID_RANGE` 或 `PAGE_INTEGRITY` 时，核对跨域暴露头、字节范围与对象版本。遇到 403、429、503 时停止本次加载，排查权限或限流，不要循环重试。
+- `INVALID_RANGE` 或 `PAGE_INTEGRITY` 时，核对跨域暴露头、字节范围与对象版本。SDK 对 429、503 会按 `Retry-After` 与 10 秒、20 秒的退避下限最多重试两次。跨域错误响应需暴露 `Retry-After`。403 或退避后仍失败时请排查权限或限流，不要在宿主页循环重试。
 - 存档未写完时要处理 `close()` 返回的 `closed: false`。保留原播放器，提示重试，不能直接移除 iframe。
 
 完整接口见 [SDK 文档](https://github.com/AdingApkgg/wvn/blob/main/player-kit/packages/player/README.md)，自建目录见 [发布说明](https://github.com/AdingApkgg/wvn/blob/main/player-kit/README.md#独立接入和发布)。

@@ -50,7 +50,24 @@ test('错误范围、截断和篡改的页都不能交给引擎',async t=>{
   response=partial(0,4*page-1,true);await assert.rejects(read(),/PAGE_INTEGRITY/);
   reader.close();
 });
-for(const status of [403,429,503])test('HTTP '+status+' 会话停止，无重试',async t=>{
+test('Pack 受限只重取原窗口，恢复后仍检查字节范围和页摘要',async t=>{
+  let now=Date.now();
+  t.mock.method(Date,'now',()=>now);
+  t.mock.method(globalThis,'setTimeout',(fn,ms)=>{now+=ms;queueMicrotask(fn);return 1});
+  const reader=await openReader(fixture()),calls=[];
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    calls.push([url.href,opts.headers.Range]);
+    if(calls.length===1)return partial(0,4*page-1);
+    if(calls.length===2)return new Response(null,{status:503,headers:{'Retry-After':'13'}});
+    return partial(4*page,payload.length-1,true);
+  });
+  await assert.rejects(reader.read('segment',{offset:0,length:14}),/PAGE_INTEGRITY/);
+  assert.equal(calls.length,3);
+  assert.deepEqual(calls[2],calls[1]);assert.notDeepEqual(calls[1],calls[0]);
+  reader.close();
+});
+test('HTTP 403 会话停止，无重试',async t=>{
+  const status=403;
   const reader=await openReader(fixture());let count=0;
   t.mock.method(globalThis,'fetch',async()=>{count++;return new Response(null,{status})});
   for(let i=0;i<2;i++)await assert.rejects(reader.read('segment',{offset:0,length:1}),new RegExp('HTTP_'+status));
