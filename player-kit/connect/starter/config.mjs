@@ -6,7 +6,7 @@ export const catalogOptions = {
     x: "51wsOj4SKoeVwCJzfHgkCHfOpCzNWLTWym9Bu9B9Euc",
     y: "WAJDQR5-fk83DJ4LqiWCZxuR4XE2XXVQ9nX4rfQkkhw",
   },
-  assetOrigins: ["https://wvn-s3-zi0.saop.cc"],
+  assetOrigins: ["https://cdn.galgame.ing"],
   runtimeBase: "/player/",
   mode: "demand",
 };

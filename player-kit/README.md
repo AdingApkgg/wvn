@@ -33,7 +33,7 @@ bun run start
 
 读取已有目录只需要 SDK 和固定公钥。只有自己发布目录时才需要导出工具和签名私钥。
 
-在宿主构建时固定公钥。不要同时信任同一未知来源临时返回的目录和公钥。将安装包内的 shell 和 runtime 部署在宿主同源，使用 createStaticCatalog 读取目录，向 assetOrigins 传入你允许的节点，例如 https://wvn-s3-zi0.saop.cc 。只从签名目录和宿主共同允许的节点获取对象。用 findAll 选择作品与版本，用 forOrigin 切换下一次启动的节点。独立接入无需访问主站数据库。主站的账号、游玩资格、分级和云端管理继续走原有鉴权。
+在宿主构建时固定公钥。不要同时信任同一未知来源临时返回的目录和公钥。将安装包内的 shell 和 runtime 部署在宿主同源，使用 createStaticCatalog 读取目录，向 assetOrigins 传入你允许的节点，例如 https://cdn.galgame.ing 。只从签名目录和宿主共同允许的节点获取对象。用 findAll 选择作品与版本，用 forOrigin 切换下一次启动的节点。独立接入无需访问主站数据库。主站的账号、游玩资格、分级和云端管理继续走原有鉴权。
 
 发布机在候选版本生效前运行 `node --experimental-transform-types player-kit/tools/release-catalog.mjs release.json`。仅服务端设置 WG_RESOURCE_DATABASE_URL、WG_B2_CONTROL_FILE 以及指向签名私钥文件的 WVN_CATALOG_PRIVATE_JWK。副本站点要使用自己的密钥。release.json 需要 dir、namespace、inventorySha256、assetOrigins、expectedVersions 和 versionIds 白名单。仅当全部已发布作品均允许公开分发时才用 allPublished 设为 true。目录先在隔离目录生成，核对后随版本切换。任一清单校验失败即中止。已存在的摘要文件逐字节核对并复用，原始游戏资源无需重新上传。
 

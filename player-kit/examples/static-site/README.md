@@ -102,6 +102,7 @@ SITE_ORIGIN=https://play.example.com bun run build
 
 示例固定本机访客分区，未配置云端。多账号站点应按登录身份分配稳定的非敏感 `profileKey`，切换账号前关闭上一实例。需要云同步时由宿主实现 [CloudPort](https://github.com/AdingApkgg/wvn/blob/main/player-kit/packages/player/README.md#可选云存档) 并处理冲突。使用公开 CAS 时，在起名和上传前提示玩家勿填真实姓名、联系方式或密码。拿到文件直链的人可直接下载，撤回分享也不保证直链失效。
 
+- `UNTRUSTED_ORIGIN` 表示没有共同允许的资源节点。使用 WVN 公共目录时，将 `config.mjs` 中的 `assetOrigins` 设为 `["https://cdn.galgame.ing"]`，同步更新宿主页 CSP 的 `connect-src` 并重新构建。不要从目录自动放行所有来源。
 - `CATALOG_SIGNATURE` 或 `CATALOG_DIGEST` 表示目录信任校验失败。核对发布版本、公钥和 CDN 缓存，切勿关闭校验。
 - `INVALID_RANGE` 或 `PAGE_INTEGRITY` 时，核对跨域暴露头、字节范围与对象版本。遇到 403、429、503 时停止本次加载，排查权限或限流，不要循环重试。
 - 存档未写完时要处理 `close()` 返回的 `closed: false`。保留原播放器，提示重试，不能直接移除 iframe。

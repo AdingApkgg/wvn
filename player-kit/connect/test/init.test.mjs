@@ -11,7 +11,7 @@ import {
   readdir,
 } from "node:fs/promises";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 
 const bin = fileURLToPath(new URL("../bin/wvn-init.mjs", import.meta.url));
@@ -47,6 +47,8 @@ test("创建独立站点，未知框架、同名目录和符号链接均拒绝�
   for (const fw of ["vanilla", "react", "vue", "svelte"]) {
     const dir = join(root, "test " + fw);
     await run(dir, fw);
+    const { catalogOptions } = await import(pathToFileURL(join(dir, "config.mjs")).href);
+    assert.deepEqual(catalogOptions.assetOrigins, ["https://cdn.galgame.ing"]);
     const app = JSON.parse(await readFile(join(dir, "package.json"), "utf8"));
     assert.equal(app.dependencies["@web-visual-novel/player"], "0.1.0-alpha.6");
     if (process.versions.bun) {
