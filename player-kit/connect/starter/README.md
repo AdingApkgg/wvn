@@ -1,8 +1,8 @@
 # 第三方阅读站
 
-这个示例由 Connect 0.1.0-alpha.2 生成。运行 `bunx @web-visual-novel/connect --version` 可查看当前解析到的 CLI 版本。重新生成时请使用新目录，保留原站点的配置和存档。
+这个示例由 Connect 0.1.0-alpha.3 生成。运行 `bunx @web-visual-novel/connect --version` 可查看当前解析到的 CLI 版本。重新生成时请使用新目录，保留原站点的配置和存档。
 
-[npm 包](https://www.npmjs.com/package/@web-visual-novel/connect) · [接入指南](https://github.com/AdingApkgg/wvn/tree/main/player-kit/connect) · [更多示例](https://wg.saop.cc/assets/wvn-player/connect/0.1.0-alpha.2/index.html)。
+[npm 包](https://www.npmjs.com/package/@web-visual-novel/connect) · [接入指南](https://github.com/AdingApkgg/wvn/tree/main/player-kit/connect) · [更多示例](https://github.com/AdingApkgg/wvn/tree/main/player-kit/connect#readme)。
 
 在本目录运行 `bun run start`，打开 http://127.0.0.1:4173/ 。若初始化时未加 `--install`，先运行 `bun install --ignore-scripts`。要新建另一个站点，可在父目录运行 `bunx @web-visual-novel/connect another-site --framework vue --install`。
 

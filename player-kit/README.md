@@ -2,11 +2,11 @@
 
 [快速接入 · Lit 组件、React / Vue / Svelte、初始化 CLI 和宿主云存档](connect/)
 
-[npm 安装包](https://www.npmjs.com/package/@web-visual-novel/player/v/0.1.0-alpha.6) · [签名目录](https://wg.saop.cc/assets/wvn-player/catalog/v1/catalog.json) · [主站验签公钥](catalog-public.jwk) · [静态接入](packages/player/README.md#静态目录)
+[npm 安装包](https://www.npmjs.com/package/@web-visual-novel/player/v/0.1.0-alpha.7) · [签名目录](https://wg.saop.cc/assets/wvn-player/catalog/v1/catalog.json) · [主站验签公钥](catalog-public.jwk) · [静态接入](packages/player/README.md#静态目录)
 
 ## 用 Bun 新建带云存档后端的站点
 
-[初始化工具](https://www.npmjs.com/package/@web-visual-novel/connect) 可直接运行，无需克隆仓库。[查看示例](https://wg.saop.cc/assets/wvn-player/connect/0.1.0-alpha.2/index.html)。`react` 还可以换成 `vue`、`svelte` 或 `vanilla`。
+[初始化工具](https://www.npmjs.com/package/@web-visual-novel/connect) 可直接运行，无需克隆仓库。[查看示例](https://github.com/AdingApkgg/wvn/tree/main/player-kit/connect#readme)。`react` 还可以换成 `vue`、`svelte` 或 `vanilla`。
 
 ```sh
 bunx @web-visual-novel/connect --version
@@ -47,7 +47,7 @@ Player Kit 自有代码和示例采用 [MIT 许可证](./LICENSE)。第三方代
 
 ### 使用自己的启动接口
 
-1. 源码接入时保留 `examples` 与 `packages/player` 的相对位置。使用 Bun 安装 `bun add --exact @web-visual-novel/player@0.1.0-alpha.6`，或从本地安装 `bun add ./web-visual-novel-player-0.1.0-alpha.6.tgz`。已发布的 `@web-visual-novel/player@0.1.0-alpha.4` 只支持本机存档。三个公开入口分别为 `@web-visual-novel/player`、`@web-visual-novel/player/resources`、`@web-visual-novel/player/saves`。本包不依赖 React 或本站数据库。
+1. 源码接入时保留 `examples` 与 `packages/player` 的相对位置。使用 Bun 安装 `bun add --exact @web-visual-novel/player@0.1.0-alpha.7`，或从本地安装 `bun add ./web-visual-novel-player-0.1.0-alpha.7.tgz`。已发布的 `@web-visual-novel/player@0.1.0-alpha.4` 只支持本机存档。三个公开入口分别为 `@web-visual-novel/player`、`@web-visual-novel/player/resources`、`@web-visual-novel/player/saves`。本包不依赖 React 或本站数据库。
 2. 把包里的 `shell/` 和 `runtime/` 原样放在自己 HTTPS 站点的 `/packages/player/` 下。静态服务器按 `staticHeaders(origin, pathname)` 给两个沙箱文档和运行模块加响应头。文档路径直接返回对应文件，禁止跳登录页、SPA 回退和跨域重定向。宿主页面 CSP 需要允许同源 frame 和登记的资源域名。只给公开运行模块开放跨域读取，账号接口沿用宿主鉴权。
 3. 给有权使用的作品准备已经转换好的 WVN Pack v1 或 CAS 清单、配套对象和引擎登记信息。不要重新序列化清单。示例需要同站点的启动接口。`file://` 双击页面不会运行游戏。交付包不带作品或引擎二进制。
 4. 在自己的请求处理器中按下例挂载一个已登记版本。`identify` 由接入方实现，按登录会话和游玩许可返回稳定的匿名分区名，拒绝时返回 `null`。浏览器不能自己选择他人的身份。`createSite` 只提供元数据，不代理资源正文。其他请求回到站点原有路由。

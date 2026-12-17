@@ -1,10 +1,12 @@
 # 把 WVN 播放器嵌进自己的网站
 
-这一层使用 [Lit](https://lit.dev/) 封装 `<wvn-player>`，复用 npm 上的 `@web-visual-novel/player@0.1.0-alpha.6`。游戏仍在只允许执行脚本的独立沙箱里运行。宿主拥有账户、目录选择、播放资格和云存档后端。机器令牌只放在受信任的后端。
+这一层使用 [Lit](https://lit.dev/) 封装 `<wvn-player>`，复用 npm 上的 `@web-visual-novel/player@0.1.0-alpha.7`。游戏仍在只允许执行脚本的独立沙箱里运行。宿主拥有账户、目录选择、播放资格和云存档后端。机器令牌只放在受信任的后端。
 
 ## 从空目录运行
 
-推荐 Bun 1.4.5 或更高版本。无需克隆仓库或全局安装 CLI。[查看命令和示例](https://wg.saop.cc/assets/wvn-player/connect/0.1.0-alpha.2/index.html)。`--framework` 支持 `vanilla`、`react`、`vue` 和 `svelte`。
+宿主可以通过 `wvn-event` 监听 `event.detail.type === "resource-activity"`，用 `event.detail.active > 0` 显示当前场景的读取提示。纯后台预载不计入此数值。
+
+推荐 Bun 1.4.5 或更高版本。无需克隆仓库或全局安装 CLI。[查看命令和示例](https://github.com/AdingApkgg/wvn/tree/main/player-kit/connect#readme)。`--framework` 支持 `vanilla`、`react`、`vue` 和 `svelte`。
 
 ```bash
 bunx @web-visual-novel/connect my-site --framework react --install
@@ -16,10 +18,10 @@ bun run start
 
 ```bash
 bunx @web-visual-novel/connect --version
-bunx @web-visual-novel/connect@0.1.0-alpha.2 -v
+bunx @web-visual-novel/connect@0.1.0-alpha.3 -v
 ```
 
-固定版本可用 `bunx @web-visual-novel/connect@0.1.0-alpha.2 my-site --framework react --install`。用 `bun player-kit/connect/bin/wvn-init.mjs` 可从仓库根目录运行源码，参数相同。
+固定版本可用 `bunx @web-visual-novel/connect@0.1.0-alpha.3 my-site --framework react --install`。用 `bun player-kit/connect/bin/wvn-init.mjs` 可从仓库根目录运行源码，参数相同。
 
 打开 [本机阅读站](http://127.0.0.1:4173/)。默认只用本机存档。要验证跨设备同步，先停止上面的本机模式进程。在同一目录运行以下命令，第一行会静默等待你输入测试口令。
 
@@ -48,7 +50,7 @@ CLI 拒绝已存在的目标目录。不带 `--install` 时只生成文件。生
 已有项目可以安装组件包，框架本身由宿主提供。
 
 ```bash
-bun add --exact @web-visual-novel/connect@0.1.0-alpha.2 @web-visual-novel/player@0.1.0-alpha.6
+bun add --exact @web-visual-novel/connect@0.1.0-alpha.3 @web-visual-novel/player@0.1.0-alpha.7
 ```
 
 前端入口为 `@web-visual-novel/connect`、`/react`、`/vue`、`/svelte`，同一个包的 `/cloud` 用于浏览器，`/server` 只能在后端导入。下文示例使用生成站点的相对路径。例如在现有站点中把 `./vendor/react.mjs` 换成 `@web-visual-novel/connect/react` 即可。两种引入方式只选一种。
