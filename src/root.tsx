@@ -90,15 +90,20 @@ export default function Root() {
     })().catch(error=>{if(active&&flags.release)setWorkerError(error.message||'请关闭旧版游戏页面后刷新重试')});
     return()=>{active=false;window.removeEventListener('wg-legacy-tabs-acknowledged',acknowledged)};
   },[docsPage,flags.isolated,flags.release]);
-  return <ContentProvider initial={flags.contentAccess} enabled={flags.contentEnabled&&!privatePage}>
-    <Analytics websiteId={flags.analyticsWebsiteId}/>
-    {!privatePage && !playerPage && <SiteNavigation preview={!flags.release} />}
-    {!docsPage&&(notice||workerError)&&<aside className="container rounded-md border p-4 text-sm" role="status">
-      {workerError||'如有旧版游戏页面，请先关闭，以便安全使用新版播放器。已有存档可在阅读器中导入。'}
-      {notice&&!workerError&&<Button size="sm" variant="outline" className="ml-3" onClick={()=>{localStorage.setItem('wg-isolation-upgrade-20261020','acknowledged');setNotice(false)}}>我已关闭旧版页面</Button>}
-    </aside>}
-    <RouteMotion><Outlet /></RouteMotion>
-  </ContentProvider>;
+  // 静态文档的根数据刷新会切换权限提供器。只将公共正文放在外面，避免中断验签。
+  const page = <RouteMotion><Outlet /></RouteMotion>;
+  return <>
+    <ContentProvider initial={flags.contentAccess} enabled={flags.contentEnabled&&!privatePage}>
+      <Analytics websiteId={flags.analyticsWebsiteId}/>
+      {!privatePage && !playerPage && <SiteNavigation preview={!flags.release} />}
+      {!docsPage&&(notice||workerError)&&<aside className="container rounded-md border p-4 text-sm" role="status">
+        {workerError||'如有旧版游戏页面，请先关闭，以便安全使用新版播放器。已有存档可在阅读器中导入。'}
+        {notice&&!workerError&&<Button size="sm" variant="outline" className="ml-3" onClick={()=>{localStorage.setItem('wg-isolation-upgrade-20261020','acknowledged');setNotice(false)}}>我已关闭旧版页面</Button>}
+      </aside>}
+      {!docsPage && page}
+    </ContentProvider>
+    {docsPage && page}
+  </>;
 }
 export function ErrorBoundary() {
   const e = useRouteError();
