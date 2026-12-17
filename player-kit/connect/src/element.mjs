@@ -7,6 +7,7 @@ const labels = {
   prepared: "可以进入",
   starting: "正在启动",
   playing: "游玩中",
+  ended: "游戏已结束，等待保存退出",
   closing: "正在保存",
   closed: "已退出",
   failed: "启动失败",
@@ -62,7 +63,8 @@ export class WvnPlayer extends LitElement {
   }
   #notice(e) {
     if (e.type === "state") this.state = e.state;
-    if (e.type === "error") this.statusText = e.code;
+    if (e.type === "error")
+      this.statusText = e.scope === "background" ? `后台预载已暂停 · ${e.code}` : e.code;
     if (e.type === "conflict") this.conflict = e.conflict;
     if (e.type === "saved")
       this.statusText =
@@ -113,6 +115,9 @@ export class WvnPlayer extends LitElement {
   }
   menu() {
     this.#current().menu();
+  }
+  async resumePreload() {
+    return this.#current().resumePreload();
   }
   async flushSaves() {
     return this.#outcome(await this.#current().flushSaves());
@@ -209,7 +214,7 @@ export class WvnPlayer extends LitElement {
    <footer part="controls"><output role="status">${labels[this.state]} ${this.statusText}</output><div class="buttons">
    ${playing ? html`${button("menu", "游戏菜单", () => this.menu())}${button("flush", "同步存档", () => this.flushSaves())}` : nothing}
    ${this.blocked ? button("local-close", "仅保存在本机并退出", () => this.close({ localOnly: true })) : nothing}
-   ${ready || playing ? button("exit", "退出", () => this.close()) : nothing}
+   ${ready || playing || this.state === "ended" ? button("exit", "退出", () => this.close()) : nothing}
    ${["preparing", "starting"].includes(this.state) ? html`<button type="button" @click=${() => this.close()}>取消</button>` : nothing}
    </div></footer>`;
   }

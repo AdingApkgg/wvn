@@ -7,6 +7,6 @@
     "build": "bun run build.mjs"
   },
   "dependencies": {
-    "@web-visual-novel/player": "0.1.0-alpha.8"
+    "@web-visual-novel/player": "0.1.0-alpha.9"
   }
 }

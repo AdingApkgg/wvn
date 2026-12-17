@@ -44,7 +44,7 @@ export interface ReaderPolicy {
 }
 export type Notice =
   | {type:'progress';phase:'cache'|'engine';bytes:number;total:number|null}
-  | {type:'error';code:string;retryable:boolean};
+  | {type:'error';scope:'background'|'foreground'|'save'|'cache';code:string;retryable:boolean};
 export interface Source {
   policy: ReaderPolicy;
   catalog: Catalog;
@@ -57,6 +57,7 @@ export interface ReaderOptions extends Source {
   progress?(e: Notice): void;
 }
 export interface Reader {
+  resumePreload(): Promise<void>;
   read(path: string, range: {offset:number;length:number},signal?: AbortSignal): Promise<Uint8Array>;
   close(): void;
 }

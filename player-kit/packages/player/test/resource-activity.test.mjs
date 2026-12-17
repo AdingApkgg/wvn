@@ -120,3 +120,62 @@ test('启动中主动关闭时，先通知归零再解除监听',async t=>{
   assert.equal(f.events.at(-1).state,'closed');
   assert.deepEqual(f.out,[]);
 });
+
+import {createEmscriptenDriver} from '../runtime/player/emscripten.mjs';
+
+test('引擎退出只报一次，保留原生回调的 this 和返回值，abort 不报正常结束',async()=>{
+  for(const kind of ['ONS','Artemis','RenPy']){
+    for(const abort of [true,false]){
+      const exits=[],driver=createEmscriptenDriver({kind,onExit:n=>exits.push(n)});
+      const m={onExit(n){assert.equal(this,m);return n+1}};
+      if(kind==='ONS')await driver.startFactory(value=>value,m);
+      else {const win={};driver.installGlobal(win);win.Module=m}
+      driver.running();
+      if(abort)m.onAbort();
+      assert.equal(m.onExit(3),4);
+      m.onExit(4);
+      assert.deepEqual(exits,abort?[]:[3]);
+      assert.equal(driver.state,abort?'failed':'stopped');
+    }
+  }
+});
+
+test('真正结束保留最后存档通道，错误会话和重复通知忽略，关闭时不再次触发',async t=>{
+  const f=await fixture(t);
+  await f.send('started');await f.start;
+  await f.send('ended',null,{nonce:'bad'});assert.equal(f.player.state,'playing');
+  await f.send('ended',null,{exitCode:0});await f.send('ended');
+  assert.equal(f.player.state,'ended');
+  const closing=f.player.close();
+  await f.send('ended');
+  await f.send('snapshot',f.out.at(-1).message.requestId,{seq:1,snapshot:{schema:1,pilot:'demo',files:[]}});
+  assert.deepEqual(await closing,{closed:true});
+  assert.deepEqual(f.events.filter(e=>e.type==='ended').map(e=>[e.engine,e.exitCode]),[['ONS',0]]);
+});
+
+test('启动未完成时原生退出直接拒绝启动，不报正常结束',async t=>{
+  const f=await fixture(t);
+  await f.send('ended');
+  await tick();
+  assert.equal(f.player.state,'failed');
+  await assert.rejects(f.start,/ENGINE_EXIT_BEFORE_START/);
+  assert.equal(f.events.some(e=>e.type==='ended'),false);
+});
+
+test('同一失败按两个消费者分开通知，可以合并续载，完成后不再重复取',async t=>{
+  const f=await fixture(t,'background');
+  await f.send('started');await f.start;await tick();
+  const req=f.send('ons-resource',crypto.randomUUID());
+  await tick();f.finish(bytesOf('wrong'));await req;await tick();
+  assert.deepEqual(f.events.filter(e=>e.type==='error').map(e=>[e.scope,e.code,e.retryable]).sort(),[
+    ['background','OBJECT_INTEGRITY',true],['foreground','OBJECT_INTEGRITY',false]]);
+  assert.equal(f.player.state,'playing');
+  const resumes=Promise.all([f.player.resumePreload(),f.player.resumePreload()]);
+  await tick();assert.equal(f.requests(),2);
+  f.finish();await resumes;await f.player.resumePreload();assert.equal(f.requests(),2);
+  const closing=f.player.close();
+  await f.send('ended');
+  await f.send('snapshot',f.out.at(-1).message.requestId,{seq:1,snapshot:{schema:1,pilot:'demo',files:[]}});
+  assert.deepEqual(await closing,{closed:true});
+  assert.equal(f.events.some(e=>e.type==='ended'),false);
+});

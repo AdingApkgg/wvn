@@ -4,7 +4,7 @@ export {openReader,parseLaunch} from './resources.js';
 export {validateSnapshot,snapshotDigest,openLocalSaves} from './saves.js';
 export type * from './resources.js';
 export type * from './saves.js';
-export type PlayerState = 'idle'|'preparing'|'prepared'|'starting'|'playing'|'closing'|'failed'|'closed';
+export type PlayerState = 'idle'|'preparing'|'prepared'|'starting'|'playing'|'ended'|'closing'|'failed'|'closed';
 export interface PlayerOptions extends Source {
   policy:ReaderPolicy & {runtimeBase:string};
   cloud?:CloudPort;
@@ -13,6 +13,7 @@ export type PlayerEvent = Notice
   | {type:'state';state:PlayerState}
   /** 未完成的沙箱资源请求数，不含后台预载。 */
   | {type:'resource-activity';active:number}
+  | {type:'ended';engine:Exclude<Engine,'Tyrano'>;versionId:string;exitCode?:number}
   | {type:'started';engine:Engine;versionId:string}
   | {type:'conflict';target:'cloud';conflict:CloudConflict}
   | {type:'saved';target:'local'|'cloud';revisionId:string};
@@ -21,6 +22,7 @@ export interface Player {
   prepare(ref:VersionRef,signal?:AbortSignal):Promise<{engine:Engine;needsPlayerName:boolean;cloud?:SaveOutcome}>;
   start(input?:{playerName?:string}):Promise<void>;
   onEvent(callback:(event:PlayerEvent)=>void):()=>void;
+  resumePreload():Promise<void>;
   menu():void;
   flushSaves():Promise<SaveOutcome>;
   resolveCloud(conflict:CloudConflict,choice:'local'|'cloud'):Promise<SaveOutcome>;
