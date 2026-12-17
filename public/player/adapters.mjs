@@ -221,13 +221,13 @@ export function installTyranoAudioCompatibility(win,id,resolver){
    const selected=values.map(value=>selectTyranoAudioSource(value,resolver,probe));
    const changed=selected.some((value,index)=>value!==values[index]);
    const formats=selected.map(value=>{try{const row=resolver.row(value);return audioFormatForPath(row.path,row.contentType)}catch{return undefined}});
-   const resolvedFormats=formats.filter(Boolean);
+   // Howler 按下标配对 src 和 format。重复格式和未知项都必须保留原位置。
    const needsFormat=selected.some((value,index)=>{
     const fmt=formats[index];if(!fmt||typeof value!=='string')return false;
     const ext=/\.([a-z0-9]+)$/i.exec(value.split(/[?#]/)[0])?.[1]?.toLowerCase();
     return ext!==fmt;
-   })&&resolvedFormats.length;
-   if(changed||needsFormat)options={...options,src:Array.isArray(options.src)?selected:selected[0],...(needsFormat?{format:[...new Set(resolvedFormats)]}:{})};
+   });
+   if(changed||needsFormat)options={...options,src:Array.isArray(options.src)?selected:selected[0],...(needsFormat?{format:formats}:{})};
   }
   return Reflect.construct(Howl,[options,...args],new.target===CompatibleHowl?Howl:new.target);
  }

@@ -208,7 +208,7 @@ test('makeResourcePlan prioritizes core assets, then WebP/Opus, then large WebM 
  assert.deepEqual(plan.rows.map(r => r.paths[0]), ['script/main.js', 'cg/bg01.webp', 'voice/v01.opus', 'cg/bg02.webp', 'movie/op.webm']);
 });
 
-test('local-resources accepts equivalent Opus/WebM MIME, deduplicates concurrent prepare, revokes temp Blobs, and skips media inlining in workers', async () => {
+test('local-resources deduplicates prepare and keeps small worker media available for synchronous XHR', async () => {
  const entry = {id: 'test-game', versionId: '11111111-1111-4111-8111-111111111111'};
  const shaOpus = '1'.repeat(64), shaWebp = '2'.repeat(64), shaJs = '3'.repeat(64);
  const manifest = {
@@ -218,6 +218,7 @@ test('local-resources accepts equivalent Opus/WebM MIME, deduplicates concurrent
    {path: 'voice/a.opus', key: 'k1', sha256: shaOpus, bytes: 4, contentType: 'audio/ogg; codecs="opus"', url: `${casOrigin}/${shaOpus}.bin`},
    {path: 'img/a.webp', key: 'k2', sha256: shaWebp, bytes: 4, contentType: 'image/webp', url: `${casOrigin}/${shaWebp}.bin`},
    {path: 'worker.js', key: 'k3', sha256: shaJs, bytes: 5, contentType: 'text/javascript; charset=utf-8', url: `${casOrigin}/${shaJs}.bin`},
+   {path: 'big.webm', key: 'k4', sha256: '4'.repeat(64), bytes: 65537, contentType: 'video/webm', url: `${casOrigin}/${'4'.repeat(64)}.bin`},
   ],
   engineResources: {id: 'engine', files: []},
  };
@@ -263,7 +264,8 @@ test('local-resources accepts equivalent Opus/WebM MIME, deduplicates concurrent
  local.revokeURL(mappedURL);
  assert.deepEqual(revoked, [tempURL]);
 
- // Worker initialization inlines JS script, NOT small WebP/Opus media blobs.
+ // 同步读取不能等待端口，大文件仍走分块读取。
+ local.put({sha256: '4'.repeat(64), blob: new Blob([new Uint8Array(65537)], {type:'video/webm'})});
  local.put({sha256: shaWebp, blob: new Blob(['RIFF'], {type: 'image/webp'})});
  const posted = [];
  const fakeWorker = {postMessage(msg, transfer) { posted.push({msg, transfer}); }, terminate() {}, dispatchEvent() {}};
@@ -272,10 +274,18 @@ test('local-resources accepts equivalent Opus/WebM MIME, deduplicates concurrent
  await new Promise(r => setTimeout(r, 20));
  assert.equal(posted.length, 1);
  const inlinedUrls = posted[0].msg.config.inline.map(([u]) => u);
- assert.equal(inlinedUrls.length, 1);
- assert.equal(inlinedUrls[0], local.resolve('worker.js'));
- assert.equal(posted[0].transfer.length, 2); // port2 + 1 transferred ArrayBuffer
- local.close();
+ try {
+  assert.equal(inlinedUrls[0], local.resolve('worker.js'));
+  assert.deepEqual(new Set(inlinedUrls),new Set(['worker.js','voice/a.opus','img/a.webp'].map(p=>local.resolve(p))));
+  assert.equal(posted[0].transfer.length, 4);
+  const runtime = readFileSync(new URL('../public/player/local-worker.mjs',import.meta.url),'utf8').split('function startLocalWorker')[0];
+  const opened = [];
+  class XHR {open(...args){opened.push(args)}send(){}abort(){}setRequestHeader(){}getResponseHeader(){}getAllResponseHeaders(){}overrideMimeType(){}}
+  const self={fetch:()=>assert.fail('network disabled'),Request,Response,XMLHttpRequest:XHR};
+  vm.runInNewContext(runtime+';localWorkerRuntime(config,{},"n","p")',{self,config:posted[0].msg.config,Headers,URL,Map,Set,WeakMap,DOMException});
+  new self.XMLHttpRequest().open('GET','voice/a.opus',false);
+  assert.equal(opened[0][1],'data:,');
+ } finally {local.close();}
 });
 
 test('CSS image-set bare strings and url() rewrite WebP candidates without corrupting type() annotations', async () => {
@@ -701,6 +711,12 @@ test('Tyrano audio compatibility falls back on application/octet-stream and supp
  assert.deepEqual(seen[0].format, ['opus']);
  assert.deepEqual(seen[1].format, ['opus']);
  assert.deepEqual(seen[2].format, ['webm']);
+ const src=[shaOpus,shaOggOpus,shaBin,shaWeba].map(sha=>`${casOrigin}/${sha}.bin`);
+ new win.Howl({src});
+ assert.deepEqual(seen[3].format,['opus','opus',undefined,'webm']);
+ const explicit={src,format:['opus','opus','mp3','webm']};
+ new win.Howl(explicit);
+ assert.equal(seen[4],explicit);
 });
 
 test('CDN worker resists prototype property lookup for unusual file extensions', async () => {

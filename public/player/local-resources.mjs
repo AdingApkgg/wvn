@@ -1,6 +1,5 @@
 // 运行区只接收可信父页交来的已校验公共 Blob，不接触来源持久存储。
 const mime=value=>String(value??'').trim().toLowerCase().replace(/\s*;\s*/g,';').replace(/\s*=\s*/g,'=').replace(/="([^"\\;]*)"/g,(_,v)=>'='+v.trim().replace(/\s*,\s*/g,','));
-const mediaMime=value=>/^(?:image|audio|video)\//i.test(String(value??''));
 import {workerSource} from './local-worker.mjs';
 export function createLocalResources(resolver,initialFiles=[],{load,urls=globalThis.URL,fetcher=globalThis.fetch.bind(globalThis)}={}){
  const registered=new Map(),scoped=new Map(),bySha=new Map(),files=new Map(),mapped=new Map(),rowForURL=new Map(),owned=new Set(),bodies=new Map(),workerSpecs=new Map(),workers=new Map(),inFlight=new Map();let closed=false;
@@ -59,8 +58,8 @@ export function createLocalResources(resolver,initialFiles=[],{load,urls=globalT
  async function prepareWorkerConfig(config,state){
   const inline=[],transfer=[];
   const values=[...config.bodies].sort(([a],[b])=>a===config.source?-1:b===config.source?1:0);
-  // 跳过 image/audio/video 媒体内联，避免将大量 WebP/Opus/WebM 读入 Worker 堆内存；使用 Transferable 零拷贝发送脚本与小数据。
-  for(const [url,blob] of values){state.allowed.set(url,blob);if(!state.inlineKnown.has(url)&&blob.size<=state.inlineBudget&&(url===config.source||/javascript|ecmascript/.test(blob.type)||blob.size<=65536&&!mediaMime(blob.type))){state.inlineKnown.add(url);state.inlineBudget-=blob.size;try{const bytes=new Uint8Array(await blob.arrayBuffer());inline.push([url,bytes]);transfer.push(bytes.buffer)}catch(error){state.inlineKnown.delete(url);state.inlineBudget+=blob.size;throw error}}}
+  // 在运行区的 8 MiB 预算内保留小文件供同步 XHR 读取，大媒体继续使用端口分块读取。
+  for(const [url,blob] of values){state.allowed.set(url,blob);if(!state.inlineKnown.has(url)&&blob.size<=state.inlineBudget&&(url===config.source||/javascript|ecmascript/.test(blob.type)||blob.size<=65536)){state.inlineKnown.add(url);state.inlineBudget-=blob.size;try{const bytes=new Uint8Array(await blob.arrayBuffer());inline.push([url,bytes]);transfer.push(bytes.buffer)}catch(error){state.inlineKnown.delete(url);state.inlineBudget+=blob.size;throw error}}}
   return {config:{...config,bodies:undefined,files:values.map(([url,blob])=>[url,{size:blob.size,type:blob.type}]),inline},transfer};
  }
  async function updateWorker(state,sha256){
