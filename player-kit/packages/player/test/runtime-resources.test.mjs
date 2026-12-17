@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {collectCasCssResources} from '../runtime/player/cas-resources.mjs';
+import {collectCasCssResources,createCasResolver,rewriteCasCss,rewriteCasCssUrls} from '../runtime/player/cas-resources.mjs';
 import {installPreparedXHR,createDeferredResources} from '../runtime/player/cas-dom.mjs';
 import {createLocalResources} from '../runtime/player/local-resources.mjs';
+import {installResilientXHR} from '../runtime/player/resource-download.mjs';
 import {installTyranoResourcePreparation} from '../runtime/player/adapters.mjs';
 
 const origin='https://objects.wvn.invalid';
@@ -408,4 +409,87 @@ test('Tyrano 固定启动资源缺失登记时保持启动，不把可选探测�
   assert.equal(prepared.length,4);
   assert.deepEqual(failures,[]);
  }
+});
+
+class EventXHR {
+ constructor(){this.listeners=[];this.events=[];this.readyState=0;this.responseType='';this.timeout=0;this.status=0;this.withCredentials=false;this.sent=false}
+ addEventListener(type,fn,capture=false){this.listeners.push({type,fn,capture:!!capture})}
+ removeEventListener(type,fn,capture=false){const index=this.listeners.findIndex(item=>item.type===type&&item.fn===fn&&item.capture===!!capture);if(index>=0)this.listeners.splice(index,1)}
+ dispatchEvent(event){
+  event.target=this;event._stopped=false;event.stopImmediatePropagation=function(){this._stopped=true};event.stopPropagation=function(){};
+  const list=[...this.listeners].filter(item=>item.type===event.type).sort((a,b)=>Number(b.capture)-Number(a.capture));
+  for(const item of list){if(event._stopped)break;item.fn.call(this,event)}
+  return true;
+ }
+ open(method,url,async=true,...rest){this.events.push(['open',method,url]);this.readyState=1;this.responseType='';this.timeout=0;this.sent=false;this.url=url;this.method=method}
+ setRequestHeader(name,value){this.events.push(['header',name,value])}
+ send(body){
+  if(this.readyState!==1)throw new DOMException('The object is in an invalid state.','InvalidStateError');
+  this.sent=true;this.readyState=2;this.events.push(['send',this.url]);
+  queueMicrotask(()=>{
+   if(this.readyState===0)return;
+   this.dispatchEvent(new FakeEvent('loadstart'));this.dispatchEvent(new FakeEvent('progress'));
+   if(this.readyState===0)return;
+   this.status=200;this.response=new ArrayBuffer(2);this.readyState=4;
+   this.dispatchEvent(new FakeEvent('load'));this.dispatchEvent(new FakeEvent('loadend'));
+  });
+ }
+ abort(){this.events.push(['abort']);this.readyState=0;if(this.sent){this.sent=false;this.dispatchEvent(new FakeEvent('abort'));this.dispatchEvent(new FakeEvent('loadend'))}}
+}
+class FakeEvent { constructor(type){this.type=type;this.defaultPrevented=false} stopImmediatePropagation(){this._stopped=true} stopPropagation(){} }
+const eventWin=()=>({XMLHttpRequest:class extends EventXHR{},AbortController,DOMException,Event:FakeEvent});
+
+test('准备阶段超过原生 XHR 空闲时限时不误触发 abort，准备完成后正常发送',async ()=>{
+ const win=eventWin();let release;const gate=new Promise(resolve=>{release=resolve});let prepares=0;
+ assert.equal(installPreparedXHR(win,{resolve:value=>value,prepare:async()=>{prepares++;await gate},has:()=>false,timeoutMs:0}),true);
+ installResilientXHR(win,()=>true,{idleMs:20,retries:1});
+ const xhr=new win.XMLHttpRequest(),seen=[];
+ xhr.addEventListener('load',()=>seen.push('load'));xhr.addEventListener('error',()=>seen.push('error'));xhr.addEventListener('abort',()=>seen.push('abort'));
+ xhr.open('GET','resource.bin',true);xhr.responseType='arraybuffer';xhr.send(null);
+ await new Promise(resolve=>setTimeout(resolve,50));
+ assert.equal(prepares,1);
+ assert.equal(xhr.events.some(event=>event[0]==='send'),false);
+ assert.equal(xhr.events.some(event=>event[0]==='abort'),false);
+ release();await flush();await new Promise(resolve=>setTimeout(resolve,5));
+ assert.equal(xhr.events.some(event=>event[0]==='send'),true);
+ assert.deepEqual(seen,['load']);
+});
+
+test('准备阶段取消或自身超时会结算 XHR 事件',async ()=>{
+ const cancelled=eventWin();installPreparedXHR(cancelled,{resolve:value=>value,prepare:()=>new Promise(()=>{}),has:()=>false,timeoutMs:0});
+ const aborted=new cancelled.XMLHttpRequest(),abortEvents=[];
+ aborted.addEventListener('abort',()=>abortEvents.push('abort'));aborted.addEventListener('loadend',()=>abortEvents.push('loadend'));
+ aborted.open('GET','slow.bin',true);aborted.send(null);aborted.abort();
+ assert.deepEqual(abortEvents,['abort','loadend']);
+
+ const timed=eventWin();installPreparedXHR(timed,{resolve:value=>value,prepare:()=>new Promise(()=>{}),has:()=>false,timeoutMs:15});
+ const slow=new timed.XMLHttpRequest(),timeoutEvents=[];
+ slow.addEventListener('timeout',()=>timeoutEvents.push('timeout'));slow.addEventListener('loadend',()=>timeoutEvents.push('loadend'));
+ slow.open('GET','slow.bin',true);slow.send(null);
+ await new Promise(resolve=>setTimeout(resolve,40));
+ assert.deepEqual(timeoutEvents,['timeout','loadend']);
+});
+
+test('样式表相对路径按样式表目录解析，不被根目录同名资源遮蔽',async ()=>{
+ const sha=value=>value.repeat(64);
+ const manifest={schema:1,delivery:'cas',pilot:'demo',versionId:'legacy-'+'a'.repeat(24),inventorySha256:sha('1'),resourceOrigin:origin,
+  engineResources:{id:'engine',files:[]},resources:[
+   {path:'images/button.png',key:'root-img',sha256:sha('2'),url:origin+'/'+sha('2')+'.bin',bytes:10,contentType:'image/png'},
+   {path:'tyrano/images/button.png',key:'nested-img',sha256:sha('3'),url:origin+'/'+sha('3')+'.bin',bytes:11,contentType:'image/png'},
+   {path:'imports/a.css',key:'root-css',sha256:sha('4'),url:origin+'/'+sha('4')+'.bin',bytes:12,contentType:'text/css'},
+   {path:'tyrano/imports/a.css',key:'nested-css',sha256:sha('5'),url:origin+'/'+sha('5')+'.bin',bytes:13,contentType:'text/css'},
+  ]};
+ const resolver=createCasResolver(manifest,{id:'demo',versionId:manifest.versionId},{mainOrigin:'https://host.example'});
+ assert.equal(resolver.path('images/button.png','tyrano/menu.css'),'tyrano/images/button.png');
+ assert.equal(resolver.path('images/button.png'),'images/button.png');
+ assert.match(resolver.url('images/button.png','tyrano/menu.css'),new RegExp(sha('3')));
+ assert.match(resolver.url('images/button.png'),new RegExp(sha('2')));
+ const rewritten=rewriteCasCssUrls('a{background:url(images/button.png)}','tyrano/menu.css',resolver);
+ assert.match(rewritten,new RegExp(sha('3')));
+ assert.doesNotMatch(rewritten,new RegExp(sha('2')));
+ assert.equal(resolver.row('imports/a.css','tyrano/menu.css').path,'tyrano/imports/a.css');
+ let importedPath;
+ const css=await rewriteCasCss('@import "imports/a.css";','tyrano/menu.css',resolver,async path=>{importedPath=path;return '.x{color:red}'});
+ assert.equal(importedPath,'tyrano/imports/a.css');
+ assert.match(css,/\.x\{color:red\}/);
 });

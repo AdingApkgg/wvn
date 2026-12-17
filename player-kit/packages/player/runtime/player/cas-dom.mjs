@@ -12,21 +12,27 @@ export async function warmCasFonts(fonts,names,signal){
 const preparedXHR=new WeakMap();
 // 异步 XHR 的 open 仍同步建立原生状态，send 在公共资源准备完成后再以本机 Blob 地址重开。
 // 保留原请求头、responseType、timeout、取消与事件；同步请求和非 GET/HEAD 原样通过。
-export function installPreparedXHR(win,{resolve,prepare,has}={}){
+export function installPreparedXHR(win,{resolve,prepare,has,timeoutMs=180000}={}){
  const XHR=win.XMLHttpRequest,proto=XHR?.prototype;
  if(!proto||typeof resolve!=='function')return false;
  const existing=preparedXHR.get(proto);
- if(existing){Object.assign(existing,{resolve,prepare,has});return true}
- const config={resolve,prepare,has};preparedXHR.set(proto,config);
+ if(existing){Object.assign(existing,{resolve,prepare,has,timeoutMs});return true}
+ const config={resolve,prepare,has,timeoutMs};preparedXHR.set(proto,config);
  const open=proto.open,send=proto.send,setHeader=proto.setRequestHeader,abort=proto.abort,states=new WeakMap();
+ const EventCtor=win.Event??Event;
+ const notify=(xhr,type)=>{
+  if(typeof xhr.dispatchEvent!=='function')return;
+  try{xhr.dispatchEvent(new EventCtor(type));xhr.dispatchEvent(new EventCtor('loadend'))}catch{}
+ };
+ const clear=(state)=>{if(state?.timer!==undefined){clearTimeout(state.timer);state.timer=undefined}};
  const needs=(text,mapped,method,isAsync)=>{
   if(!isAsync||typeof config.prepare!=='function'||!['GET','HEAD'].includes(String(method).toUpperCase()))return false;
   if(!mapped||/^(?:data:|blob:|#)/i.test(mapped))return false;
   try{return typeof config.has==='function'? !config.has(text) : true}catch{return true}
  };
  proto.open=function(method,url,async=true,...rest){
-  const previous=states.get(this);previous?.controller?.abort();
-  const mapped=config.resolve(url),isAsync=!!async,state={method,url,async:isAsync,rest,mapped,headers:[],controller:null,pending:false,sent:false};
+  const previous=states.get(this);clear(previous);previous?.controller?.abort();
+  const mapped=config.resolve(url),isAsync=!!async,state={method,url,async:isAsync,rest,mapped,headers:[],controller:null,pending:false,sent:false,timer:undefined};
   state.pending=needs(String(url),mapped,method,isAsync);states.set(this,state);
   return open.call(this,method,mapped,isAsync,...rest);
  };
@@ -42,8 +48,16 @@ export function installPreparedXHR(win,{resolve,prepare,has}={}){
   if(!state||!state.pending)return send.call(this,body);
   if(state.sent)throw new (win.DOMException??DOMException)('The object is in an invalid state.','InvalidStateError');
   state.sent=true;const controller=new (win.AbortController??AbortController)();state.controller=controller;
-  const signal=controller.signal;
+  const signal=controller.signal,timeout=Number(config.timeoutMs);
+  if(Number.isFinite(timeout)&&timeout>0){state.timer=setTimeout(()=>{
+   if(states.get(this)!==state||!state.pending||signal.aborted)return;
+   state.pending=false;state.timer=undefined;
+   controller.abort(new (win.DOMException??DOMException)('The operation timed out.','TimeoutError'));
+   try{abort.call(this)}catch{}
+   notify(this,'timeout');
+  },timeout);state.timer?.unref?.()}
   Promise.resolve().then(()=>{signal.throwIfAborted();return config.prepare(state.url,signal)}).then(()=>{
+   clear(state);
    if(signal.aborted||states.get(this)!==state)return;
    try{
     const target=config.resolve(state.url),responseType=this.responseType,timeout=this.timeout;
@@ -53,13 +67,17 @@ export function installPreparedXHR(win,{resolve,prepare,has}={}){
    }catch{state.pending=false;try{send.call(this,body)}catch{};return}
    state.pending=false;try{send.call(this,body)}catch{}
   },()=>{
+   clear(state);
    if(signal.aborted||states.get(this)!==state)return;
    state.pending=false;send.call(this,body);
   }).catch(()=>{});
  };
  proto.abort=function(){
-  const state=states.get(this);if(state){state.pending=false;state.controller?.abort()}
-  return abort.call(this);
+  const state=states.get(this);let pending=false;
+  if(state){clear(state);pending=state.pending;state.pending=false;state.controller?.abort()}
+  const result=abort.call(this);
+  if(pending)notify(this,'abort');
+  return result;
  };
  return true;
 }

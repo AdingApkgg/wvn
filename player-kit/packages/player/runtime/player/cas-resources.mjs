@@ -18,7 +18,7 @@ export function createCasResolver(manifest,entry,{mainOrigin,sharedEngine=true}=
  function path(value,relative='index.html'){
   const literal=files.get(value);if(literal&&isAuditedLegacyAudioResource(entry,literal))return value;
   if(typeof value!=='string'||/[\u0000-\u001f\u007f\\]/.test(value))throw Error('Invalid resource URL');
-  if(!urlSpecial.test(value)&&!value.startsWith('/')&&(files.has(value)||engines.has(value)))return value;
+  if(relative==='index.html'&&!urlSpecial.test(value)&&!value.startsWith('/')&&(files.has(value)||engines.has(value)))return value;
   const url=new URL(value,relative==='index.html'?base+'index.html':new URL(relative.split('/').map(encodeURIComponent).join('/'),base));
   if(url.username||url.password||![casOrigin,mainOrigin].includes(url.origin))throw Error('Untrusted resource URL');
   if(urls.has(url.origin+url.pathname)&&!url.search)return urls.get(url.origin+url.pathname).path;
@@ -30,9 +30,9 @@ export function createCasResolver(manifest,entry,{mainOrigin,sharedEngine=true}=
   const decoded=decodeURIComponent(encoded);if(!validPath(decoded)&&!isAuditedLegacyAudioResource(entry,files.get(decoded)))throw Error('Invalid resource path');return decoded;
  }
  function row(value,relative){const name=path(String(value),relative),result=(sharedEngine?engines.get(name):undefined)??files.get(name);if(!result)throw Error('Unregistered resource: '+name);return result;}
- function url(value,relative){
+ function url(value,relative='index.html'){
   const text=String(value);if(!text)return text;if(/^(?:data:|blob:)/i.test(text)||text.startsWith('#'))return text;
-  if(!urlSpecial.test(text)&&!text.startsWith('/')){const file=(sharedEngine?engines.get(text):undefined)??files.get(text);if(file)return file.url}
+  if(relative==='index.html'&&!urlSpecial.test(text)&&!text.startsWith('/')){const file=(sharedEngine?engines.get(text):undefined)??files.get(text);if(file)return file.url}
   const direct=new URL(text,base);if(urls.has(direct.href))return direct.href;
   return row(text,relative).url;
  }
