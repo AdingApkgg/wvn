@@ -60,7 +60,7 @@ addEventListener('message',async function initialize(event){
     const assetOrigin=runtimeResourceOrigin(document.baseURI,entry,origin);
     if(assetOrigin==='https://wvn-s3-zi0.saop.cc'&&!init.casManifest)throw Error('CAS resource manifest required');
     let cas=init.casManifest?createCasResolver(init.casManifest,entry,{mainOrigin:origin,sharedEngine:entry.runtimeKind!=='RenPy'||!!init.engineRelease}):null;
-    if(cas&&cacheEnabled){if(!Array.isArray(init.resourceFiles))throw Error('Invalid local resource initialization');const {createLocalResources}=await import('./local-resources.mjs');if(cacheInitError)throw cacheInitError;const core=cas;let effective=core;const delegate={...core,row:(...args)=>effective.row(...args)};localResources=createLocalResources(delegate,[...init.resourceFiles,...pendingCacheFiles],{load:resourcePort?(sha,signal)=>resourcePort.read(sha,{signal}):undefined});pendingCacheFiles.length=0;const create=localResources.createURL;window.URL.createObjectURL=create;addEventListener('pagehide',()=>{cacheClosed=true;pendingCacheFiles.length=0;resourcePort?.close();localResources.close()},{once:true});cas={...core,url:localResources.resolve,fetch:localResources.fetch,path:localResources.path,logical:localResources.logical,workerURL:localResources.workerURL,attachWorker:localResources.attachWorker,detachWorker:localResources.detachWorker};
+    if(cas&&cacheEnabled){if(!Array.isArray(init.resourceFiles))throw Error('Invalid local resource initialization');const {createLocalResources}=await import('./local-resources.mjs');if(cacheInitError)throw cacheInitError;const core=cas;let effective=core;const delegate={...core,row:(...args)=>effective.row(...args)};localResources=createLocalResources(delegate,[...init.resourceFiles,...pendingCacheFiles],{load:resourcePort?(sha,signal)=>resourcePort.read(sha,{signal}):undefined});pendingCacheFiles.length=0;window.URL.createObjectURL=localResources.createURL;window.URL.revokeObjectURL=localResources.revokeURL;addEventListener('pagehide',()=>{cacheClosed=true;pendingCacheFiles.length=0;resourcePort?.close();localResources.close()},{once:true});cas={...core,url:localResources.resolve,fetch:localResources.fetch,path:localResources.path,logical:localResources.logical,workerURL:localResources.workerURL,attachWorker:localResources.attachWorker,detachWorker:localResources.detachWorker};
       if(entry.sourceImport==='webgal-20261027'){effective=await prepareWebgalResolver(core,{fetcher:localResources.fetch});cas={...effective,url:localResources.resolve,fetch:localResources.fetch,path:localResources.path,logical:localResources.logical,workerURL:localResources.workerURL,attachWorker:localResources.attachWorker,detachWorker:localResources.detachWorker};}
     }
     if(entry.sourceImport==='webgal-20261027'){
@@ -68,9 +68,9 @@ addEventListener('message',async function initialize(event){
       if(!localResources){const manifestResolver=cas;cas=await prepareWebgalResolver(cas,{fetcher:createResilientFetch({fetcher:fetch.bind(window),allowed:value=>{try{return !!manifestResolver.row(String(value))}catch{return false}}})});}
       installWebgalShaderCompatibility(window,entry);
     }
-    // 原版RenPy的载入图由还原HTML直接创建；先准备登记的小图，避免原生Image绕过按需缓存。
-    if(localResources&&entry.runtimeKind==='RenPy'&&cas.files.has('web-presplash.jpg'))await localResources.prepare('web-presplash.jpg');
-    const browser=cas?installCasBrowser(window,cas,{prepareScript:localResources?.prepare,prepareFont:localResources?.prepare,prepareResource:entry.runtimeKind==='Tyrano'?localResources?.prepare:undefined,clearRenpyVideoSources:entry.runtimeKind==='RenPy'}):null;
+    // 原版RenPy的载入图由还原HTML直接创建；先准备登记的 WebP/JPG/PNG 小图，避免原生Image绕过按需缓存。
+    if(localResources&&entry.runtimeKind==='RenPy')for(const splash of ['web-presplash.webp','web-presplash.jpg','web-presplash.png'])if(cas.files.has(splash))await localResources.prepare(splash);
+    const browser=cas?installCasBrowser(window,cas,{prepareScript:localResources?.prepare,prepareFont:localResources?.prepare,prepareResource:entry.runtimeKind==='Tyrano'?localResources?.prepare:undefined,clearRenpyVideoSources:['RenPy','Artemis','Tyrano'].includes(entry.runtimeKind)}):null;
     if(browser)await browser.restoreDocument();
     const memory=createMemoryStorage(()=>{if(entry.runtimeKind==='Tyrano')queueMicrotask(()=>{if(!failed)void persist(storageSnapshot(memory)).catch(()=>{})})});
     if(entry.runtimeKind==='Tyrano'){restoreStorage(memory,snapshot.files);capture=()=>storageSnapshot(memory)}
@@ -135,7 +135,7 @@ addEventListener('message',async function initialize(event){
     }
     browser?.scriptPreloads.close();
     const prepareTyranoResources=({startup=false}={})=>{if(!localResources)return;const audio=new Audio();return installTyranoResourcePreparation(window,id,source=>localResources.prepare(selectTyranoAudioSource(source,cas,type=>audio.canPlayType(type))),error=>{resources.begin().end(true);loading.fail(error.message);status('资源读取失败：'+error.message)},{startup,prepareMarkup:browser.prepareMarkupResources})};
-    if(entry.runtimeKind==='Tyrano'){installTyranoLoadCompatibility(window,id);if(localResources){installTyranoLayerSerialization(window,browser.serializeMarkup);installTyranoAudioCompatibility(window,id,cas);await prepareTyranoResources({startup:true})}delete document.readyState;document.dispatchEvent(new Event('DOMContentLoaded'));}
+    if(entry.runtimeKind==='Tyrano'){installTyranoLoadCompatibility(window,id);if(cas)installTyranoAudioCompatibility(window,id,cas);if(localResources){installTyranoLayerSerialization(window,browser.serializeMarkup);await prepareTyranoResources({startup:true})}delete document.readyState;document.dispatchEvent(new Event('DOMContentLoaded'));}
     // Tyrano entry handlers were declared after the inert document finished.
     if(typeof window.onload==='function')window.onload(new Event('load'));
     loading.phase('initializing');status('正在准备游戏；较大的作品可能需要数分钟');

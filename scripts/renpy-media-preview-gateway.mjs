@@ -5,7 +5,13 @@ import {pipeline} from 'node:stream';
 import {pathToFileURL} from 'node:url';
 
 const previewPorts={'renpy-v50789-1':18575,'renpy-v7738-1':18577};
-const digest=file=>createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+// 分块流式计算启动摘要，避免将大型 game.zip 整包读入内存。
+function digest(file){
+ const hash=createHash('sha256'),buffer=Buffer.allocUnsafe(256*1024),fd=fs.openSync(file,'r');
+ try{for(;;){const read=fs.readSync(fd,buffer,0,buffer.length,null);if(!read)break;hash.update(buffer.subarray(0,read));}}
+ finally{fs.closeSync(fd);}
+ return hash.digest('hex');
+}
 // 独立预览入口：只替换已校验的游戏包副本，未登记的资源路径全部关闭。
 export function createMediaPreviewGateway(receipt){
  if(receipt.schema!==1||!Object.hasOwn(previewPorts,receipt.player)||!receipt.originalArchiveUnchanged)throw Error('Invalid media receipt');
@@ -17,7 +23,7 @@ export function createMediaPreviewGateway(receipt){
  return http.createServer((req,res)=>{
   if(!['GET','HEAD'].includes(req.method)){res.writeHead(405).end();return}
   let url,decoded;try{url=new URL(req.url,'http://preview.invalid');decoded=decodeURIComponent(url.pathname)}catch{res.writeHead(400).end();return}
-  if(!/^\/__(ons|player)\/(runtime|manifest|data|engine|resource)\//.test(url.pathname)||/[\\%\u0000-\u001f]/.test(decoded)||decoded.split('/').some(p=>p==='.'||p==='..'||p.startsWith('.')&&!/^\.[^.]+\.ogg$/i.test(p))){res.writeHead(404).end();return}
+  if(!/^\/__(ons|player)\/(runtime|manifest|data|engine|resource)\//.test(url.pathname)||/[\\%\u0000-\u001f]/.test(decoded)||decoded.split('/').some(p=>p==='.'||p==='..'||p.startsWith('.')&&!/^\.[^.]+\.(?:ogg|opus)$/i.test(p))){res.writeHead(404).end();return}
   if(url.pathname===archivePath){
    const headers={'content-type':'application/zip','accept-ranges':'bytes','cache-control':'no-store','etag':etag,'access-control-allow-origin':'*','cross-origin-resource-policy':'cross-origin','x-content-type-options':'nosniff'};
    if(req.headers['if-none-match']===etag){res.writeHead(304,headers).end();return}

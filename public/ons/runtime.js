@@ -81,7 +81,7 @@ addEventListener("resize", () => scale_full(document.getElementById("canvas"), g
           if(!Array.isArray(init.resourceFiles))throw Error('Invalid local resource initialization');
           const {createLocalResources}=await import(origin+'/player/local-resources.mjs'),{installCasBrowser}=await import(origin+'/player/cas-dom.mjs');
           if(cacheInitError)throw cacheInitError;localResources=createLocalResources(cas,[...init.resourceFiles,...pendingCacheFiles],{load:resourcePort?(sha,signal)=>resourcePort.read(sha,{signal}):undefined});pendingCacheFiles.length=0;cas={...cas,url:localResources.resolve,fetch:localResources.fetch,path:localResources.path,logical:localResources.logical,workerURL:localResources.workerURL,attachWorker:localResources.attachWorker,detachWorker:localResources.detachWorker};
-          URL.createObjectURL=localResources.createURL;installCasBrowser(window,cas);addEventListener('pagehide',()=>{cacheClosed=true;pendingCacheFiles.length=0;resourcePort?.close();localResources.close()},{once:true});
+          URL.createObjectURL=localResources.createURL;URL.revokeObjectURL=localResources.revokeURL;installCasBrowser(window,cas);addEventListener('pagehide',()=>{cacheClosed=true;pendingCacheFiles.length=0;resourcePort?.close();localResources.close()},{once:true});
         }
       }
       const restored = validateSnapshot(init.snapshot, pilot);
@@ -99,7 +99,18 @@ addEventListener("resize", () => scale_full(document.getElementById("canvas"), g
       let wasmBytes=localResources?.has("onsyuri.wasm")?new Uint8Array(await(await localResources.fetch("onsyuri.wasm")).arrayBuffer()):resourceClient?await resourceClient.read("engine:wasm"):null;
       if(!wasmBytes){const wasm=await fetch(cas?cas.url("onsyuri.wasm"):engine+"onsyuri.wasm",{credentials:"omit"});if(!wasm.ok)throw Error("共享引擎校验失败");wasmBytes=await readResourceBytes(wasm);}
       const bootstrap=new Map(),restoredSettings=restored.files.find(file=>file.path.toLowerCase()==="envdata");
-      if(resourceClient)await Promise.all(g_onsyuri_index.files.filter(f=>(!f.lazyload||f.path.toLowerCase()==="envdata")&&!(f.path.toLowerCase()==="envdata"&&restoredSettings)).map(async f=>{let bytes=localResources?.has(f.url)?new Uint8Array(await(await localResources.fetch(f.url)).arrayBuffer()):await resourceClient.read("game:"+f.path);if(!bytes){const response=await fetch(new URL(f.url,origin).href,{credentials:"omit"});if(!response.ok)throw Error("资源读取失败");bytes=await readResourceBytes(response)}bootstrap.set(f.path,bytes)}));
+      if(resourceClient){
+        const queue=g_onsyuri_index.files.filter(f=>(!f.lazyload||f.path.toLowerCase()==="envdata")&&!(f.path.toLowerCase()==="envdata"&&restoredSettings));
+        let cursor=0;
+        await Promise.all(Array.from({length:Math.min(4,queue.length)},async()=>{
+          while(cursor<queue.length){
+            const f=queue[cursor++];
+            let bytes=localResources?.has(f.url)?new Uint8Array(await(await localResources.fetch(f.url)).arrayBuffer()):await resourceClient.read("game:"+f.path);
+            if(!bytes){const response=await fetch(new URL(f.url,origin).href,{credentials:"omit"});if(!response.ok)throw Error("资源读取失败");bytes=await readResourceBytes(response)}
+            bootstrap.set(f.path,bytes);
+          }
+        }));
+      }
       await new Promise((resolve, reject) => {
         const script = document.createElement("script"); script.src = cas?cas.url("onsyuri.js"):engine + "onsyuri.js";
         script.crossOrigin = "anonymous"; script.integrity = scriptHash?"sha256-"+btoa(String.fromCharCode(...scriptHash.match(/../g).map(byte=>parseInt(byte,16)))):"sha256-M07jIknc5sjWzffgxraOcEEpxY76lJM2yPrRR0KogsE=";

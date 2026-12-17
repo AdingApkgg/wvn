@@ -132,7 +132,7 @@ export function observeResourceRequests(win,startup,classify,resources,activity=
   }
   elements.get(element)?.();const item=begin(url);if(!item)return;
   const success=()=>{item.end();remove()},failure=()=>{item.end(true);remove()};
-  const names=media?['loadeddata','canplay','playing','emptied','abort']:['load','abort'];
+  const names=media?(element.preload==='metadata'?['loadedmetadata','loadeddata','canplay','playing','emptied','abort']:['loadeddata','canplay','playing','emptied','abort']):['load','abort'];
   const remove=()=>{for(const name of names)element.removeEventListener(name,success);element.removeEventListener('error',failure);cleanups.delete(remove);elements.delete(element)};
   for(const name of names)element.addEventListener(name,success);element.addEventListener('error',failure);elements.set(element,()=>{item.end();remove()});cleanups.add(remove);
  }

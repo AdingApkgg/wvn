@@ -23,7 +23,7 @@ export function previewResourceProjections(document:unknown,deployment:string):M
 export function isPublicGamePath(path: string) {
   let decoded: string;
   try { decoded = decodeURIComponent(path); } catch { return false; }
-  if (/[\\%\u0000-\u001f]/.test(decoded) || decoded.split('/').some((p, i, parts) => p === '..' || p === '.' || (p.startsWith('.') && !(i === parts.length - 1 && /^\.[^.]+\.ogg$/i.test(p)))) || /\.(?:env|db|sqlite|exe|py|ps1)$/i.test(decoded)) return false;
+  if (/[\\%\u0000-\u001f]/.test(decoded) || decoded.split('/').some((p, i, parts) => p === '..' || p === '.' || (p.startsWith('.') && !(i === parts.length - 1 && /^\.[^.]+\.(?:ogg|opus)$/i.test(p)))) || /\.(?:env|db|sqlite|exe|py|ps1)$/i.test(decoded)) return false;
   const ons = /^\/__ons\/(runtime|manifest|data)\/([^/]+)(\/.*)?$/.exec(path);
   if (ons) return pilots.some(p => p.id === ons[2]) && (ons[1] === 'data' ? !!ons[3] && ons[3].length > 1 : !ons[3]);
   if (path === `/__ons/engine/${engineHash}/onsyuri.js` || path === `/__ons/engine/${engineHash}/onsyuri.wasm`) return true;

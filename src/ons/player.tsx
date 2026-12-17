@@ -73,7 +73,14 @@ export function OnsPlayer({ pilot, workUrl, cloud = false, resourceCacheOrigin=n
   }
   const channel = useRef<{ port: MessagePort; nonce: string; seq: number; writing: boolean;started:boolean;resourceReady?:boolean;dispose:()=>void;cache?:ResourceSession } | null>(null);
   const pending = useRef(new Map<string, { resolve: (value: { snapshot: Snapshot; saved: boolean }) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }>());
-  const downloads=useResourceDownloads({origin:pilot.resourceDelivery==='cas'?resourceCacheOrigin:null,pilot,releaseId,onFile:file=>{const c=channel.current;if(c?.resourceReady)c.port.postMessage({type:'cache-files',pilot:pilot.id,nonce:c.nonce,files:[file]})}});
+  const cacheFileQueue = useRef<{ files: Array<{ sha256: string; blob: Blob }>; timer: ReturnType<typeof setTimeout> | null }>({ files: [], timer: null });
+  const clearCacheFileQueue = () => { const q = cacheFileQueue.current; if (q.timer) { clearTimeout(q.timer); q.timer = null; } q.files.length = 0; };
+  const flushCacheFiles = () => {
+    const q = cacheFileQueue.current; if (q.timer) { clearTimeout(q.timer); q.timer = null; }
+    const c = channel.current; if (!c?.resourceReady || !q.files.length) { q.files.length = 0; return; }
+    while (q.files.length) c.port.postMessage({ type: 'cache-files', pilot: pilot.id, nonce: c.nonce, files: q.files.splice(0, 64) });
+  };
+  const downloads=useResourceDownloads({origin:pilot.resourceDelivery==='cas'?resourceCacheOrigin:null,pilot,releaseId,onFile:file=>{const c=channel.current;if(!c?.resourceReady)return;const q=cacheFileQueue.current;q.files.push(file);if(q.files.length>=64)flushCacheFiles();else if(!q.timer)q.timer=setTimeout(flushCacheFiles,16)}});
   useEffect(()=>{if(downloads.problem||error){setToolsOpen(true);setControlsVisible(true)}},[downloads.problem,error]);
   useEffect(()=>{if(downloads.notice)setControlsVisible(true)},[downloads.notice]);
   const active = useRef(true);
@@ -111,7 +118,7 @@ export function OnsPlayer({ pilot, workUrl, cloud = false, resourceCacheOrigin=n
       setReady(true); setStatus("本机存档已就绪");
     })().catch(e => { if (active.current) setError(e.message || "本机存档不可用"); });
     return () => {
-      active.current = false; channel.current?.dispose(); channel.current = null;
+      active.current = false; clearCacheFileQueue(); channel.current?.dispose(); channel.current = null;
       for (const request of pending.current.values()) { clearTimeout(request.timer); request.reject(Error("播放器已关闭")); }
       pending.current.clear(); instance?.close();
     };
@@ -160,7 +167,7 @@ export function OnsPlayer({ pilot, workUrl, cloud = false, resourceCacheOrigin=n
     channel.current?.dispose();
     const ports = new MessageChannel(), nonce = crypto.randomUUID();
     const controller=new AbortController();let cache:ResourceSession|undefined,resourceStore:ResourceStore|null=null;
-    const connection:{port:MessagePort;nonce:string;seq:number;writing:boolean;started:boolean;resourceReady?:boolean;dispose:()=>void;cache?:ResourceSession}={port:ports.port1,nonce,seq:0,writing:false,started:false,dispose(){controller.abort();if(downloads.enabled)void downloads.cancel();cache?.close();resourceStore?.close();ports.port1.close()}};channel.current=connection;
+    const connection:{port:MessagePort;nonce:string;seq:number;writing:boolean;started:boolean;resourceReady?:boolean;dispose:()=>void;cache?:ResourceSession}={port:ports.port1,nonce,seq:0,writing:false,started:false,dispose(){clearCacheFileQueue();controller.abort();if(downloads.enabled)void downloads.cancel();cache?.close();resourceStore?.close();ports.port1.close()}};channel.current=connection;
     const isCurrent=()=>active.current&&runningNow.current&&!bootstrapExpired.current&&startupAttempt.current===attempt&&frame.current===target&&target.contentWindow===targetWindow&&channel.current===connection&&!controller.signal.aborted;
     const resourceRequests=new Map<string,AbortController>();
     const requests=new Map<string,AbortController>(),resourceQueue:{requestId:string;key:string;controller:AbortController;detach:()=>void}[]=[];let fetching=0;

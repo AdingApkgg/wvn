@@ -28,16 +28,19 @@ export function prepareRenpyVideoMetadata(c,p,element,signal){
  });
 }
 export function prepareRenpyVideoRuntime(module,{id,prepare,has=()=>false,onFailure=()=>{}}={}){
- if(id!=='renpy-v14240-2'||typeof prepare!=='function'||videoModules.has(module))return false;
+ if(!id?.startsWith('renpy-')||typeof prepare!=='function'||videoModules.has(module))return false;
+ const strict=id==='renpy-v14240-2';
  const FS=module.FS??globalThis.FS,path='/renpy/common/_audio.js';
- if(!FS?.readFile||!FS?.writeFile)throw Error('RenPy video runtime filesystem is unavailable');
- const source=FS.readFile(path,{encoding:'utf8'}),head='let video_start = (c) => {',nativeHead='let wvn_native_video_start = (c) => {',next='let video_pause = (c) => {',bridge='let video_start = (c) => Module.wvnStartVideo(c, wvn_native_video_start);';
+ if(!FS?.readFile||!FS?.writeFile){if(strict)throw Error('RenPy video runtime filesystem is unavailable');return false}
+ let source;try{source=FS.readFile(path,{encoding:'utf8'})}catch(error){if(strict)throw error;return false}
+ const head='let video_start = (c) => {',nativeHead='let wvn_native_video_start = (c) => {',next='let video_pause = (c) => {',bridge='let video_start = (c) => Module.wvnStartVideo(c, wvn_native_video_start);';
  const count=part=>source.split(part).length-1,patched=source.includes(videoMarker),cancelPatched=source.includes(videoCancelMarker),stopHead='let video_stop = (c) => {',stopBridge=stopHead+'\n    Module.wvnCancelVideo(c);',fadePatched=source.includes(videoFadeMarker),fadeHead='    if (c.playing == null || c.playing.started == null) {',fadeBridge=fadeHead+'\n        Module.wvnCancelVideo(c);';
- if(patched?count(nativeHead)!==1||count(bridge)!==1||count(next)!==1:count(head)!==1||count(next)!==1||count('c.video_el.src = p.url;')!==1||count('p.started = c.video_el.currentTime;')!==1)throw Error('RenPy native video source shape differs');
- if(count(stopHead)!==1||(cancelPatched?count(stopBridge)!==1:source.includes('Module.wvnCancelVideo(')))throw Error('RenPy native video stop source shape differs');
- if(count(fadeHead)!==1||fadePatched&&count(fadeBridge)!==1)throw Error('RenPy native video fadeout source shape differs');
+ const failShape=message=>{if(strict)throw Error(message);return false};
+ if(patched?count(nativeHead)!==1||count(bridge)!==1||count(next)!==1:count(head)!==1||count(next)!==1||count('c.video_el.src = p.url;')!==1||count('p.started = c.video_el.currentTime;')!==1)return failShape('RenPy native video source shape differs');
+ if(count(stopHead)!==1||(cancelPatched?count(stopBridge)!==1:source.includes('Module.wvnCancelVideo(')))return failShape('RenPy native video stop source shape differs');
+ if(count(fadeHead)!==1||fadePatched&&count(fadeBridge)!==1)return failShape('RenPy native video fadeout source shape differs');
  const metadataPatched=source.includes(videoMetadataMarker),sourceLine='c.video_el.src = p.url;',preparedLine='Module.wvnUsePreparedVideoSource(c.video_el, p.url);';
- if(metadataPatched?count(preparedLine)!==1||count(sourceLine)!==0:count(sourceLine)!==1||count(preparedLine)!==0)throw Error('RenPy native video metadata source shape differs');
+ if(metadataPatched?count(preparedLine)!==1||count(sourceLine)!==0:count(sourceLine)!==1||count(preparedLine)!==0)return failShape('RenPy native video metadata source shape differs');
  const pending=new WeakMap(),primed=new WeakMap();
  Object.defineProperties(module,{wvnStartVideo:{value(c,nativeStart){
   const p=c.playing,element=c.video_el;if(p==null||p.started!==null||c.paused||element==null)return;
