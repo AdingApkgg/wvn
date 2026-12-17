@@ -308,17 +308,30 @@ export async function waitForTyranoRestoreIdle(kag,{signal,timeout=30000,interva
  }
  signal?.throwIfAborted();
 }
-// 此固定版本的preload为无返回值的异步回调API；先完成公共前台校验，再由原生逻辑加载。
-// 不改Image.src/complete语义；失败时关闭本次读取，不能另走CDN或提前推进剧情。
+// Tyrano 的资源入口在原生加载前先完成公共读取；固定版本的生命周期记账仍只用于已审计版本。
+// 未登记的可选探测文件保持原引擎分支，不把准备失败扩大为启动失败。
+const tyranoOptionalError=error=>error?.message?.startsWith('Unregistered resource: ')||['Invalid resource URL','Invalid resource path','Untrusted resource URL'].includes(error?.message);
 export function installTyranoResourcePreparation(win,id,prepare,onFailure=()=>{},{startup=false,prepareMarkup}={}){
- if(id!=='tyrano-v49795-1'||typeof prepare!=='function')return;
- installTyranoNativeLifecycle(win);
+ if(typeof prepare!=='function')return;
+ if(id==='tyrano-v49795-1')installTyranoNativeLifecycle(win);
+ const invokeSafely=invoke=>{
+  try{const result=invoke();if(result&&typeof result.then==='function')result.catch(error=>{if(error?.name!=='AbortError')onFailure(error)})}catch(error){if(error?.name!=='AbortError')onFailure(error)}
+ };
+ const prepareThen=(paths,invoke)=>{
+  const list=[...new Set(paths)].filter(Boolean);
+  if(!list.length)return invoke();
+  void Promise.resolve().then(()=>Promise.all(list.map(path=>prepare(path)))).then(()=>invokeSafely(invoke),error=>{
+   if(error?.name==='AbortError')return;
+   if(tyranoOptionalError(error)){invokeSafely(invoke);return}
+   onFailure(error);
+  });
+ };
  // 冻结libs.js的loadText也是无返回值回调API，loadScenario直接调用它，不经过preload。
  for(const owner of new Set([win.$,win.jQuery])){
   const original=owner?.loadText;if(typeof original!=='function'||preparedTyranoText.has(original))continue;
   const wrapped=function(...args){
    if(typeof args[0]!=='string')return original.apply(this,args);
-   const receiver=this;void Promise.resolve().then(()=>prepare(args[0])).then(()=>original.apply(receiver,args)).catch(error=>{if(error?.name!=='AbortError')onFailure(error)});
+   const receiver=this;return prepareThen([args[0]],()=>original.apply(receiver,args));
   };
   preparedTyranoText.add(wrapped);owner.loadText=wrapped;
  }
@@ -327,7 +340,7 @@ export function installTyranoResourcePreparation(win,id,prepare,onFailure=()=>{}
   const wrapped=function(...args){
    if(typeof args[0]!=='string')return original.apply(this,args);
    const receiver=this;
-   void Promise.resolve().then(()=>prepare(args[0])).then(()=>original.apply(receiver,args)).catch(error=>{if(error?.name!=='AbortError')onFailure(error)});
+   return prepareThen([args[0]],()=>original.apply(receiver,args));
   };
   preparedTyranoResources.add(wrapped);kag.preload=wrapped;
  }
@@ -336,7 +349,7 @@ export function installTyranoResourcePreparation(win,id,prepare,onFailure=()=>{}
   const original=tag?.start;if(typeof original!=='function'||preparedTyranoText.has(original))continue;
   const wrapped=function(...args){
    if(typeof args[0]?.storage!=='string')return original.apply(this,args);
-   const receiver=this;void Promise.resolve().then(()=>prepare('./data/others/'+args[0].storage)).then(()=>original.apply(receiver,args)).catch(error=>{if(error?.name!=='AbortError')onFailure(error)});
+   const receiver=this;return prepareThen(['./data/others/'+args[0].storage],()=>original.apply(receiver,args));
   };
   preparedTyranoText.add(wrapped);tag.start=wrapped;
  }
@@ -344,15 +357,19 @@ export function installTyranoResourcePreparation(win,id,prepare,onFailure=()=>{}
  const resource=(folder,value)=>typeof value==='string'&&value?( /^https?:/i.test(value)?value:'./data/'+folder+'/'+value):null;
  const tagPaths=(kind,pm={})=>{
   if(kind==='position')return pm.frame==='none'?[]:[resource('image',pm.frame)].filter(Boolean);
-  if(kind==='image')return [resource(pm.folder||(pm.layer==='base'||!pm.layer?'bgimage':'fgimage'),pm.storage)].filter(Boolean);
+  if(kind==='image'||kind==='bg')return [resource(pm.folder||(kind==='bg'?'bgimage':pm.layer==='base'||!pm.layer?'bgimage':'fgimage'),pm.storage)].filter(Boolean);
   if(kind==='playbgm')return [resource(pm.target==='se'?'sound':'bgm',pm.storage)].filter(Boolean);
+  if(kind==='playse')return [resource('sound',pm.storage)].filter(Boolean);
+  if(kind==='graph')return [resource(pm.folder||'image',pm.storage)].filter(Boolean);
+  if(kind==='movie'||kind==='bgmovie')return [resource('video',pm.storage)].filter(Boolean);
+  if(kind==='chara_show'||kind==='chara_mod')return [resource(pm.folder||'fgimage',pm.storage)].filter(Boolean);
   const folder=kind==='glink'?'image':pm.folder||'image';
   return [...['graphic','enterimg','clickimg'].map(k=>resource(folder,pm[k])),...['clickse','enterse','leavese'].map(k=>resource('sound',pm[k]))].filter(Boolean);
  };
  for(const table of new Set([win.tyrano?.plugin?.kag?.tag,win.TYRANO?.kag?.ftag?.master_tag])){
-  for(const kind of ['image','button','glink','playbgm','position']){
-   const tag=table?.[kind],method=kind==='playbgm'?'play':'start',original=tag?.[method];if(typeof original!=='function'||preparedTyranoText.has(original))continue;
-   const wrapped=function(...args){const paths=tagPaths(kind,args[0]);if(!paths.length)return original.apply(this,args);const receiver=this;void Promise.resolve().then(()=>Promise.all([...new Set(paths)].map(path=>prepare(path)))).then(()=>original.apply(receiver,args)).catch(error=>{if(error?.name!=='AbortError')onFailure(error)})};
+  for(const kind of ['image','bg','button','glink','playbgm','playse','position','graph','movie','bgmovie','chara_show','chara_mod']){
+   const tag=table?.[kind],method=(kind==='playbgm'||kind==='playse')&&typeof tag?.play==='function'?'play':'start',original=tag?.[method];if(typeof original!=='function'||preparedTyranoText.has(original))continue;
+   const wrapped=function(...args){const paths=tagPaths(kind,args[0]);if(!paths.length)return original.apply(this,args);const receiver=this;return prepareThen(paths,()=>original.apply(receiver,args));};
    preparedTyranoText.add(wrapped);tag[method]=wrapped;
   }
  }
@@ -360,13 +377,35 @@ export function installTyranoResourcePreparation(win,id,prepare,onFailure=()=>{}
  const system='tyrano/images/system/',common=['menu_button_close.png','bg_base.png'],views={menu:[...common,'menu_button_save.png','menu_button_load.png','menu_message_close.png','menu_button_skip.png','menu_button_title.png','label_menu.png'],save:[...common,'arrow_up.png','arrow_down.png','label_save.png','saveslot.png'],load:[...common,'arrow_up.png','arrow_down.png','label_load.png','saveslot.png']};
  for(const kag of new Set([win.tyrano?.plugin?.kag,win.TYRANO?.kag])){
   const original=kag?.html;if(typeof original!=='function'||preparedTyranoText.has(original))continue;
-  const wrapped=function(...args){const names=views[args[0]];if(!names)return original.apply(this,args);const receiver=this;void Promise.resolve().then(()=>Promise.all(names.map(name=>prepare(system+name)))).then(()=>original.apply(receiver,args)).catch(error=>{if(error?.name!=='AbortError')onFailure(error)})};
+  const wrapped=function(...args){const names=views[args[0]];if(!names)return original.apply(this,args);const receiver=this;return prepareThen(names.map(name=>system+name),()=>original.apply(receiver,args));};
   preparedTyranoText.add(wrapped);kag.html=wrapped;
  }
  // 所有原生恢复入口都在完整同步序列前准备其选中快照；不把loadGameData本身改成async。
  if(typeof prepareMarkup==='function')for(const menu of new Set([win.tyrano?.plugin?.kag?.menu,win.TYRANO?.kag?.menu])){
   for(const method of ['loadGame','loadQuickSave','loadAutoSave']){
    const original=menu?.[method],storage=win.$??win.jQuery;if(typeof original!=='function'||preparedTyranoText.has(original)||method!=='loadGame'&&typeof storage?.getStorage!=='function')continue;
+   if(id!=='tyrano-v49795-1'){
+    const wrapped=function(...args){
+     const receiver=this;let snapshot;
+     try{
+      if(method==='loadGame'){const selected=receiver.getSaveData();snapshot=selected?.data?.[args[0]]}
+      else{const mode=receiver.kag?.config?.configSave,key=receiver.kag?.config?.projectID+(method==='loadQuickSave'?'_tyrano_quick_save':'_tyrano_auto_save'),raw=storage.getStorage(key,mode);if(raw)snapshot=JSON.parse(raw)}
+     }catch{return original.apply(receiver,args)}
+     const layer=snapshot?.layer,fragments=[];
+     if(layer)for(const name of ['map_layer_fore','map_layer_back','layer_free','layer_fix','layer_blend']){const value=layer[name];if(typeof value==='string')fragments.push(value);else if(value&&typeof value==='object')for(const html of Object.values(value))if(typeof html==='string')fragments.push(html)}
+     if(!fragments.length)return original.apply(receiver,args);
+     tyranoLoadWaits.get(receiver)?.abort();const controller=new (win.AbortController??globalThis.AbortController)();tyranoLoadWaits.set(receiver,controller);
+     const invoke=()=>{try{return original.apply(receiver,args)}catch(error){if(!controller.signal.aborted&&error?.name!=='AbortError')onFailure(error);return}};
+     void Promise.resolve().then(async()=>{
+      controller.signal.throwIfAborted();
+      for(const html of new Set(fragments)){controller.signal.throwIfAborted();await prepareMarkup(html,{signal:controller.signal})}
+     }).then(()=>{controller.signal.throwIfAborted();invoke()},error=>{
+      if(controller.signal.aborted||error?.name==='AbortError')return;
+      if(tyranoOptionalError(error)){invoke();return}
+      onFailure(error);
+     }).finally(()=>{if(tyranoLoadWaits.get(receiver)===controller)tyranoLoadWaits.delete(receiver)});
+    };preparedTyranoText.add(wrapped);menu[method]=wrapped;continue;
+   }
    const wrapped=function(...args){const receiver=this;let snapshot,invoke;
     if(method==='loadGame'){
      const selected=receiver.getSaveData();snapshot=selected?.data?.[args[0]];
@@ -389,7 +428,7 @@ export function installTyranoResourcePreparation(win,id,prepare,onFailure=()=>{}
   }
  }
  // 原生初始化/首个用户点击会直接创建这些固定小型UI资源；不是游戏全量预载。
- if(startup)return Promise.resolve().then(()=>Promise.all(['tyrano/images/system/button_menu.png','tyrano/images/system/nextpage.gif','tyrano/audio/silent.mp3','data/others/plugin/voice_repeat/img/voice_repeat.png'].map(path=>prepare(path))));
+ if(startup)return Promise.resolve().then(()=>Promise.all(['tyrano/images/system/button_menu.png','tyrano/images/system/nextpage.gif','tyrano/audio/silent.mp3','data/others/plugin/voice_repeat/img/voice_repeat.png'].map(path=>Promise.resolve().then(()=>prepare(path)).catch(error=>{if(error?.name==='AbortError'||tyranoOptionalError(error))return;throw error}))));
 
 }
 // 仅在原生层导出边界投影本运行区公共资源；未知字段、原始快照与游戏状态保持原样。

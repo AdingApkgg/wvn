@@ -221,6 +221,11 @@ export function validatePackManifest(manifest, expected) {
 }
 
 /** 将静态 Pack 清单水合为与既有 CasManifest 兼容的运行期结构，同时附带 packManifest 供页级缓存使用。 */
+const hydratedPackManifests = new WeakSet();
+export function isHydratedPackManifest(manifest) {
+  return hydratedPackManifests.has(manifest);
+}
+
 export function hydrateCasManifestFromPack(validated, manifestSha256) {
   const resources = validated.entries.map(entry => ({
     path: entry.path,
@@ -246,7 +251,7 @@ export function hydrateCasManifestFromPack(validated, manifestSha256) {
       url: casOrigin + '/' + entry.sha256 + '.bin',
     })),
   } : undefined;
-  return {
+  const hydrated = {
     schema: 1,
     delivery: 'cas',
     pilot: validated.pilot,
@@ -266,6 +271,8 @@ export function hydrateCasManifestFromPack(validated, manifestSha256) {
       packs: validated.packs,
     },
   };
+  hydratedPackManifests.add(hydrated);
+  return hydrated;
 }
 
 export async function loadPackManifest(pointer, entry, { fetcher = globalThis.fetch, signal } = {}) {

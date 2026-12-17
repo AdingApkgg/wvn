@@ -1,4 +1,4 @@
-import {rewriteCasCss,rewriteCasCssUrls,rewriteCasCssParts,rewriteCasCssPartsAsync,applyCasCssCompatibility,prepareAuditedCssFonts,projectCasCssUrls} from './cas-resources.mjs';
+import {rewriteCasCss,rewriteCasCssUrls,rewriteCasCssParts,rewriteCasCssPartsAsync,applyCasCssCompatibility,prepareAuditedCssFonts,projectCasCssUrls,collectCasCssResources} from './cas-resources.mjs';
 import {createScriptPreloader} from './script-preload.mjs';
 // 原生字体解码完成才算样式就绪；只用于上面核验范围返回的字体，不改FontFace/CSS。
 export async function warmCasFonts(fonts,names,signal){
@@ -9,26 +9,213 @@ export async function warmCasFonts(fonts,names,signal){
   finally{clearTimeout(timer);signal?.removeEventListener('abort',abort)}
  }
 }
+const preparedXHR=new WeakMap();
+// 异步 XHR 的 open 仍同步建立原生状态，send 在公共资源准备完成后再以本机 Blob 地址重开。
+// 保留原请求头、responseType、timeout、取消与事件；同步请求和非 GET/HEAD 原样通过。
+export function installPreparedXHR(win,{resolve,prepare,has}={}){
+ const XHR=win.XMLHttpRequest,proto=XHR?.prototype;
+ if(!proto||typeof resolve!=='function')return false;
+ const existing=preparedXHR.get(proto);
+ if(existing){Object.assign(existing,{resolve,prepare,has});return true}
+ const config={resolve,prepare,has};preparedXHR.set(proto,config);
+ const open=proto.open,send=proto.send,setHeader=proto.setRequestHeader,abort=proto.abort,states=new WeakMap();
+ const needs=(text,mapped,method,isAsync)=>{
+  if(!isAsync||typeof config.prepare!=='function'||!['GET','HEAD'].includes(String(method).toUpperCase()))return false;
+  if(!mapped||/^(?:data:|blob:|#)/i.test(mapped))return false;
+  try{return typeof config.has==='function'? !config.has(text) : true}catch{return true}
+ };
+ proto.open=function(method,url,async=true,...rest){
+  const previous=states.get(this);previous?.controller?.abort();
+  const mapped=config.resolve(url),isAsync=!!async,state={method,url,async:isAsync,rest,mapped,headers:[],controller:null,pending:false,sent:false};
+  state.pending=needs(String(url),mapped,method,isAsync);states.set(this,state);
+  return open.call(this,method,mapped,isAsync,...rest);
+ };
+ proto.setRequestHeader=function(name,value){
+  const before=states.get(this);
+  if(before?.sent)throw new (win.DOMException??DOMException)('The object is in an invalid state.','InvalidStateError');
+  const result=setHeader.call(this,name,value),state=states.get(this);
+  if(state?.pending&&!state.sent)state.headers.push([String(name),String(value)]);
+  return result;
+ };
+ proto.send=function(body){
+  const state=states.get(this);
+  if(!state||!state.pending)return send.call(this,body);
+  if(state.sent)throw new (win.DOMException??DOMException)('The object is in an invalid state.','InvalidStateError');
+  state.sent=true;const controller=new (win.AbortController??AbortController)();state.controller=controller;
+  const signal=controller.signal;
+  Promise.resolve().then(()=>{signal.throwIfAborted();return config.prepare(state.url,signal)}).then(()=>{
+   if(signal.aborted||states.get(this)!==state)return;
+   try{
+    const target=config.resolve(state.url),responseType=this.responseType,timeout=this.timeout;
+    open.call(this,state.method,target,state.async,...state.rest);
+    try{this.responseType=responseType;this.timeout=timeout}catch{}
+    for(const [name,value] of state.headers)setHeader.call(this,name,value);
+   }catch{state.pending=false;try{send.call(this,body)}catch{};return}
+   state.pending=false;try{send.call(this,body)}catch{}
+  },()=>{
+   if(signal.aborted||states.get(this)!==state)return;
+   state.pending=false;send.call(this,body);
+  }).catch(()=>{});
+ };
+ proto.abort=function(){
+  const state=states.get(this);if(state){state.pending=false;state.controller?.abort()}
+  return abort.call(this);
+ };
+ return true;
+}
+// 直接给 Image/Media 赋资源地址时先异步准备，再交给原生元素加载；
+// 保留 src/complete/naturalWidth/currentSrc、onload/onerror、decode/play/load 语义。
+export function createDeferredResources(win,{resolve,prepare,mapSrcset=value=>value,srcsetSources=value=>[String(value)],beforeSet,afterSet,getAttribute,removeAttribute}={}){
+ const pending=new WeakMap(),pauseSeq=new WeakMap(),Abort=(win.AbortController??AbortController),DOMExc=(win.DOMException??DOMException),EventCtor=(win.Event??Event);
+ const special=value=>!value||/^(?:data:|blob:|#)/i.test(value);
+ const states=node=>pending.get(node);
+ const failEvent=node=>()=>{try{node.dispatchEvent(new EventCtor('error'))}catch{}};
+ const cancel=(state,reason)=>{if(!state||state.finished)return;state.finished=true;state.error=reason??new DOMExc('The resource source changed.','AbortError');state.doneResolve()};
+ const needs=sources=>sources.some(source=>{const value=resolve(source);return !special(value)});
+ function clearPending(node,key){
+  const map=states(node),state=map?.get(String(key).toLowerCase());if(!state)return;
+  state.controller?.abort();cancel(state);map.delete(String(key).toLowerCase());if(!map.size)pending.delete(node);
+ }
+ function start(node,key,{original,mapped,sources,apply,resolveTarget,notify=true}){
+  let map=states(node);if(!map){map=new Map();pending.set(node,map)}
+  const previous=map.get(key);if(previous){previous.controller?.abort();cancel(previous)}
+  const controller=new Abort();let doneResolve;const done=new Promise(resolveDone=>{doneResolve=resolveDone});
+  const state={key,original,mapped,controller,failed:false,error:null,finished:false,reload:false,notify,done,doneResolve};
+  map.set(key,state);
+  const fail=error=>{
+   if(state.finished||map.get(key)!==state)return;
+   state.failed=true;state.error=error;state.finished=true;if(state.notify)failEvent(node)(error);doneResolve();
+  };
+  Promise.resolve().then(()=>Promise.all([...new Set(sources)].map(source=>prepare(source,controller.signal)))).then(()=>{
+   if(controller.signal.aborted||map.get(key)!==state||state.finished)return;
+   let target;try{target=resolveTarget()}catch(error){fail(error);return}
+   map.delete(key);if(!map.size)pending.delete(node);state.finished=true;
+   try{apply(target,state)}catch(error){state.failed=true;state.error=error;state.finished=true;map.set(key,state);pending.set(node,map);if(state.notify)failEvent(node)(error);doneResolve();return}
+   try{if(state.reload&&key==='src'&&typeof nativeMediaLoad==='function'&&win.HTMLMediaElement&&node instanceof win.HTMLMediaElement)nativeMediaLoad.call(node)}catch{}
+   doneResolve();
+  },error=>{
+   if(controller.signal.aborted||map.get(key)!==state||state.finished)return;
+   fail(error);
+  });
+  return state;
+ }
+ function deferAttribute(node,name,value,mapped,apply,{clearNative}={}){
+  if(typeof prepare!=='function')return false;
+  const key=String(name).toLowerCase(),original=String(value),sources=key==='srcset'?srcsetSources(original):[original];
+  if(!needs(sources)){clearPending(node,key);return false}
+  try{clearNative?.()}catch{}
+  start(node,key,{original,mapped,sources,apply,notify:key!=='poster',resolveTarget:()=>key==='srcset'?mapSrcset(original):resolve(original)});
+  return true;
+ }
+ const pendingValue=(node,key)=>{const state=states(node)?.get(String(key).toLowerCase());return state?state.mapped:undefined};
+ const hasPending=(node,key)=>!!states(node)?.get(String(key).toLowerCase());
+ const imageStates=node=>{const map=states(node);if(!map)return null;const values=[...map.values()].filter(state=>state.key==='src'||state.key==='srcset');return values.length?values:null};
+ const imagePending=node=>{const values=imageStates(node);return values?values.find(state=>!state.failed)??values[0]:null};
+ const mediaPending=node=>states(node)?.get('src')??null;
+ const nativeMediaLoad=win.HTMLMediaElement?.prototype?.load;
+ function installProperties(){
+  for(const [type,props] of [['HTMLImageElement',['src','srcset']],['HTMLMediaElement',['src']],['HTMLVideoElement',['poster']],['HTMLSourceElement',['src','srcset']],['HTMLTrackElement',['src']],['HTMLInputElement',['src']]]){
+   const proto=win[type]?.prototype;if(!proto)continue;
+   for(const prop of props){
+    const descriptor=Object.getOwnPropertyDescriptor(proto,prop);if(!descriptor?.set)continue;
+    const nativeGet=descriptor.get,nativeSet=descriptor.set;
+    Object.defineProperty(proto,prop,{...descriptor,
+     ...(nativeGet?{get(){const state=states(this)?.get(prop);return state?state.mapped:nativeGet.call(this)}}:{}),
+     set(value){
+      const key=prop.toLowerCase();
+      if(beforeSet&&beforeSet(this,prop,value)===false){clearPending(this,key);return}
+      const original=String(value),sources=prop==='srcset'?srcsetSources(original):[original];
+      const mapped=prop==='srcset'?mapSrcset(original):resolve(original);
+      if(typeof prepare!=='function'||!needs(sources)){
+       clearPending(this,key);nativeSet.call(this,mapped);afterSet?.(this,prop,value,nativeSet);return;
+      }
+      try{
+       if(getAttribute&&removeAttribute){
+        const current=getAttribute(this,key);
+        if(current!==null&&!/^(?:blob:|data:)/i.test(current))removeAttribute(this,key);
+       }
+      }catch{}
+      start(this,key,{original,mapped,sources,notify:prop!=='poster',apply:(target,state)=>{
+       nativeSet.call(this,target);
+       afterSet?.(this,prop,value,nativeSet);
+      },resolveTarget:()=>prop==='srcset'?mapSrcset(original):resolve(original)});
+     }});
+   }
+  }
+  const image=win.HTMLImageElement?.prototype;
+  if(image){
+   const patchGetter=(name,compute)=>{const descriptor=Object.getOwnPropertyDescriptor(image,name);if(!descriptor?.get)return;Object.defineProperty(image,name,{...descriptor,get(){const value=compute(this);return value===undefined?descriptor.get.call(this):value}})};
+   patchGetter('complete',node=>{const values=imageStates(node);return values?values.every(state=>state.failed):undefined});
+   patchGetter('naturalWidth',node=>imageStates(node)?0:undefined);
+   patchGetter('naturalHeight',node=>imageStates(node)?0:undefined);
+   patchGetter('currentSrc',node=>{const values=imageStates(node);if(!values)return undefined;const active=values.find(state=>!state.failed);return active?'':values[0].mapped});
+   const decode=image.decode;
+   if(typeof decode==='function')image.decode=function(...args){
+    const state=imagePending(this);if(!state)return decode.apply(this,args);
+    return state.done.then(()=>{if(state.error)throw state.error;return decode.apply(this,args)});
+   };
+  }
+  const media=win.HTMLMediaElement?.prototype;
+  if(media){
+   const nativePlay=media.play,nativePause=media.pause;
+   if(typeof nativePlay==='function'){
+    const play=function(...args){
+     const state=mediaPending(this);if(!state)return nativePlay.apply(this,args);
+     const seq=pauseSeq.get(this)??0;
+     return state.done.then(()=>{
+      if(state.error)throw state.error;
+      if((pauseSeq.get(this)??0)!==seq)throw new DOMExc('The play() request was interrupted by a call to pause().','AbortError');
+      return this.play!==play?this.play.apply(this,args):nativePlay.apply(this,args);
+     });
+    };
+    media.play=play;
+   }
+   if(typeof nativePause==='function')media.pause=function(...args){pauseSeq.set(this,(pauseSeq.get(this)??0)+1);return nativePause.apply(this,args)};
+   if(typeof nativeMediaLoad==='function')media.load=function(...args){
+    const state=mediaPending(this);if(state&&!state.failed){state.reload=true;return}
+    return nativeMediaLoad.apply(this,args);
+   };
+  }
+ }
+ installProperties();
+ return {deferAttribute,pendingValue,hasPending,clearPending};
+}
 // 在浏览器原生请求开始之前同步映射；不使用 MutationObserver 补救已发出的请求。
 export function installCasBrowser(win,resolver,{prepareScript,prepareFont,prepareResource,bindMovie,clearRenpyVideoSources=false}={}){
  const doc=win.document,EP=win.Element.prototype,NP=win.Node.prototype;
- const set=EP.setAttribute,remove=EP.removeAttribute,append=NP.appendChild,insert=NP.insertBefore,replace=NP.replaceChild;
+ const set=EP.setAttribute,remove=EP.removeAttribute,getAttribute=EP.getAttribute,hasAttribute=EP.hasAttribute,append=NP.appendChild,insert=NP.insertBefore,replace=NP.replaceChild;
  const mediaLoad=win.HTMLMediaElement?.prototype.load;
  // RenPy停止独立video时会设src为空；Firefox会把它作为逻辑目录重新请求。
  // 无source子节点时按原生load流程撤销旧资源，不伪造媒体正文或放行目录。
  function clearRenpyVideo(node,name,value){if(!clearRenpyVideoSources||String(name).toLowerCase()!=='src'||value!==''||!win.HTMLVideoElement||!(node instanceof win.HTMLVideoElement)||node.querySelector('source'))return false;remove.call(node,'src');mediaLoad.call(node);return true;}
  const fragmentMethods=Object.fromEntries(['append','prepend','replaceChildren'].map(name=>[name,win.DocumentFragment.prototype[name]]));
  const inner=Object.getOwnPropertyDescriptor(EP,'innerHTML'),text=Object.getOwnPropertyDescriptor(NP,'textContent');
- const nativeFetch=win.fetch.bind(win),open=win.XMLHttpRequest.prototype.open;
+ const nativeFetch=win.fetch.bind(win);
  const pending=new Set(),failures=[],preparedStyles=new WeakSet(),styles=new WeakMap(),links=new WeakMap(),paused=new WeakMap(),textSources=new WeakMap(),active=new Set();let preparing=0;
  const relTokens=value=>new Set(String(value??'').replace(/[A-Z]/g,letter=>letter.toLowerCase()).split(/[\t\n\f\r ]+/).filter(Boolean));
  const blockedRel=tokens=>['manifest','preload','prefetch','modulepreload'].some(token=>tokens.has(token));
  const css=value=>rewriteCasCssUrls(String(value),'index.html',resolver);
  function fetchURL(input){const url=resolver.url(input instanceof win.Request?input.url:input);if(!url)throw Error('Empty network resource URL');return url}
+ const prepareAsset=typeof resolver.prepare==='function'?resolver.prepare:typeof prepareResource==='function'?prepareResource:prepareFont;
+ const deferred=createDeferredResources(win,{
+  resolve:value=>resolver.url(value),
+  prepare:prepareAsset,
+  mapSrcset:value=>srcset(value),
+  srcsetSources,
+  getAttribute:(node,name)=>getAttribute.call(node,name),
+  removeAttribute:(node,name)=>remove.call(node,name),
+  beforeSet:(node,prop,value)=>{
+   if(clearRenpyVideo(node,prop,String(value))||linkAttribute(node,prop,String(value)))return false;
+   set.call(node,'crossorigin','anonymous');return true;
+  },
+  afterSet:(node,prop,value,nativeSet)=>{
+   if(bindMovie&&prop==='src'&&node instanceof win.HTMLVideoElement&&value)bindMovie(node,resolver.path(String(value)),resolver,nativeSet);
+  }
+ });
  win.fetch=function(input,options){
   if(resolver.fetch)return resolver.fetch(input,options);const url=fetchURL(input);return nativeFetch(input instanceof win.Request?new win.Request(url,input):url,{...options,credentials:'omit',redirect:'error'});
  };
- win.XMLHttpRequest.prototype.open=function(method,url,...rest){return open.call(this,method,fetchURL(url),...rest)};
+ installPreparedXHR(win,{resolve:fetchURL,prepare:prepareAsset,has:resolver.has});
  const credentials=Object.getOwnPropertyDescriptor(win.XMLHttpRequest.prototype,'withCredentials');
  if(credentials?.set)Object.defineProperty(win.XMLHttpRequest.prototype,'withCredentials',{...credentials,set(){credentials.set.call(this,false)}});
  const stateMap=kind=>kind==='style'?styles:links;
@@ -47,6 +234,29 @@ export function installCasBrowser(win,resolver,{prepareScript,prepareFont,prepar
  }
  async function ready(){reconcile();while(pending.size)await Promise.all([...pending]);const failed=failures.splice(0).find(item=>current(item.state));if(failed)throw failed.error;}
  const cssCache=new Map(),nativeFonts=new Map(),compatibility=[];
+ const fontPrepare=typeof prepareFont==='function'?prepareFont:prepareResource;
+ const preparedURL=url=>{try{return typeof resolver.has==='function'?!!resolver.has(url):/^blob:/i.test(resolver.url(url))}catch{return false}};
+ async function prepareBatch(urls,signal,prepare){
+  if(typeof prepare!=='function')return;
+  const queue=[...new Set(urls)].filter(url=>!preparedURL(url));if(!queue.length)return;
+  const batch=new win.AbortController(),onAbort=()=>batch.abort(signal?.reason);
+  signal?.addEventListener('abort',onAbort,{once:true});if(signal?.aborted)batch.abort(signal.reason);
+  let failure=null;
+  const worker=async()=>{while(queue.length&&!failure){batch.signal.throwIfAborted();const url=queue.shift();try{await prepare(url,batch.signal)}catch(error){if(!failure){failure=error;batch.abort(error)}throw error}}};
+  try{await Promise.all(Array.from({length:Math.min(4,queue.length)},worker))}
+  finally{signal?.removeEventListener('abort',onAbort)}
+ }
+ async function prepareCss(text,path,signal){
+  const fonts=typeof fontPrepare==='function'?collectCasCssResources(text,path,resolver,{fonts:true}):[];
+  const images=typeof prepareResource==='function'?collectCasCssResources(text,path,resolver,{images:true}):[];
+  await Promise.all([prepareBatch(fonts.map(row=>row.url),signal,fontPrepare),prepareBatch(images.map(row=>row.url),signal,prepareResource)]);
+ }
+ function cssPending(text,path='index.html'){
+  const urls=new Set();
+  if(typeof fontPrepare==='function')for(const row of collectCasCssResources(text,path,resolver,{fonts:true}))if(!preparedURL(row.url))urls.add(row.url);
+  if(typeof prepareResource==='function')for(const row of collectCasCssResources(text,path,resolver,{images:true}))if(!preparedURL(row.url))urls.add(row.url);
+  return [...urls];
+ }
  async function readCSS(path,signal){
   signal.throwIfAborted();if(cssCache.has(path))return cssCache.get(path);
   const row=resolver.files.get(path)??resolver.engines.get(path);if(!row)throw Error('Unregistered stylesheet');if(row.bytes>8*1024**2)throw Error('Stylesheet exceeds limit');
@@ -58,17 +268,21 @@ export function installCasBrowser(win,resolver,{prepareScript,prepareFont,prepar
   }
   const value=new TextDecoder().decode(bytes),prepared=digest?applyCasCssCompatibility(value,path,resolver,digest):{text:value};
   if(prepared.applied){compatibility.push(prepared.applied);win.console.info('WVN CSS compatibility',JSON.stringify(prepared.applied));}
-  const fonts=await prepareAuditedCssFonts(prepared.text,path,resolver,digest,prepareFont,signal);if(fonts.length)nativeFonts.set(path,fonts);
-  // 只准备当前样式表声明的图片；必须先于URL重写，否则旧CSS会永久持有CDN地址。
-  if(prepareResource){const images=new Set();projectCasCssUrls(prepared.text,value=>{if(value&&!/^(?:data:|blob:|#)/i.test(value)){const row=resolver.row(value,path);if(/^image\//i.test(row.contentType))images.add(row.url)}return value});for(const url of images){signal.throwIfAborted();await prepareResource(url,signal)}}
+  const fonts=await prepareAuditedCssFonts(prepared.text,path,resolver,digest,fontPrepare,signal);if(fonts.length)nativeFonts.set(path,fonts);
+  // 先准备字体与样式声明的图片，避免重写后的CSS回退到逻辑地址。
+  await prepareCss(prepared.text,path,signal);
   cssCache.set(path,prepared.text);return prepared.text;
  }
  function sourceText(node){const value=text.get.call(node),saved=textSources.get(node);return saved?.rendered===value?saved.source:value;}
  function prepareStyle(node,nodes=[...node.childNodes]){
   const state=begin(node,'style'),parts=nodes.map(sourceText);state.source=parts.join('');preparedStyles.add(node);
   const render=values=>nodes.forEach((child,index)=>{textSources.set(child,{source:parts[index],rendered:values[index]});text.set.call(child,values[index]);});
-  try{render(rewriteCasCssParts(parts,'index.html',resolver));active.delete(state);return;}catch(error){if(error.message!=='CSS import requires preparation'){active.delete(state);throw error;}}
-  render(parts.map(()=>''));schedule(state,async()=>{const result=await rewriteCasCssPartsAsync(parts,'index.html',resolver,path=>readCSS(path,state.controller.signal));if(current(state)&&node.isConnected)render(result);});
+  try{
+   if(cssPending(state.source).length)throw Error('CSS resources require preparation');
+   render(rewriteCasCssParts(parts,'index.html',resolver));active.delete(state);return;
+  }catch(error){if(!['CSS import requires preparation','CSS resources require preparation'].includes(error.message)){active.delete(state);throw error;}}
+  render(parts.map(()=>''));
+  schedule(state,async()=>{const signal=state.controller.signal;await prepareCss(state.source,'index.html',signal);const result=await rewriteCasCssPartsAsync(parts,'index.html',resolver,path=>readCSS(path,signal));if(current(state)&&node.isConnected)render(result);});
  }
  function inlineStyle(node,value){
   const source=String(value??''),children=source?[doc.createTextNode(source)]:[];
@@ -107,12 +321,41 @@ export function installCasBrowser(win,resolver,{prepareScript,prepareFont,prepar
   }
   return candidates.join(', ');
  }
+ function srcsetSources(value){
+  const input=String(value),sources=[];let cursor=0;
+  while(cursor<input.length){
+   while(cursor<input.length&&/[\s,]/.test(input[cursor]))cursor++;if(cursor===input.length)break;
+   const start=cursor,data=input.slice(cursor,cursor+5).toLowerCase()==='data:';
+   while(cursor<input.length&&!/\s/.test(input[cursor])&&(data||input[cursor]!==','))cursor++;
+   let source=input.slice(start,cursor);const separated=source.endsWith(',');source=source.replace(/,+$/,'');
+   if(!source)continue;
+   if(separated){sources.push(source);continue;}
+   while(cursor<input.length&&input[cursor]!==',')cursor++;
+   sources.push(source);if(input[cursor]===',')cursor++;
+  }
+  return sources;
+ }
  function attr(node,name,value){
   const tag=node.localName,nameLower=name.toLowerCase();
   if(nameLower==='style')return css(value);
   if(nameLower==='srcset')return srcset(value);
   if(nameLower==='src'||nameLower==='poster'||nameLower==='background'||nameLower==='href'&&['link','image','use'].includes(tag)||nameLower==='xlink:href'&&['image','use'].includes(tag))return resolver.url(value);
   return value;
+ }
+ function shouldDeferAttribute(node,key){
+  const tag=node.localName;
+  if(key==='src')return ['img','input','source','video','audio','track'].includes(tag);
+  if(key==='srcset')return tag==='img'||tag==='source';
+  if(key==='poster')return tag==='video';
+  if(key==='href'||key==='xlink:href')return tag==='image'||tag==='use';
+  return false;
+ }
+ function applyAttribute(node,name,value,setter=(target,key,targetValue)=>set.call(target,key,targetValue)){
+  const key=name.toLowerCase(),mapped=attr(node,name,value);
+  if(shouldDeferAttribute(node,key)&&deferred.deferAttribute(node,key,value,mapped,(target)=>{setter(node,name,target)},{
+   clearNative:()=>{const current=getAttribute.call(node,name);if(current!==null&&!/^(?:blob:|data:)/i.test(current))remove.call(node,name)}
+  }))return;
+  if(mapped!==value||getAttribute.call(node,name)!==mapped)setter(node,name,mapped);
  }
  function prepare(node){
   if(!node||typeof node==='string')return node;
@@ -124,7 +367,7 @@ export function installCasBrowser(win,resolver,{prepareScript,prepareFont,prepar
     if(!tokens.has('stylesheet')&&blockedRel(tokens)){remove.call(node,'href');return node;}
     if(tokens.has('stylesheet')&&node.hasAttribute('href')&&node.getAttribute('href')!==links.get(node)?.blob){const href=node.getAttribute('href');stylesheet(node,href);}
    }
-   for(const {name,value} of [...node.attributes]){const mapped=attr(node,name,value);if(mapped!==value)set.call(node,name,mapped);}
+   for(const {name,value} of [...node.attributes])applyAttribute(node,name,value);
    if(['img','script','video','audio','link'].includes(node.localName))set.call(node,'crossorigin','anonymous');
    if(node.localName==='style'&&!preparedStyles.has(node)){prepareStyle(node);}
   }
@@ -141,15 +384,19 @@ export function installCasBrowser(win,resolver,{prepareScript,prepareFont,prepar
   }
   return false;
  }
- EP.setAttribute=function(name,value){if(clearRenpyVideo(this,name,String(value)))return;if(linkAttribute(this,String(name),String(value)))return;return set.call(this,name,attr(this,name,String(value)));};
- EP.removeAttribute=function(name){if(this.localName==='link'&&['href','rel'].includes(String(name).toLowerCase())){cancel(this,'link');if(String(name).toLowerCase()==='href')remove.call(this,'data-cas-href');}return remove.call(this,name)};
- const setNS=EP.setAttributeNS;EP.setAttributeNS=function(ns,name,value){if((ns==null||ns==='')&&clearRenpyVideo(this,name,String(value)))return;if((ns==null||ns==='')&&(name==='rel'||name==='href')&&linkAttribute(this,name,String(value)))return;return setNS.call(this,ns,name,attr(this,name,String(value)))};
- for(const [type,props] of [['HTMLImageElement',['src','srcset']],['HTMLScriptElement',['src']],['HTMLMediaElement',['src']],['HTMLVideoElement',['poster']],['HTMLSourceElement',['src','srcset']],['HTMLTrackElement',['src']],['HTMLInputElement',['src']],['HTMLLinkElement',['href','rel']]]){
+ EP.getAttribute=function(name){const value=deferred.pendingValue(this,String(name));return value!==undefined?value:getAttribute.call(this,name)};
+ EP.hasAttribute=function(name){return deferred.hasPending(this,String(name))||hasAttribute.call(this,name)};
+ const getAttributeNS=EP.getAttributeNS,hasAttributeNS=EP.hasAttributeNS;
+ if(typeof getAttributeNS==='function')EP.getAttributeNS=function(ns,name){const value=deferred.pendingValue(this,String(name));return value!==undefined?value:getAttributeNS.call(this,ns,name)};
+ if(typeof hasAttributeNS==='function')EP.hasAttributeNS=function(ns,name){return deferred.hasPending(this,String(name))||hasAttributeNS.call(this,ns,name)};
+ EP.setAttribute=function(name,value){if(clearRenpyVideo(this,name,String(value))){deferred.clearPending(this,String(name));return;}if(linkAttribute(this,String(name),String(value)))return;return applyAttribute(this,String(name),String(value));};
+ EP.removeAttribute=function(name){deferred.clearPending(this,String(name));if(this.localName==='link'&&['href','rel'].includes(String(name).toLowerCase())){cancel(this,'link');if(String(name).toLowerCase()==='href')remove.call(this,'data-cas-href');}return remove.call(this,name)};
+ const setNS=EP.setAttributeNS;EP.setAttributeNS=function(ns,name,value){if((ns==null||ns==='')&&clearRenpyVideo(this,name,String(value))){deferred.clearPending(this,String(name));return;}if((ns==null||ns==='')&&(name==='rel'||name==='href')&&linkAttribute(this,name,String(value)))return;return applyAttribute(this,String(name),String(value),(target,key,targetValue)=>setNS.call(target,ns,name,targetValue))};
+ for(const [type,props] of [['HTMLScriptElement',['src']],['HTMLLinkElement',['href','rel']]]){
   const proto=win[type]?.prototype;if(!proto)continue;
   for(const prop of props){const d=Object.getOwnPropertyDescriptor(proto,prop);if(!d?.set)continue;Object.defineProperty(proto,prop,{...d,...(type==='HTMLScriptElement'&&prop==='src'&&d.get&&resolver.logical?{get(){const value=d.get.call(this);try{return value?resolver.logical(value):value}catch{return value}}}:{}),set(value){
    if(clearRenpyVideo(this,prop,String(value))||linkAttribute(this,prop,String(value)))return;
    set.call(this,'crossorigin','anonymous');d.set.call(this,attr(this,prop,String(value)));
-   if(bindMovie&&prop==='src'&&this instanceof win.HTMLVideoElement&&value)bindMovie(this,resolver.path(String(value)),resolver,d.set);
   }});}
  }
  // relList原生方法先在脱离文档的列表上执行验证/转换，再统一提交，避免原href抢先加载。
@@ -232,18 +479,21 @@ export function installCasBrowser(win,resolver,{prepareScript,prepareFont,prepar
  }
  // 保存层只解析在惰性template中；只准备登记的公共资源，不插入节点、不执行脚本、不改写原HTML。
  async function prepareMarkupResources(html,{signal}={}){
-  if(!prepareResource)return;signal?.throwIfAborted();const urls=new Set(),template=doc.createElement('template');inner.set.call(template,String(html));
-  const collect=value=>{if(!value||/^(?:data:|#)/i.test(value))return value;if(/^blob:/i.test(value)){resolver.url(value);return value}urls.add(resolver.row(value).url);return value},roots=[template.content];
+  if(typeof prepareResource!=='function'&&typeof fontPrepare!=='function')return;
+  signal?.throwIfAborted();const urls=new Set(),template=doc.createElement('template');inner.set.call(template,String(html));
+  const collect=value=>{if(!value||/^(?:data:|#)/i.test(value))return value;if(/^blob:/i.test(value)){resolver.url(value);return value}if(typeof prepareResource==='function')urls.add(resolver.row(value).url);return value};
+  const collectCss=(value,all=false)=>{for(const row of collectCasCssResources(value,'index.html',resolver,{fonts:typeof fontPrepare==='function',images:typeof prepareResource==='function',all}))urls.add(row.url);return value};
+  const roots=[template.content];
   while(roots.length)for(const node of roots.pop().querySelectorAll('*')){
    if(node.localName==='template')roots.push(node.content);
    for(const {name,value} of [...node.attributes]){
-    const key=name.toLowerCase();if(key==='style')projectCasCssUrls(value,collect);
+    const key=name.toLowerCase();if(key==='style')collectCss(value,true);
     else if(key==='srcset')srcset(value,collect);
     else if(['poster','background'].includes(key)||key==='src'&&['img','audio','video','source','input'].includes(node.localName))collect(value);
    }
-   if(node.localName==='style')projectCasCssUrls(text.get.call(node),collect);
+   if(node.localName==='style')collectCss(text.get.call(node));
   }
-  for(const url of urls){signal?.throwIfAborted();await prepareResource(url,signal)}
+  await prepareBatch([...urls],signal,prepareResource??fontPrepare);
  }
  Object.defineProperty(EP,'innerHTML',{...inner,set(value){if(this.localName==='style')return inlineStyle(this,String(value));if(this.localName==='template'||preparing)return inner.set.call(this,value);const content=fragment(value);while(this.firstChild)this.removeChild(this.firstChild);append.call(this,content);reconcile();}});
  const outer=Object.getOwnPropertyDescriptor(EP,'outerHTML');if(outer?.set)Object.defineProperty(EP,'outerHTML',{...outer,set(value){if(!this.parentNode)return;const content=fragment(value);insert.call(this.parentNode,content,this);this.remove()}});
@@ -271,12 +521,14 @@ export function installCasBrowser(win,resolver,{prepareScript,prepareFont,prepar
  return {
   resolver,compatibility,scriptPreloads,serializeMarkup,prepareMarkupResources,
   async restoreDocument(){const carrier=doc.getElementById('wg-cas-document');if(carrier){preparing++;try{
-   let template=carrier;
+   let template=carrier,source;
    if(carrier.localName==='script'&&carrier.type==='application/json'){
-    const source=JSON.parse(carrier.textContent);if(typeof source!=='string')throw Error('Invalid CAS document');
+    source=JSON.parse(carrier.textContent);if(typeof source!=='string')throw Error('Invalid CAS document');
     template=doc.createElement('template');inner.set.call(template,source);
    }
    if(!template.content)throw Error('Invalid CAS document carrier');
+   if(typeof source!=='string'&&(typeof prepareResource==='function'||typeof fontPrepare==='function'))source=inner.get.call(template);
+   if(typeof source==='string'&&source&&(typeof prepareResource==='function'||typeof fontPrepare==='function'))await prepareMarkupResources(source,{});
    const content=prepare(template.content),body=content.querySelector('[data-cas-body]');if(body){for(const {name,value} of [...body.attributes])if(name!=='data-cas-body')set.call(doc.body,name,attr(doc.body,name,value));while(body.firstChild)insert.call(body.parentNode,body.firstChild,body);body.remove();}append.call(doc.body,content);carrier.remove();
   }finally{preparing--}}await ready();},
   ready,

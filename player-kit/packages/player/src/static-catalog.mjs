@@ -65,7 +65,7 @@ export async function createStaticCatalog({catalogUrl,publicKey,sha256,assetOrig
   check(httpsOrigin(url.origin)&&!url.username&&!url.password&&!url.hash&&url.protocol==='https:','INVALID_CATALOG_URL');
   check((publicKey||digest(sha256))&&(sha256===undefined||digest(sha256)),'CATALOG_TRUST');
   check(Array.isArray(assetOrigins)&&assetOrigins.length&&assetOrigins.every(httpsOrigin),'UNTRUSTED_ORIGIN');
-  const raw=await get(url,catalogLimit,signal,'no-cache');
+  const raw=await get(url,catalogLimit,signal,'default');
   if(sha256!==undefined)check(sha(raw)===sha256,'CATALOG_DIGEST');
   const doc=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw));
   if(publicKey)await verify(doc,publicKey);
