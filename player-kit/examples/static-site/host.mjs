@@ -53,7 +53,7 @@ async function leave() {
   const active = player;
   if (!active) return;
   el('exit').disabled = el('cancel').disabled = el('menu').disabled = el('start').disabled = true;
-  const playing = active.state === 'playing';
+  const playing = ['playing', 'ended'].includes(active.state);
   try {
     if (playing) status('正在保存…');
     const result = await active.close();
@@ -89,7 +89,8 @@ async function prepare() {
       if (event.type === 'progress' && ['preparing','starting'].includes(active.state)) {
         status('已读取 ' + (event.bytes / 1048576).toFixed(1) + ' MiB');
       }
-      if (event.type === 'error') warn(event.code);
+      if (event.type === 'ended') void leave();
+      if (event.type === 'error') warn(event.scope === 'background' ? '后台预载已暂停 · ' + event.code : event.code);
       if (event.type === 'saved') status('已保存到本机');
       if (event.type === 'started') {
         el('menu').disabled = false;

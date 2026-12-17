@@ -124,6 +124,12 @@ document.querySelector("#play").onclick = () => player.start(
 - `history()` 列出本机历史。在准备阶段调用 `restoreLocal(id)` 恢复所选快照。
 - `onEvent` 返回取消监听的函数。Web Component 则通过 `wvn-event` 的 `detail` 传递事件。
 
+- ONS、RenPy 和 Artemis 在游玩期间调用 Emscripten 的 `onExit` 时，播放器进入 `ended`，只通知一次。事件包含 `engine`、`versionId` 和可选的 `exitCode`。宿主主动关闭不触发这个事件。Tyrano 没有统一退出信号，回到标题、暂停、切换标签页都不推断为退出。
+- 收到 `ended` 后请调用 `await player.close()`。存档端口保留到关闭完成。只在返回的 `closed` 为真时卸载，保存未完成时可以再次保存或关闭。
+- `error.scope` 区分 `foreground`（当前读取或引擎）、`background`（后台预载）、`cache`（缓存写入）和 `save`（存档）。同一资源有两类读取者时，两个来源各自收到失败通知。
+- 后台预载失败会暂停。若 `retryable` 为真，可让用户稍后调用 `await player.resumePreload()`，也适用于后台模式的 Reader 和 Web Component。并发调用合并，已完成的文件会跳过。再次失败会拒绝 Promise，请勿套循环重试。
+- 公开 GET 遇到 429 或 503 仍优先遵循 `Retry-After`，最多重试两次。耗尽预算后，已校验的缓存仍可读取。同源冷却期间不会提前发新请求，冷却到期后可再次读取。403 会终止资源会话。
+
 ### 退出与重进
 
 ~~~js

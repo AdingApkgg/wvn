@@ -30,7 +30,13 @@ async function emit(file,data){
 }
 for(const name of 'adapters cas-dom cas-legacy-audio cas-resources content-visibility emscripten local-resources local-worker native-input pack-manifest renpy-audio renpy-resources resource-download resource-location resource-port script-preload webgal-artemis webgal-shaders'.split(' ')){
   const file='player/'+name+'.mjs';
-  await emit(file,activationPatch(name,await read(file)));
+  let source=activationPatch(name,await read(file));
+  if(name==='emscripten'){
+    source=once(source,"kind,status=()=>{}","kind,onExit=()=>{},status=()=>{}");
+    source=once(source,"let state='waiting',module={}","let exited=false,state='waiting',module={}");
+    source=once(source,"hook(value,'onExit',()=>change('stopped'));","hook(value,'onExit',code=>{\n   if(exited||state==='failed')return;\n   exited=true;change('stopped');onExit(code);\n  });");
+  }
+  await emit(file,source);
 }
 for(const name of ['loading','resource-loading','cache-client']){
   const file='ons/'+name+'.mjs';
@@ -60,6 +66,7 @@ code=await read('ons/runtime.js');
 code=once(code,'const pilot = location.pathname.split("/").pop();','const pilot = new URL(location.href).searchParams.get("pilot");\n  const root = new URL("../runtime/",location.href).href.slice(0,-1);');
 code=code.replace(/import\(origin\s*\+\s*(["']\/(?:player|ons)\/)/g,'import(root+$1');
 if(code.includes('import(origin'))throw Error('ONS 模块路径变更');
+code=once(code,"createEmscriptenDriver({kind:","createEmscriptenDriver({onExit:exitCode=>send({type:'ended',exitCode}),kind:");
 await emit('ons/runtime.js',code);
 code=await read('player/runtime.mjs');
 code=once(code,"import {findPlayer} from './registry.mjs';",'');
@@ -79,6 +86,7 @@ await emit('player/empty-texture.mjs',await readFile(new URL('empty-texture.mjs'
 code=once(code,'if(browser)await browser.restoreDocument();',`if(browser)await browser.restoreDocument();
     if(entry.runtimeKind==='RenPy')installEmptyTextureGuard(document.getElementById('canvas'));`);
 await emit('player/ninnin-input.mjs',await readFile(new URL('ninnin-input.mjs',import.meta.url),'utf8'));
+code=once(code,"createEmscriptenDriver({kind:","createEmscriptenDriver({onExit:exitCode=>send({type:'ended',exitCode}),kind:");
 code=activationPatch('runtime',code);
 await emit('player/runtime.mjs',"import {installEmptyTextureGuard} from './empty-texture.mjs';\n"+code);
 await emit('source-lock.json',JSON.stringify(hashes,null,2)+'\n');

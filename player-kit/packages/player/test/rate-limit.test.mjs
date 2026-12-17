@@ -5,15 +5,15 @@ import {sha,bytesOf} from '../src/bytes.mjs';
 
 const bytes=bytesOf('verified bytes'),hash=sha(bytes);
 const file={sha256:hash,bytes:bytes.length};
-function source(origin){
+function source(origin,extra=[]){
   const versionId='legacy-'+'1'.repeat(24),entry={id:'demo',versionId,runtimeKind:'Tyrano'};
   const inventorySha256='1'.repeat(64),engineReleaseId='test';
   const data=bytesOf(JSON.stringify({schema:1,delivery:'cas',pilot:'demo',versionId,resourceOrigin:origin,inventorySha256,
-    engineResources:{id:engineReleaseId,files:[]},resources:[{...file,key:'demo',path:'demo',url:origin+'/'+hash+'.bin',contentType:'text/plain'}]}));
+    engineResources:{id:engineReleaseId,files:[]},resources:[{...file,key:'demo',path:'demo',url:origin+'/'+hash+'.bin',contentType:'text/plain'},...extra]}));
   const manifest={bytes:data.length,sha256:sha(data)};
   const registration={entry,inventorySha256,engineReleaseId,manifest,manifestOrigin:origin,saveCompatibilityId:'v1'};
   return {ref:{versionId},policy:{cache:false,assetOrigins:[origin],versions:[registration]},
-    objects:{locate:()=>origin+'/'+hash+'.bin'},catalog:{
+    objects:{locate:({sha256})=>origin+'/'+sha256+'.bin'},catalog:{
       resolve:()=>({versionId,profileKey:'test',manifestSha256:manifest.sha256,expiresAt:new Date(Date.now()+300000).toISOString()}),
       readManifest:()=>data}};
 }
@@ -69,16 +69,23 @@ test('429 秒数与 503 HTTP 日期优先，重复读取只重试一次相同 GE
   }
   reader.close();
 }));
-test('缺失、无效或过短的提示按 10/20 秒退避，耗尽后保留末次状态并终止会话',()=>clock(async({route,advance,calls})=>{
-  const reader=await openReader(source('https://bounded.example'));
-  route(n=>n===1?limit(429):limit(503,'1.5'));
+test('缺失、无效或过短的提示按 10/20 秒退避，耗尽后保留缓存和会话，直到冷却结束才允许重新读取',()=>clock(async({route,advance,calls})=>{
+  const origin='https://bounded.example',hot=bytesOf('ok'),digest=sha(hot);
+  const reader=await openReader(source(origin,[{sha256:digest,bytes:2,key:'hot',path:'hot',url:origin+'/'+digest+'.bin',contentType:'text/plain'}]));
+  const cached=()=>reader.read('hot',{offset:0,length:2});
+  route(()=>new Response(hot));
+  assert.deepEqual(await cached(),hot);
+  calls.length=0;
+  route(n=>n===1?limit(429):n<4?limit(503,'1.5'):new Response(bytes));
   const rejected=assert.rejects(read(reader),/HTTP_503/);
   await advance(9999);assert.equal(calls.length,1);
   await advance(1);assert.equal(calls.length,2);
   await advance(19999);assert.equal(calls.length,2);
   await advance(1);await rejected;
   await assert.rejects(read(reader),/HTTP_503/);
-  await advance(90000);assert.equal(calls.length,3);reader.close();
+  assert.deepEqual(await cached(),hot);
+  await advance(90000);assert.equal(calls.length,3);
+  assert.deepEqual(await read(reader),bytes);assert.equal(calls.length,4);reader.close();
 }));
 test('同源共享冷却，只放一条探测，其他源独立，过短的 Retry-After 也不立即重试',()=>clock(async({route,advance,calls})=>{
   const origin='https://shared.example';

@@ -146,7 +146,7 @@ addEventListener("resize", () => scale_full(document.getElementById("canvas"), g
           }
         },
       };
-      const driver = createEmscriptenDriver({kind:"ONS",progress:event=>loading.engine(event),status:state=>{if(state==="failed")loading.fail("引擎加载失败，请取消后重试");else if(["initializing","initialized"].includes(state))loading.phase("initializing");}});
+      const driver = createEmscriptenDriver({onExit:exitCode=>send({type:'ended',exitCode}),kind:"ONS",progress:event=>loading.engine(event),status:state=>{if(state==="failed")loading.fail("引擎加载失败，请取消后重试");else if(["initializing","initialized"].includes(state))loading.phase("initializing");}});
       prepare_ons_canvas(g_onsyuri_module.canvas);
       g_onsyuri_module = await driver.startFactory(onsyuri, g_onsyuri_module);
       started = true;

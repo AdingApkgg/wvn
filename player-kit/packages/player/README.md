@@ -1,4 +1,4 @@
-# @web-visual-novel/player · 0.1.0-alpha.8
+# @web-visual-novel/player · 0.1.0-alpha.9
 
 Player Kit 自有代码和示例采用 [MIT 许可证](./LICENSE)。第三方代码、引擎与游戏资源的许可范围见[来源说明](NOTICE.md)。
 
@@ -7,10 +7,10 @@ Player Kit 自有代码和示例采用 [MIT 许可证](./LICENSE)。第三方代
 ## 安装
 
 ```sh
-bun add --exact @web-visual-novel/player@0.1.0-alpha.8
+bun add --exact @web-visual-novel/player@0.1.0-alpha.9
 ```
 
-这是预发布版本，亦可用 `bun add ./web-visual-novel-player-0.1.0-alpha.8.tgz` 离线安装。完整宿主示例在 WVN 源码的 `player-kit/examples/` 下。请同时部署同一版本的静态文件，升级时一并更新。
+这是预发布版本，亦可用 `bun add ./web-visual-novel-player-0.1.0-alpha.9.tgz` 离线安装。完整宿主示例在 WVN 源码的 `player-kit/examples/` 下。请同时部署同一版本的静态文件，升级时一并更新。
 
 ## 静态目录
 
@@ -88,8 +88,16 @@ exitButton.onclick = async () => {
 - 未打包的独立对象只提供整件摘要。大于 2 MiB 时分窗传输，整件校验完成后才能返回首段。单次公开 `reader.read` 上限 32 MiB，不能据此推断整个游戏的内存峰值。
 - 可信对象源须提供 HTTPS、跨域 GET、单区间 206 以及可读的 `Content-Range`。禁止把长期对象存储凭据放进浏览器。
 - SDK 对公开目录、清单、Pack、CAS 和公开存档的匿名 GET 遇到 `429` 或 `503` 时最多重试两次。按 `Retry-After` 的秒数或 HTTP 日期等待，第一次至少 10 秒，第二次至少 20 秒，退避下限各加不足 1 秒的随机抖动。单次 GET 累计等待预算为 120 秒，超出预算直接报错，绝不缩短服务端要求。跨域时请让错误响应也允许 CORS，并通过 `Access-Control-Expose-Headers` 暴露 `Retry-After` 和 `Date`。状态可读但提示缺失或无效时使用本地退避。
-- 同一 SDK 实例按源共享冷却。到期先放一个请求，其他读取等待它返回响应头。重试沿用原 URL 和 Range，保留全部摘要检查。最后一个读取者取消或会话关闭会终止等待。对象读取遇 `403` 或耗尽重试会终止资源会话，不直连源站、不切换节点。网络异常、校验失败、登录和云存档写入均不自动重试。宿主应避免再套一层重试。
+- 同一 SDK 实例按源共享冷却。到期先放一个请求，其他读取等待它返回响应头。重试沿用原 URL 和 Range，保留全部摘要检查。最后一个读取者取消或会话关闭会终止等待。对象读取不会直连源站或自动切换节点。网络异常、校验失败、登录和云存档写入均不自动重试。宿主应避免再套一层重试。
 - 存档按宿主 profileKey、versionId、pilotId、engineReleaseId 和 saveCompatibilityId 组合隔离。引擎与存档兼容标识变化后不会主动迁移数据。联机房间和站点登录由宿主提供。
+
+## 引擎退出与后台预载
+
+- ONS、RenPy 和 Artemis 在游玩期间调用 Emscripten 的 `onExit` 时，播放器进入 `ended`，只通知一次。事件包含 `engine`、`versionId` 和可选的 `exitCode`。宿主主动关闭不触发这个事件。Tyrano 没有统一退出信号，回到标题、暂停、切换标签页都不推断为退出。
+- 收到 `ended` 后请调用 `await player.close()`。存档端口保留到关闭完成。只在返回的 `closed` 为真时卸载，保存未完成时可以再次保存或关闭。
+- `error.scope` 区分 `foreground`（当前读取或引擎）、`background`（后台预载）、`cache`（缓存写入）和 `save`（存档）。同一资源有两类读取者时，两个来源各自收到失败通知。
+- 后台预载失败会暂停。若 `retryable` 为真，可让用户稍后调用 `await player.resumePreload()`，也适用于后台模式的 Reader 和 Web Component。并发调用合并，已完成的文件会跳过。再次失败会拒绝 Promise，请勿套循环重试。
+- 公开 GET 遇到 429 或 503 仍优先遵循 `Retry-After`，最多重试两次。耗尽预算后，已校验的缓存仍可读取。同源冷却期间不会提前发新请求，冷却到期后可再次读取。403 会终止资源会话。
 
 ## 可选云存档
 

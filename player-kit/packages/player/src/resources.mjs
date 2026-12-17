@@ -1,6 +1,6 @@
 import {sha256} from '../runtime/hash/sha2.js';
 import {sha,hex,digest,check,abortable} from './bytes.mjs';
-import {publicGet,RateLimitError} from './public-get.mjs';
+import {publicGet} from './public-get.mjs';
 import {validatePackManifest,hydrateCasManifestFromPack,computePageSpans,parseStrictContentRange,casOrigin} from '../runtime/player/pack-manifest.mjs';
 import {createCasResolver} from '../runtime/player/cas-resources.mjs';
 
@@ -146,13 +146,8 @@ export async function createSession({catalog,objects,ref,policy,signal,mode='dem
       const url=new URL(objects.locate({sha256:asset.sha256,bytes:asset.bytes}));
       check(origins.has(url.origin)&&!url.username&&!url.password&&!url.hash,'UNTRUSTED_ORIGIN');
       const headers=range?{Range:'bytes='+range.start+'-'+range.end}:{};
-      let res;
-      try{
-        res=await publicGet(url,{credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',headers,signal});
-      }catch(error){
-        if(error instanceof RateLimitError)controller.abort(error);
-        throw error;
-      }
+      // 429/503 仅限当前读取。publicGet 按源保留冷却，命中本地缓存不需要等待。
+      const res=await publicGet(url,{credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',headers,signal});
       if(res.status===403){
         const error=Error('HTTP_403');
         controller.abort(error);throw error;
@@ -183,7 +178,7 @@ export async function createSession({catalog,objects,ref,policy,signal,mode='dem
     async function put(d,blob){
       active.throwIfAborted();remember(d,blob);
       if(cache)try{await cache.put(keyOf(d),new Response(blob))}
-      catch(e){if(mode==='complete')throw e;cache=undefined;progress({type:'error',code:'CACHE_WRITE_FAILED',retryable:true})}
+      catch(e){if(mode==='complete')throw e;cache=undefined;progress({type:'error',scope:'cache',code:'CACHE_WRITE_FAILED',retryable:true})}
     }
     function page(pack,index,subscriber){
       const size=pack.pageBytes, start=index*size;
@@ -257,8 +252,20 @@ export async function createSession({catalog,objects,ref,policy,signal,mode='dem
         if(!finished.has(row.sha256))await body(row);
       }
     }
+    let preload;
+    function resumePreload(){
+      check(mode==='background','INVALID_MODE');
+      active.throwIfAborted();
+      // 每次只运行一轮。失败后由宿主决定何时继续，已完成的摘要不会重复读取。
+      return preload??=fill().catch(error=>{
+        if(!active.aborted||error.message==='HTTP_403'){
+          progress({type:'error',scope:'background',code:error.message,retryable:!active.aborted});
+        }
+        throw error;
+      }).finally(()=>{preload=undefined});
+    }
     return {
-      version,cas,rows,body,fill,
+      version,cas,rows,body,fill,resumePreload,
       byDigest:(d,s)=>body(byHash.get(d),s),
       read:async(path,{offset,length},s)=>{
         active.throwIfAborted();s?.throwIfAborted();
@@ -277,7 +284,7 @@ export async function openReader(options){
   const session=await createSession(options);
   try{
     if(options.mode==='complete')await session.fill();
-    if(options.mode==='background')session.fill().catch(error=>options.progress?.({type:'error',code:error.message,retryable:false}));
-    return {read:session.read,close:session.close};
+    if(options.mode==='background')session.resumePreload().catch(()=>{}); // 已通过 progress 报告。
+    return {read:session.read,resumePreload:session.resumePreload,close:session.close};
   }catch(e){session.close();throw e}
 }

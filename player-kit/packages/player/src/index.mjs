@@ -1,4 +1,5 @@
 import {entryDocument} from './entry-document.mjs';
+import {RateLimitError} from './public-get.mjs';
 import {createSession} from './resources.mjs';
 import {openLocalSaves} from './saves.mjs';
 import {createCloudSession,validatePort} from './cloud.mjs';
@@ -42,19 +43,22 @@ export function createPlayer(container,options){
     lifetime.abort();boot?.reject(signal.reason);
     for(const ticket of pending.values())ticket.reject(signal.reason);
     pending.clear();
+    cancelReads();
+    port?.close();frame?.remove();session?.close();storage?.close();
+    init=undefined;head=null;session=storage=frame=port=undefined;
+    cloud=undefined;
+  }
+  function cancelReads(){
     if(reads.size){
       for(const read of reads.values())read.abort();
       reads.clear();
       resourceActivity();
     }
-    port?.close();frame?.remove();session?.close();storage?.close();
-    init=undefined;head=null;session=storage=frame=port=undefined;
-    cloud=undefined;
   }
   function fail(error){
     if(signal.aborted)return;
     release();switchTo('failed');
-    emit({type:'error',code:String(error.message).slice(0,180),retryable:false});
+    emit({type:'error',scope:'foreground',code:String(error.message).slice(0,180),retryable:false});
   }
   function send(message){
     alive();port.postMessage({...message,pilot:init.pilot,nonce:init.nonce});
@@ -67,7 +71,7 @@ export function createPlayer(container,options){
   function cloudEvent(result){
     if(result.status==='synced')emit({type:'saved',target:'cloud',revisionId:result.revisionId});
     if(result.status==='conflict')emit({type:'conflict',target:'cloud',conflict:result});
-    if(result.status==='pending')emit({type:'error',code:result.code,retryable:true});
+    if(result.status==='pending')emit({type:'error',scope:'save',code:result.code,retryable:true});
     return result;
   }
   async function importRemote(snapshot){
@@ -141,8 +145,8 @@ export function createPlayer(container,options){
     }catch(error){
       if(!c.signal.aborted&&!signal.aborted){
         send({type,requestId:id,ok:false,error:'RESOURCE_UNAVAILABLE'});
-        emit({type:'error',code:error.message,retryable:false});
         if(state==='starting')boot?.reject(error);
+        else emit({type:'error',scope:'foreground',code:error.message,retryable:error instanceof RateLimitError});
       }
     }finally{finishRead(id,c)}
   }
@@ -152,10 +156,23 @@ export function createPlayer(container,options){
       switchTo('playing');
       emit({type:'started',engine:init.entry.runtimeKind??'ONS',versionId:init.entry.versionId});
       boot.resolve();
-      if(options.mode==='background')session.fill().catch(e=>{
-        if(!signal.aborted)emit({type:'error',code:e.message,retryable:false});
-      });
+      if(options.mode==='background'&&state==='playing')session.resumePreload().catch(()=>{}); // 已通过事件报告。
     }
+    if(d.type==='ended'){
+      if(init.entry.runtimeKind==='Tyrano')return;
+      if(state==='starting'){boot?.reject(Error('ENGINE_EXIT_BEFORE_START'));return}
+      if(state!=='playing')return;
+      const event={type:'ended',engine:init.entry.runtimeKind??'ONS',versionId:init.entry.versionId};
+      if(Number.isInteger(d.exitCode))event.exitCode=d.exitCode;
+      // 释放资源读取，但保留引擎和存档端口直到宿主完成最后一次快照。
+      frame.inert=true;
+      session.close();
+      switchTo('ended');
+      cancelReads();
+      emit(event);
+      return;
+    }
+    if(state==='ended'&&d.type!=='snapshot')return;
     if(d.type==='loading-progress'){
       if(d.stage==='failed')boot?.reject(Error(d.message||'ENGINE_FAILED'));
       else emit({type:'progress',phase:'engine',bytes:Number.isFinite(d.loaded)?d.loaded:0,total:Number.isFinite(d.total)?d.total:null});
@@ -179,7 +196,7 @@ export function createPlayer(container,options){
       if(signal.aborted)return;
       ackError=error;send({type:'ack',seq,ok:false});
       pending.get(d.requestId)?.reject(error);
-      emit({type:'error',code:'LOCAL_SAVE_FAILED',retryable:true});
+      emit({type:'error',scope:'save',code:'LOCAL_SAVE_FAILED',retryable:true});
     }finally{writing=false}
   }
   async function start(input){
@@ -194,7 +211,7 @@ export function createPlayer(container,options){
     frame.referrerPolicy='no-referrer';frame.allowFullscreen=true;
     const pair=new MessageChannel();port=pair.port1;
     port.onmessage=event=>onMessage(event).catch(error=>{
-      if(state==='starting')boot.reject(error);else emit({type:'error',code:error.message,retryable:false});
+      if(state==='starting')boot.reject(error);else emit({type:'error',scope:'foreground',code:error.message,retryable:false});
     });
     boot=request(300000,'ENGINE_START_TIMEOUT');
     frame.addEventListener('load',()=>{
@@ -213,7 +230,7 @@ export function createPlayer(container,options){
     }catch(e){fail(e);throw e}finally{boot=null}
   }
   function flushSaves(localOnly=false){
-    check(['playing','closing'].includes(state),'BAD_STATE');
+    check(['playing','ended','closing'].includes(state),'BAD_STATE');
     if(flush)return flush;
     const id=uuid(),ticket=request(30000,'SAVE_TIMEOUT');
     pending.set(id,ticket);
@@ -231,7 +248,8 @@ export function createPlayer(container,options){
   async function closeOnce(localOnly){
     check(!editing,'BAD_STATE');
     if(state==='closed')return {closed:true};
-    if(state==='playing'){
+    if(state==='playing'||state==='ended'){
+      const beforeClose=state;
       switchTo('closing');frame.inert=true;
       let reason='failed';
       try{
@@ -250,7 +268,7 @@ export function createPlayer(container,options){
           throw Error('CLOUD_NOT_SYNCED');
         }
       }catch{
-        frame.inert=false;switchTo('playing');return {closed:false,reason};
+        frame.inert=beforeClose==='ended';switchTo(beforeClose);return {closed:false,reason};
       }
     }
     release();owners.delete(container);switchTo('closed');listeners.clear();
@@ -259,6 +277,7 @@ export function createPlayer(container,options){
   const player={
     get state(){return state},prepare,start,flushSaves:()=>flushSaves(),
     onEvent(fn){listeners.add(fn);return ()=>listeners.delete(fn)},
+    async resumePreload(){check(state==='playing','BAD_STATE');await session.resumePreload()},
     menu(){check(state==='playing','BAD_STATE');send({type:'menu'})},
     history(){check(storage,'BAD_STATE');return storage.history()},
     async restoreLocal(id){

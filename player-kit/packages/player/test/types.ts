@@ -3,6 +3,10 @@ import {parseLaunch} from '@web-visual-novel/player/resources';
 import {partition,type CloudPort} from '@web-visual-novel/player/saves';
 async function withPartner(options:PlayerOptions,cloud:CloudPort,versionId:string){
   const player=createPlayer(document.body,{...options,cloud});
+  player.onEvent(event=>{
+    if(event.type==='ended')void player.close();
+    if(event.type==='error'&&event.scope==='background'&&event.retryable)void player.resumePreload();
+  });
   const result=await player.prepare({versionId});
   if(result.cloud?.status==='conflict')await player.resolveCloud(result.cloud,'cloud');
   return player.close({localOnly:true});
