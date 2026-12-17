@@ -1,9 +1,13 @@
 import { test, expect } from '@playwright/test';
 
-async function ready(page: import('@playwright/test').Page) {
+async function openCatalog(page: import('@playwright/test').Page) {
   await page.goto('/');
   await page.waitForFunction(() => !!(window as any).__reactRouterDataRouter);
   await page.waitForFunction(() => ['/api/me', '/api/me/content'].every(path => performance.getEntriesByType('resource').some(entry => new URL(entry.name).pathname === path && (entry as PerformanceResourceTiming).responseEnd > 0)));
+}
+
+async function ready(page: import('@playwright/test').Page) {
+  await openCatalog(page);
   // 首次账号绑定可能再次复查权限；命中用例需等公共快照实际播种完成。
   await expect.poll(() => page.evaluate(async () => {
     const path = (window as any).__reactRouterManifest.routes['routes/work']?.imports?.find((path: string) => path.includes('/catalog-body-cache-'));
@@ -14,6 +18,32 @@ async function ready(page: import('@playwright/test').Page) {
     return !!card && !!cache?.get(new URL(card.href));
   }), { timeout: 10000 }).toBe(true);
 }
+
+test('资格复查失败后保留公共目录，但打开作品必须等待服务端复查', async ({ page }) => {
+  await page.route('**/api/me/content', route => route.fulfill({ status: 500, json: {} }));
+  const failed = page.waitForResponse(res => new URL(res.url()).pathname === '/api/me/content' && res.status() === 500);
+  await openCatalog(page);
+  await failed;
+  const card = page.locator('.story-card').first();
+  await expect(card).toBeVisible();
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/_.data*', async route => { await held; await route.continue(); });
+  try {
+    // serverLoader 可以单独请求作品数据，根数据可能在另一条请求中。
+    const rootRequest = page.waitForRequest(req => {
+      const url = new URL(req.url());
+      const routes = url.searchParams.get('_routes');
+      return url.pathname.endsWith('/_.data') && (!routes || routes.split(',').includes('root'));
+    }, { timeout: 2500 });
+    await card.dispatchEvent('click');
+    await rootRequest;
+    await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    await expect(page.locator('[data-catalog-preview]')).toHaveCount(0);
+    await expect(page.locator('.work-heading')).toHaveCount(0);
+  } finally { release(); }
+  await expect(page.locator('.work-heading h1')).toBeVisible();
+});
 
 test('暂停最新主体响应时目录主体已出现，确认后替换且不重载文档', async ({ page }) => {
   const errors: string[] = [];page.on('pageerror', e => errors.push(e.message));
