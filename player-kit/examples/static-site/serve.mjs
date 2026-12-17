@@ -1,4 +1,7 @@
 import {root, port, local as origin, headerText} from './build.mjs';
+import {catalogOptions} from './config.mjs';
+const services = [catalogOptions.catalogUrl, ...catalogOptions.assetOrigins]
+  .map(value => new URL(value).origin).join(' ');
 const hostname = '127.0.0.1';
 if (process.env.SITE_ORIGIN && process.env.SITE_ORIGIN !== origin) throw Error('本地启动请移除 SITE_ORIGIN');
 const csp = headerText.match(/Content-Security-Policy: (.+)/)[1];
@@ -27,7 +30,7 @@ Bun.serve({
     }
     if (shell) headers['Content-Security-Policy'] = csp;
     if (path === '/index.html') {
-      headers['Content-Security-Policy'] = "default-src 'self'; connect-src 'self' https://wg.saop.cc https://wvn-s3-zi0.saop.cc; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+      headers['Content-Security-Policy'] = `default-src 'self'; connect-src 'self' ${services}; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`;
     }
     return new Response(request.method === 'HEAD' ? null : file, {headers});
   },

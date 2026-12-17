@@ -2,7 +2,7 @@
 export const catalogOptions = {
   catalogUrl: 'https://wg.saop.cc/assets/wvn-player/catalog/v1/catalog.json',
   publicKey: {"kty":"EC","crv":"P-256","x":"51wsOj4SKoeVwCJzfHgkCHfOpCzNWLTWym9Bu9B9Euc","y":"WAJDQR5-fk83DJ4LqiWCZxuR4XE2XXVQ9nX4rfQkkhw"},
-  assetOrigins: ['https://wvn-s3-zi0.saop.cc'],
+  assetOrigins: ['https://cdn.galgame.ing'],
   runtimeBase: new URL('./player/', import.meta.url).pathname,
   profileKey: 'example-local-guest',
   mode: 'demand',
