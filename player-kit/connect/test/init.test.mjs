@@ -50,7 +50,7 @@ test("创建独立站点，未知框架、同名目录和符号链接均拒绝�
     const { catalogOptions } = await import(pathToFileURL(join(dir, "config.mjs")).href);
     assert.deepEqual(catalogOptions.assetOrigins, ["https://cdn.galgame.ing"]);
     const app = JSON.parse(await readFile(join(dir, "package.json"), "utf8"));
-    assert.equal(app.dependencies["@web-visual-novel/player"], "0.1.0-alpha.9");
+    assert.equal(app.dependencies["@web-visual-novel/player"], "0.1.0-alpha.10");
     if (process.versions.bun) {
       assert.match(app.scripts.start, /^bun run build/);
       assert.match(app.scripts.build, /bun --bun/);
