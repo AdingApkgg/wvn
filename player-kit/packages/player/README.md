@@ -48,6 +48,9 @@ const player = createPlayer(document.querySelector('#game'), {
   policy, catalog, objects, mode: 'demand'
 })
 const off = player.onEvent(event => {
+  if (event.type === 'resource-activity') {
+    document.querySelector('#game').setAttribute('aria-busy', String(event.active > 0))
+  }
   if (event.type === 'error') console.error(event.code)
   if (event.type === 'saved') console.log(event.revisionId)
 })
@@ -61,6 +64,10 @@ exitButton.onclick = async () => {
   leaveGame()
 }
 ```
+
+在 `prepare` 前订阅，初值按 0 处理。`resource-activity` 在未完成的沙箱请求数变化时触发。收到 `ons-resource` 或 `cache-resource` 后计入，直到回复成功或失败、取消或播放器释放。等待包含宿主排队、缓存读取、下载正文与摘要校验。即使两个请求共用一次下载，也分别计数。
+
+宿主可用 `active > 0` 控制场景加载提示。`session.fill()` 自身不会增加计数，后台预载期间沙箱等待同一资源仍会计入。全版本下载进度继续看 `progress` 的 `cache` 阶段。
 
 `policy` 来自宿主可信的版本登记表。`catalog.resolve` 经过宿主授权后返回当前玩家的启动描述。`catalog.readManifest` 返回登记版本的清单原始字节。`objects.locate` 仅根据 SHA-256 和长度定位公共对象。所有类型见 `index.d.ts`、`resources.d.ts`、`saves.d.ts`。
 
