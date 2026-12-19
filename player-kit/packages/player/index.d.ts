@@ -8,8 +8,8 @@ export type PlayerState = 'idle'|'preparing'|'prepared'|'starting'|'playing'|'en
 export interface PlayerOptions extends Source {
   policy:ReaderPolicy & {runtimeBase:string};
   cloud?:CloudPort;
-  /** 设为 false 仅关闭版本首帧提示，不影响必需资源或按需读取。 */
-  firstFrameHints?:boolean;
+  /** background 模式下是否在收到 started 后立即自动启动后台预载，默认 true。设为 false 后由宿主在首帧稳定后调用 resumePreload()。 */
+  autoPreload?:boolean;
 }
 export type PlayerEvent = Notice
   | {type:'state';state:PlayerState}

@@ -3,16 +3,106 @@ import {loadPackManifest,isHydratedPackManifest} from './pack-manifest.mjs';
 export const casOrigin='https://objects.wvn.invalid';
 const sha=/^[a-f0-9]{64}$/,uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const validPath=path=>typeof path==='string'&&path.length>0&&path.length<=12288&&!/[\\\u0000-\u001f\u007f]/.test(path)&&path.split('/').every(p=>p&&p!=='.'&&p!=='..');
+const mimeType=/^[-\w!#$&^.+]+\/[-\w!#$&^.+]+(?:;[^\r\n\u0000]*)?$/;
+const isUint8Array=value=>value instanceof Uint8Array||Object.prototype.toString.call(value)==='[object Uint8Array]';
+const trustedCasManifests=new WeakSet();
+/** 将宿主已校验的 CAS 清单编码为紧凑 Uint8Array，用于零拷贝跨 iframe 传输。
+ *  仅保留沙箱运行时所需字段，剥离 packManifest、row.pack、可推导的 url 与重复的 ons.files。 */
+export function encodeRuntimeCasManifest(manifest){
+ const resources=manifest.resources;
+ const ct=[],ctIndex=new Map();
+ const p=new Array(resources.length),s=new Array(resources.length),b=new Array(resources.length),t=new Array(resources.length);
+ let kp=null,prefixOk=resources.length>0;
+ for(let i=0;i<resources.length;i++){
+  const row=resources[i];
+  p[i]=row.path;s[i]=row.sha256;b[i]=row.bytes;
+  let ti=ctIndex.get(row.contentType);
+  if(ti===undefined){ti=ct.length;ctIndex.set(row.contentType,ti);ct.push(row.contentType)}
+  t[i]=ti;
+  if(prefixOk){
+   if(!row.key.endsWith(row.path)){prefixOk=false}
+   else{
+    const cur=row.key.slice(0,row.key.length-row.path.length);
+    if(kp===null)kp=cur;
+    else if(kp!==cur)prefixOk=false;
+   }
+  }
+ }
+ const payload={
+  schema:manifest.schema,delivery:manifest.delivery,pilot:manifest.pilot,versionId:manifest.versionId,
+  inventorySha256:manifest.inventorySha256,resourceOrigin:manifest.resourceOrigin,
+  engineResources:manifest.engineResources,ct,p,s,b,t,
+  ...(prefixOk&&kp!==null?{kp}:{k:resources.map(row=>row.key)}),
+ };
+ if(manifest.ons){
+  const {files:onsFiles,...onsMeta}=manifest.ons;
+  if(Array.isArray(onsFiles)&&onsFiles.length===resources.length&&
+     onsFiles.every((f,i)=>f.path===resources[i].path&&f.url===resources[i].url)){
+   payload.ons=onsMeta;
+   payload.l=onsFiles.map(f=>f.lazyload?1:0);
+  }else{
+   payload.ons=manifest.ons;
+  }
+ }
+ return new TextEncoder().encode(JSON.stringify(payload));
+}
+/** 解码宿主经 Transferable 传入的紧凑 CAS 清单，并标记为本 realm 已信任对象以跳过重复正则校验。 */
+export function decodeRuntimeCasManifest(bytes){
+ if(!isUint8Array(bytes))throw Error('Invalid compact CAS manifest');
+ const d=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+ if(d?.schema!==1||d.delivery!=='cas'||d.resourceOrigin!==casOrigin||
+    !Array.isArray(d.ct)||!d.ct.every(ct=>typeof ct==='string'&&mimeType.test(ct))||
+    !Array.isArray(d.p)||!Array.isArray(d.s)||!Array.isArray(d.b)||!Array.isArray(d.t)){
+  throw Error('Invalid compact CAS manifest');
+ }
+ const len=d.p.length;
+ const hasKp=d.kp!==undefined;
+ if(len>60000||d.s.length!==len||d.b.length!==len||d.t.length!==len||
+    (hasKp?typeof d.kp!=='string':(!Array.isArray(d.k)||d.k.length!==len))||
+    (d.l!==undefined&&(!Array.isArray(d.l)||d.l.length!==len))){
+  throw Error('Invalid compact CAS manifest');
+ }
+ const resources=new Array(len);
+ for(let i=0;i<len;i++){
+  const ti=d.t[i];
+  if(!Number.isSafeInteger(ti)||ti<0||ti>=d.ct.length||(d.l!==undefined&&d.l[i]!==0&&d.l[i]!==1)){
+   throw Error('Invalid compact CAS manifest');
+  }
+  const path=d.p[i],sha256=d.s[i];
+  resources[i]={
+   path,key:hasKp?d.kp+path:d.k[i],sha256,
+   url:casOrigin+'/'+sha256+'.bin',bytes:d.b[i],contentType:d.ct[ti],
+  };
+ }
+ let ons;
+ if(d.ons){
+  if(d.l){
+   const files=new Array(len);
+   for(let i=0;i<len;i++)files[i]={path:d.p[i],lazyload:d.l[i]===1,url:resources[i].url};
+   ons={...d.ons,files};
+  }else{
+   ons=d.ons;
+  }
+ }
+ const manifest={
+  schema:d.schema,delivery:d.delivery,pilot:d.pilot,versionId:d.versionId,
+  inventorySha256:d.inventorySha256,resourceOrigin:d.resourceOrigin,
+  engineResources:d.engineResources,resources,...(ons?{ons}:{}),
+ };
+ trustedCasManifests.add(manifest);
+ return manifest;
+}
 export function createCasResolver(manifest,entry,{mainOrigin,sharedEngine=true}={}){
  if(manifest?.schema!==1||manifest.delivery!=='cas'||manifest.pilot!==entry.id||manifest.versionId!==entry.versionId||!(uuid.test(manifest.versionId)||/^legacy-[a-f0-9]{24}$/.test(manifest.versionId))||!sha.test(manifest.inventorySha256)||manifest.resourceOrigin!==casOrigin||!Array.isArray(manifest.resources)||!Array.isArray(manifest.engineResources?.files)||manifest.resources.length>60000||manifest.engineResources.files.length>4)throw Error('Invalid CAS manifest');
  const files=new Map(),engines=new Map(),urls=new Map();
- if(isHydratedPackManifest(manifest)){
+ const validateRow=(row,target)=>{
+  if((!validPath(row?.path)&&!(target===files&&isAuditedLegacyAudioResource(entry,row)))||target.has(row.path)||typeof row.key!=='string'||!row.key||!sha.test(row.sha256)||row.url!==casOrigin+'/'+row.sha256+'.bin'||!Number.isSafeInteger(row.bytes)||row.bytes<0||typeof row.contentType!=='string'||!mimeType.test(row.contentType))throw Error('Invalid CAS resource');
+  const frozen=Object.freeze({...row});target.set(row.path,frozen);urls.set(frozen.url,frozen);
+ };
+ if(isHydratedPackManifest(manifest)||trustedCasManifests.has(manifest)){
   for(const row of manifest.resources){files.set(row.path,row);urls.set(row.url,row)}
-  for(const row of manifest.engineResources.files){engines.set(row.path,row);urls.set(row.url,row)}
- }else for(const [rows,target] of [[manifest.resources,files],[manifest.engineResources.files,engines]])for(const row of rows){
-  if((!validPath(row?.path)&&!(target===files&&isAuditedLegacyAudioResource(entry,row)))||target.has(row.path)||typeof row.key!=='string'||!row.key||!sha.test(row.sha256)||row.url!==casOrigin+'/'+row.sha256+'.bin'||!Number.isSafeInteger(row.bytes)||row.bytes<0||typeof row.contentType!=='string'||!/^[-\w!#$&^.+]+\/[-\w!#$&^.+]+(?:;[^\r\n\u0000]*)?$/.test(row.contentType))throw Error('Invalid CAS resource');
-  target.set(row.path,Object.freeze({...row}));urls.set(row.url,row);
- }
+ }else for(const row of manifest.resources)validateRow(row,files);
+ for(const row of manifest.engineResources.files)validateRow(row,engines);
  const prefix='/__player/resource/'+entry.id+'/',base=casOrigin+prefix,enginePrefix='/__engines/resource/'+manifest.engineResources.id+'/';
  const urlSpecial=/[\u0000-\u001f\u007f\\?#%]/;
  function path(value,relative='index.html'){

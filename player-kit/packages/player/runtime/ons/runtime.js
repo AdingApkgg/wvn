@@ -44,11 +44,30 @@ addEventListener("resize", () => scale_full(document.getElementById("canvas"), g
     let seq = 0, pending = null, queued = null, failed = false, started = false, cacheInitError, cacheClosed=false;const pendingCacheFiles=[],cacheEnabled=Object.hasOwn(init,"resourceFiles");
     const send = message => port.postMessage({ ...message, pilot, nonce });
     const status = message => { document.getElementById("status").textContent = message; send({ type: "status", message }); };
-    const {installContentVisibility}=await import(root+'/player/content-visibility.mjs');
-    const {requestNativeMenu}=await import(root+'/player/adapters.mjs');
+    const [{installContentVisibility},{requestNativeMenu}]=await Promise.all([
+      import(root+'/player/content-visibility.mjs'),
+      import(root+'/player/adapters.mjs'),
+    ]);
     const contentVisibility=installContentVisibility(window);
-    let cas, resourcePort, validateSnapshot, limits, createEmscriptenDriver, captureFilesystem, createLoadingReporter, observeStartupRequests, createResourceReporter, createOnsResourceClient;
-    try { if(init.resourceBroker){const {createResourcePort}=await import(root+'/player/resource-port.mjs');resourcePort=createResourcePort(port,{pilot,nonce})}({ validateSnapshot, limits } = await import(root+"/ons/protocol.mjs")); ({ createEmscriptenDriver, captureFilesystem } = await import(root+"/player/emscripten.mjs")); ({createLoadingReporter,observeStartupRequests}=await import(root+"/ons/loading.mjs")); ({createResourceReporter,readResourceBytes}=await import(root+"/ons/resource-loading.mjs")); if(init.resourceManifest)({createOnsResourceClient}=await import(root+"/ons/cache-client.mjs")); }
+    const hasCasBytes=init.casManifestBytes instanceof Uint8Array||Object.prototype.toString.call(init.casManifestBytes)==='[object Uint8Array]';
+    const needOnsClient=Boolean(init.resourceManifest||hasCasBytes||init.casManifest?.ons);
+    let cas, casManifest, resourcePort, validateSnapshot, limits, createEmscriptenDriver, captureFilesystem, createLoadingReporter, observeStartupRequests, createResourceReporter, createOnsResourceClient;
+    try {
+      const [portMod,protoMod,emMod,loadMod,resLoadMod,clientMod]=await Promise.all([
+        init.resourceBroker?import(root+'/player/resource-port.mjs'):null,
+        import(root+"/ons/protocol.mjs"),
+        import(root+"/player/emscripten.mjs"),
+        import(root+"/ons/loading.mjs"),
+        import(root+"/ons/resource-loading.mjs"),
+        needOnsClient?import(root+"/ons/cache-client.mjs"):null,
+      ]);
+      if(portMod)resourcePort=portMod.createResourcePort(port,{pilot,nonce});
+      ({validateSnapshot,limits}=protoMod);
+      ({createEmscriptenDriver,captureFilesystem}=emMod);
+      ({createLoadingReporter,observeStartupRequests}=loadMod);
+      ({createResourceReporter,readResourceBytes}=resLoadMod);
+      if(clientMod)({createOnsResourceClient}=clientMod);
+    }
     catch (e) { send({type:"loading-progress",stage:"failed",message:"播放器组件暂时不可用，请取消后重试"});status("启动失败：存档桥接模块不可用"); return; }
     const resources=createResourceReporter(send),loading=createLoadingReporter(send);let stopObserving=()=>{};loading.phase("connecting");
     stopObserving=observeStartupRequests(window,loading,resource=>{const url=new URL(typeof resource==="string"?resource:resource?.url??resource?.href??"",location.href);if(cas){const row=cas.urls.get(url.href);return row?(cas.engines.has(row.path)?"engine":"game"):null;}if(url.origin!==origin&&url.origin!=="https://objects.wvn.invalid")return null;if(url.pathname.startsWith("/__ons/engine/")||url.pathname.startsWith("/__engines/resource/"))return "engine";return url.pathname.startsWith("/__ons/data/"+pilot+"/")?"game":null;},resources);
@@ -83,21 +102,27 @@ addEventListener("resize", () => scale_full(document.getElementById("canvas"), g
       }
     };
     try {
-      if(init.casManifest){
-        const {createCasResolver}=await import(root+'/player/cas-resources.mjs');cas=createCasResolver(init.casManifest,{id:pilot,versionId:init.casManifest.ons?.versionId},{mainOrigin:origin});
+      if(hasCasBytes||init.casManifest){
+        const {createCasResolver,decodeRuntimeCasManifest}=await import(root+'/player/cas-resources.mjs');
+        casManifest=hasCasBytes?decodeRuntimeCasManifest(init.casManifestBytes):init.casManifest;
+        cas=createCasResolver(casManifest,{id:pilot,versionId:casManifest.ons?.versionId},{mainOrigin:origin});
         if(cacheEnabled){
           if(!Array.isArray(init.resourceFiles))throw Error('Invalid local resource initialization');
-          const {createLocalResources}=await import(root+'/player/local-resources.mjs'),{installCasBrowser}=await import(root+'/player/cas-dom.mjs');
+          const [{createLocalResources},{installCasBrowser}]=await Promise.all([
+            import(root+'/player/local-resources.mjs'),
+            import(root+'/player/cas-dom.mjs'),
+          ]);
           if(cacheInitError)throw cacheInitError;localResources=createLocalResources(cas,[...init.resourceFiles,...pendingCacheFiles],{load:resourcePort?(sha,signal)=>resourcePort.read(sha,{signal}):undefined});pendingCacheFiles.length=0;cas={...cas,url:localResources.resolve,fetch:localResources.fetch,path:localResources.path,logical:localResources.logical,workerURL:localResources.workerURL,attachWorker:localResources.attachWorker,detachWorker:localResources.detachWorker};
           URL.createObjectURL=localResources.createURL;URL.revokeObjectURL=localResources.revokeURL;installCasBrowser(window,cas);addEventListener('pagehide',()=>{cacheClosed=true;pendingCacheFiles.length=0;resourcePort?.close();localResources.close()},{once:true});
         }
       }
       const restored = validateSnapshot(init.snapshot, pilot);
       loading.phase("downloading","engine");status("正在载入共享引擎…");
-      if(init.resourceManifest)g_onsyuri_index=init.resourceManifest;else {const r=await fetch(`/__ons/manifest/${pilot}`,{credentials:"omit"});if(!r.ok)throw Error("资源清单不可用");g_onsyuri_index=await r.json();}
+      const providedManifest=init.resourceManifest??casManifest?.ons;
+      if(providedManifest)g_onsyuri_index=providedManifest;else {const r=await fetch(`/__ons/manifest/${pilot}`,{credentials:"omit"});if(!r.ok)throw Error("资源清单不可用");g_onsyuri_index=await r.json();}
       if (g_onsyuri_index.pilot !== pilot || g_onsyuri_index.savedir !== "/save") throw Error("资源版本不匹配");
       if(g_onsyuri_index.resourceOrigin==='https://objects.wvn.invalid'&&!cas)throw Error('CAS resource manifest required');
-      if(cas){if(g_onsyuri_index!==init.casManifest.ons&&JSON.stringify(g_onsyuri_index)!==JSON.stringify(init.casManifest.ons))throw Error('CAS ONS manifest mismatch');for(const file of g_onsyuri_index.files)if(cas.files.get(file.path)?.url!==file.url)throw Error('CAS ONS URL mismatch');}
+      if(cas){if(g_onsyuri_index!==casManifest.ons&&JSON.stringify(g_onsyuri_index)!==JSON.stringify(casManifest.ons))throw Error('CAS ONS manifest mismatch');for(const file of g_onsyuri_index.files)if(cas.files.get(file.path)?.url!==file.url)throw Error('CAS ONS URL mismatch');}
       const release=g_onsyuri_index.engineRelease;
       const assetOrigin=g_onsyuri_index.resourceOrigin??origin;if(assetOrigin!==origin&&assetOrigin!=="https://objects.wvn.invalid")throw Error("Untrusted resource origin");
       if(release&&(!/^ons-[a-f0-9]{64}$/.test(release.id)||!Array.isArray(release.files)))throw Error("候选引擎登记无效");

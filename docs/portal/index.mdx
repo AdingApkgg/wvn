@@ -130,12 +130,6 @@ document.querySelector("#play").onclick = () => player.start(
 - 后台预载失败会暂停。若 `retryable` 为真，可让用户稍后调用 `await player.resumePreload()`，也适用于后台模式的 Reader 和 Web Component。并发调用合并，已完成的文件会跳过。再次失败会拒绝 Promise，请勿套循环重试。
 - 公开 GET 遇到 429 或 503 仍优先遵循 `Retry-After`，最多重试两次。耗尽预算后，已校验的缓存仍可读取。同源冷却期间不会提前发新请求，冷却到期后可再次读取。403 会终止资源会话。
 
-### 首帧预取
-
-Player 从 `0.1.0-alpha.11` 起支持签名目录中的 `firstFrameHints`。按需和后台模式会先检查版本、清单摘要与桌面浏览器内核。只有匹配时才会提前读取已登记的少量资源。完整模式、移动端和明确开启节省流量的环境会跳过。
-
-必需资源准备耗时达到 1.5 秒时跳过本次预取。已启动的预取最多运行 1.5 秒，播放器不等它完成。前台读取可以复用同一请求。要关闭预取，调用 `createPlayer` 时在选项中设置 `firstFrameHints: false`。
-
 ### 退出与重进
 
 ~~~js

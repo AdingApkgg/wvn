@@ -1,6 +1,6 @@
 import {installEmptyTextureGuard} from './empty-texture.mjs';
 import {ninninInput} from './ninnin-input.mjs';
-import {createCasResolver} from './cas-resources.mjs';
+import {createCasResolver,decodeRuntimeCasManifest} from './cas-resources.mjs';
 import {installContentVisibility} from './content-visibility.mjs';
 import {installCasBrowser} from './cas-dom.mjs';
 import {prepareWebgalResolver,installWebgalProbeFallback} from './webgal-artemis.mjs';
@@ -65,10 +65,11 @@ addEventListener('message',async function initialize(event){
     document.body.append(carrier);
     loading.phase('restoring');
     installNativeInput(window,id,init.nativeInput);
-    if(!init.casManifest)installAnonymousMedia(window);
+    const casManifest=init.casManifestBytes instanceof Uint8Array||Object.prototype.toString.call(init.casManifestBytes)==='[object Uint8Array]'?decodeRuntimeCasManifest(init.casManifestBytes):init.casManifest;
+    if(!casManifest)installAnonymousMedia(window);
     const assetOrigin=runtimeResourceOrigin(document.baseURI,entry,origin);
-    if(assetOrigin==='https://objects.wvn.invalid'&&!init.casManifest)throw Error('CAS resource manifest required');
-    let cas=init.casManifest?createCasResolver(init.casManifest,entry,{mainOrigin:origin,sharedEngine:entry.runtimeKind!=='RenPy'||!!init.engineRelease}):null;
+    if(assetOrigin==='https://objects.wvn.invalid'&&!casManifest)throw Error('CAS resource manifest required');
+    let cas=casManifest?createCasResolver(casManifest,entry,{mainOrigin:origin,sharedEngine:entry.runtimeKind!=='RenPy'||!!init.engineRelease}):null;
     if(cas&&cacheEnabled){if(!Array.isArray(init.resourceFiles))throw Error('Invalid local resource initialization');const {createLocalResources}=await import('./local-resources.mjs');if(cacheInitError)throw cacheInitError;const core=cas;let effective=core;const delegate={...core,row:(...args)=>effective.row(...args)};localResources=createLocalResources(delegate,[...init.resourceFiles,...pendingCacheFiles],{load:resourcePort?(sha,signal)=>resourcePort.read(sha,{signal}):undefined});pendingCacheFiles.length=0;const create=localResources.createURL;window.URL.createObjectURL=create;window.URL.revokeObjectURL=localResources.revokeURL;addEventListener('pagehide',()=>{cacheClosed=true;pendingCacheFiles.length=0;resourcePort?.close();localResources.close()},{once:true});cas={...core,url:localResources.resolve,fetch:localResources.fetch,prepare:localResources.prepare,has:localResources.has,path:localResources.path,logical:localResources.logical,workerURL:localResources.workerURL,attachWorker:localResources.attachWorker,detachWorker:localResources.detachWorker};
       if(entry.sourceImport==='webgal-20261027'){effective=await prepareWebgalResolver(core,{fetcher:localResources.fetch});cas={...effective,url:localResources.resolve,fetch:localResources.fetch,prepare:localResources.prepare,has:localResources.has,path:localResources.path,logical:localResources.logical,workerURL:localResources.workerURL,attachWorker:localResources.attachWorker,detachWorker:localResources.detachWorker};}
     }
@@ -103,7 +104,7 @@ addEventListener('message',async function initialize(event){
       if(entry.runtimeKind==='RenPy'&&event.kind==='game'&&event.progress)transferAt=Date.now();
     });
     let driver;
-    if(localResources&&entry.runtimeKind==='RenPy')installRenpyResourcePreparation(window,(path,signal)=>localResources.prepare(path,signal),error=>{resources.begin().end(true);loading.fail(error.message);status('资源读取失败：'+error.message)},{allowed:publicResource,onNamespaceReady:()=>{try{if(!driver?.module)throw Error('RenPy Module is unavailable at native namespace initialization');prepareRenpyAudioAtNamespace(driver.module,entry.id,init.casManifest?.engineResources?.id);prepareRenpyVideoRuntime(driver.module,{id:entry.id,prepare:localResources.prepare,has:localResources.has,onFailure:error=>{resources.begin().end(true);loading.fail(error.message);status('资源读取失败：'+error.message)}})}catch(error){loading.fail(error.message);status('资源读取失败：'+error.message);throw error}}});
+    if(localResources&&entry.runtimeKind==='RenPy')installRenpyResourcePreparation(window,(path,signal)=>localResources.prepare(path,signal),error=>{resources.begin().end(true);loading.fail(error.message);status('资源读取失败：'+error.message)},{allowed:publicResource,onNamespaceReady:()=>{try{if(!driver?.module)throw Error('RenPy Module is unavailable at native namespace initialization');prepareRenpyAudioAtNamespace(driver.module,entry.id,casManifest?.engineResources?.id);prepareRenpyVideoRuntime(driver.module,{id:entry.id,prepare:localResources.prepare,has:localResources.has,onFailure:error=>{resources.begin().end(true);loading.fail(error.message);status('资源读取失败：'+error.message)}})}catch(error){loading.fail(error.message);status('资源读取失败：'+error.message);throw error}}});
     const engineResources=cas?{resolve:path=>cas.url(path),path:value=>cas.path(value)}:engineResourcesForSession(init.engineRelease,entry.runtimeKind,assetOrigin);
     const engineBytes=await verifyDirectEngine(entry,init.engineRelease,assetOrigin,{resolver:cas,...(localResources?{fetcher:localResources.fetch}:{})});
     function instrument(){
@@ -161,7 +162,7 @@ addEventListener('message',async function initialize(event){
     if(entry.runtimeKind==='RenPy'&&entry.id==='renpy-v3144-1'){
       const controller=new AbortController(),closed=()=>controller.abort(new DOMException('Sandbox closed','AbortError'));
       addEventListener('pagehide',closed,{once:true});
-      try{await prepareAuditedRenpySaveState(window,{id:entry.id,manifest:init.casManifest,signal:controller.signal,execute:source=>typeof renpy_exec==='function'?renpy_exec(source):{ready:false}})}
+      try{await prepareAuditedRenpySaveState(window,{id:entry.id,manifest:casManifest,signal:controller.signal,execute:source=>typeof renpy_exec==='function'?renpy_exec(source):{ready:false}})}
       finally{removeEventListener('pagehide',closed)}
     }
     loading.complete();send({type:'started'});resources.activate();

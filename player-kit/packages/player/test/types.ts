@@ -2,9 +2,7 @@ import {createPlayer,openReader,openLocalSaves,type PlayerOptions,type SaveKey} 
 import {parseLaunch} from '@web-visual-novel/player/resources';
 import {partition,type CloudPort} from '@web-visual-novel/player/saves';
 async function withPartner(options:PlayerOptions,cloud:CloudPort,versionId:string){
-  const plan=options.policy.versions[0]?.firstFrameHints;
-  const enabled=plan?.versionId===versionId&&plan.digests.length>0;
-  const player=createPlayer(document.body,{...options,cloud,firstFrameHints:enabled});
+  const player=createPlayer(document.body,{...options,cloud,autoPreload:false});
   player.onEvent(event=>{
     if(event.type==='ended')void player.close();
     if(event.type==='error'&&event.scope==='background'&&event.retryable)void player.resumePreload();

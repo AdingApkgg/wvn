@@ -12,55 +12,6 @@ function packWindow(pack,index){
   return {first,start:first*size,end:Math.min(pack.bytes,(first+perWindow)*size)-1};
 }
 
-// 内核识别只决定可选优化。移动端、未知环境和不完整的校准数据沿用按需读取。
-export function firstFrameKernel(agent=globalThis.navigator){
-  try{
-    const ua=agent?.userAgent;
-    if(typeof ua!=='string'||/Mobile|Android|iPhone|iPad|iPod/i.test(ua))return;
-    if(/\bGecko\/\d+ .*Firefox\/\d+/.test(ua))return 'firefox';
-    if(!ua.includes('AppleWebKit/'))return;
-    if(/\b(?:HeadlessChrome|Chrome|Chromium)\/\d+/.test(ua))return 'chromium';
-    if(/\bVersion\/\d+[\d.]* Safari\/\d+/.test(ua)&&!agent.maxTouchPoints)return 'webkit';
-  }catch{ /* 浏览器限制识别时不预取。 */ }
-}
-
-export function validFirstFrameKernels(list){
-  return Array.isArray(list)&&list.length>0&&list.length<=3&&new Set(list).size===list.length&&
-    [...list].every(k=>['chromium','firefox','webkit'].includes(k));
-}
-
-// 只从已校验的清单取地址和大小。Pack 按实际 Range 计费，另限制送往沙箱的正文总量。
-export function planFirstFrame(version,byHash,packs,required){
-  const h=version.firstFrameHints;
-  if(!h||h.versionId!==version.versionId||h.manifestSha256!==version.manifest.sha256||
-     !Array.isArray(h.digests)||h.digests.length>64)return [];
-  const windows=new Set(),plan=[];
-  let bytes=0,retained=0;
-  for(const d of new Set(h.digests)){
-    const row=byHash.get(d);
-    if(!row||required.has(d)||!row.bytes||retained+row.bytes>4*MiB)continue;
-    const cost=new Map();
-    if(row.pack){
-      const pack=packs.get(row.pack.id);
-      const limit=row.pack.offset+row.bytes;
-      for(let pos=row.pack.offset;pos<limit;){
-        const {start,end}=packWindow(pack,Math.floor(pos/pack.pageBytes));
-        const key=pack.sha256+'/'+start;
-        if(!windows.has(key))cost.set(key,end-start+1);
-        pos=end+1;
-      }
-    }else{
-      for(let pos=0;pos<row.bytes;pos+=windowBytes)cost.set(d+'/'+pos,Math.min(windowBytes,row.bytes-pos));
-    }
-    const added=[...cost.values()].reduce((a,b)=>a+b,0);
-    if(windows.size+cost.size>8||bytes+added>4*MiB)continue;
-    for(const key of cost.keys())windows.add(key);
-    bytes+=added;retained+=row.bytes;
-    plan.push(row);
-  }
-  return plan;
-}
-
 const format=/^[a-z0-9-]{1,100}$/;
 const httpOrigin=s=>{const u=new URL(s);return u.origin===s&&u.protocol==='https:'};
 const assetKey=o=>o.sha256+'.bin';
@@ -307,32 +258,6 @@ export async function createSession({catalog,objects,ref,policy,signal,mode='dem
       active.throwIfAborted();
       return blob.slice(0,blob.size,row.contentType);
     }
-    function prefetchFirstFrame(required){
-      const kernels=version.firstFrameHints?.kernels;
-      if(mode==='complete'||!validFirstFrameKernels(kernels)||!kernels.includes(firstFrameKernel())||
-         globalThis.navigator?.connection?.saveData)return;
-      const plan=planFirstFrame(version,byHash,packs,required);
-      if(!plan.length)return;
-      // 一个窗口可能有 32 页，超过常规热缓存。仅本批持有验证过的窗口，最多 4 MiB。
-      const budget=new AbortController(),ready=[],windows=new Map();
-      const timer=setTimeout(()=>budget.abort(),1500);
-      let handedOff=false;
-      // 一次最多两个低并发读取。交付后不再排新请求，已开始的可由前台接管。
-      async function worker(){
-        while(plan.length&&!handedOff&&!active.aborted&&!budget.signal.aborted){
-          const row=plan.shift();
-          try{
-            const blob=await body(row,budget.signal,1,windows);
-            if(!handedOff)ready.push({sha256:row.sha256,blob});
-          }catch{
-            // 提示失败不能成为启动门槛。撤销本批订阅，保留已加入的前台读取。
-            budget.abort();
-          }
-        }
-      }
-      Promise.all([worker(),worker()]).finally(()=>{clearTimeout(timer);windows.clear()});
-      return ()=>{handedOff=true;return ready.splice(0)};
-    }
     async function waitForegroundIdle(signal){
       while(foreground>0){
         signal.throwIfAborted();
@@ -359,7 +284,7 @@ export async function createSession({catalog,objects,ref,policy,signal,mode='dem
       }).finally(()=>{preload=undefined});
     }
     return {
-      version,cas,rows,body,fill,resumePreload,prefetchFirstFrame,
+      version,cas,rows,body,fill,resumePreload,
       byDigest:(d,s)=>{
         foreground++;
         return body(byHash.get(d),s).finally(()=>{foreground--;});

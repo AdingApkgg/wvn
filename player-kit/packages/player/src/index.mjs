@@ -5,6 +5,7 @@ import {openLocalSaves} from './saves.mjs';
 import {createCloudSession,validatePort} from './cloud.mjs';
 import {check,runConcurrent} from './bytes.mjs';
 import {nativeInputSpec,validatePlayerName} from '../runtime/player/native-input.mjs';
+import {encodeRuntimeCasManifest} from '../runtime/player/cas-resources.mjs';
 export {openReader,parseLaunch} from './resources.mjs';
 export {validateSnapshot,snapshotDigest,openLocalSaves} from './saves.mjs';
 
@@ -27,7 +28,7 @@ export function createPlayer(container,options){
   check(base.origin===location.origin&&base.pathname.endsWith('/')&&!base.search&&!base.hash&&!base.username&&!base.password,'INVALID_RUNTIME_BASE');
   const lifetime=new AbortController(), signal=lifetime.signal;
   const listeners=new Set(),pending=new Map(),reads=new Map();
-  let takeFirstFrame;
+  let isOns=false;
   let state='idle',session,storage,head,frame,port,boot,flush,closing,init,seq=0,writing=false,ackError;
   let cloud,editing=false;
   function emit(event){for(const listener of listeners)try{listener(Object.freeze(event))}catch(e){console.error('WVN listener',e)}}
@@ -46,7 +47,7 @@ export function createPlayer(container,options){
     pending.clear();
     cancelReads();
     port?.close();frame?.remove();session?.close();storage?.close();
-    takeFirstFrame=undefined;init=undefined;head=null;session=storage=frame=port=undefined;
+    isOns=false;init=undefined;head=null;session=storage=frame=port=undefined;
     cloud=undefined;
   }
   function cancelReads(){
@@ -115,23 +116,17 @@ export function createPlayer(container,options){
         for(const sha256 of Object.values(files))if(registered.has(sha256))targets.add(sha256);
       }
       const targetShas=[...targets].filter(sha256=>registered.has(sha256));
-      const requiredStart=performance.now();
       const loading=runConcurrent(targetShas,6,async (sha256,index,workerSignal)=>({sha256,blob:await s.byDigest(sha256,workerSignal)}),signal);
       resourceFiles.push(...await loading);
       const extra={};
-      if(engine==='ONS')extra.resourceManifest=s.cas.ons;
-      else {
+      isOns=engine==='ONS';
+      if(!isOns){
         extra.documentSource=inertDocument(await entryDocument({entry,rows:s.rows,body:s.body}));
         if(engine==='RenPy'&&s.version.sharedEngine)extra.engineRelease={...s.cas.engineResources,kind:engine};
       }
       alive();
-      // 必需正文已耗时较长时，不再为可选请求争带宽，避免预算到期后前台重新取同一窗口。
-      if(options.firstFrameHints!==false&&performance.now()-requiredStart<1500){
-        const skip=new Set(targetShas);
-        if(engine!=='ONS')skip.add(s.rows.get('index.html')?.sha256);
-        takeFirstFrame=s.prefetchFirstFrame(skip);
-      }
-      init={type:'WG_ONS_INIT',pilot,nonce:uuid(),entry,casManifest:s.cas,resourceBroker:true,resourceFiles,...extra};
+      const casManifestBytes=encodeRuntimeCasManifest(s.cas);
+      init={type:'WG_ONS_INIT',pilot,nonce:uuid(),entry,casManifestBytes,resourceBroker:true,resourceFiles,...extra};
       switchTo('prepared');
       return {engine,needsPlayerName:Boolean(nativeInputSpec(pilot)),...(initial?{cloud:cloudEvent(initial)}:{})};
     }catch(error){
@@ -148,7 +143,7 @@ export function createPlayer(container,options){
       if(c.signal.aborted)return;
       let blob;
       if(ons){
-        check(init.resourceManifest&&typeof d.key==='string','INVALID_ONS_RESOURCE');
+        check(isOns&&typeof d.key==='string','INVALID_ONS_RESOURCE');
         const path=d.key==='engine:wasm'?'onsyuri.wasm':d.key.startsWith('game:')?d.key.slice(5):null;
         blob=await session.body(session.rows.get(path),c.signal);
       }else blob=await session.byDigest(d.sha256,c.signal);
@@ -167,7 +162,7 @@ export function createPlayer(container,options){
       switchTo('playing');
       emit({type:'started',engine:init.entry.runtimeKind??'ONS',versionId:init.entry.versionId});
       boot.resolve();
-      if(options.mode==='background'&&state==='playing')session.resumePreload().catch(()=>{}); // 已通过事件报告。
+      if(options.mode==='background'&&options.autoPreload!==false&&state==='playing')session.resumePreload().catch(()=>{}); // 已通过事件报告。
     }
     if(d.type==='ended'){
       if(init.entry.runtimeKind==='Tyrano')return;
@@ -215,7 +210,7 @@ export function createPlayer(container,options){
     check(!cloud?.conflict,'CLOUD_CONFLICT');
     if(nativeInputSpec(init.pilot))init.nativeInput={playerName:validatePlayerName(input?.playerName)};
     check(Date.parse(session.version.expiresAt)>Date.now(),'LAUNCH_EXPIRED');
-    const url=new URL(init.resourceManifest?'shell/ons.html':'shell/game.html',base);
+    const url=new URL(isOns?'shell/ons.html':'shell/game.html',base);
     url.searchParams.set('pilot',init.pilot);
     frame=document.createElement('iframe');frame.title=(init.entry.title??init.pilot)+' · 沙箱';
     frame.sandbox='allow-scripts';frame.allow='autoplay; fullscreen *; gamepad *';
@@ -230,9 +225,16 @@ export function createPlayer(container,options){
       try{
         const snapshot=head?.snapshot??{schema:1,pilot:init.pilot,files:[]};
         // 不透明沙箱没有可指定的目标 origin，只向本次创建的 frame 交付一次专属端口。
-        if(takeFirstFrame)init.resourceFiles.push(...takeFirstFrame());
-        frame.contentWindow.postMessage({...init,snapshot},'*',[pair.port2]);
-        init.resourceFiles=[];delete init.documentSource;
+        // casManifestBytes 以 Transferable 零拷贝交付，避免大清单在主线程/iframe 之间做全量 Structured Clone。
+        const transfer=[pair.port2];
+        const bytes=init.casManifestBytes;
+        if(bytes instanceof Uint8Array){
+          const own=bytes.byteOffset===0&&bytes.byteLength===bytes.buffer.byteLength?bytes:bytes.slice();
+          init.casManifestBytes=own;
+          transfer.push(own.buffer);
+        }
+        frame.contentWindow.postMessage({...init,snapshot},'*',transfer);
+        init.resourceFiles=[];delete init.documentSource;delete init.casManifestBytes;
       }catch(e){boot.reject(e)}
     },{once:true});
     frame.src=url.href;switchTo('starting');
