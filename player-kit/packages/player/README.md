@@ -1,4 +1,4 @@
-# @web-visual-novel/player · 0.1.0-alpha.11
+# @web-visual-novel/player · 0.1.0-alpha.12
 
 Player Kit 自有代码和示例采用 [MIT 许可证](./LICENSE)。第三方代码、引擎与游戏资源的许可范围见[来源说明](NOTICE.md)。
 
@@ -7,10 +7,10 @@ Player Kit 自有代码和示例采用 [MIT 许可证](./LICENSE)。第三方代
 ## 安装
 
 ```sh
-bun add --exact @web-visual-novel/player@0.1.0-alpha.11
+bun add --exact @web-visual-novel/player@0.1.0-alpha.12
 ```
 
-这是预发布版本，亦可用 `bun add ./web-visual-novel-player-0.1.0-alpha.11.tgz` 离线安装。完整宿主示例在 WVN 源码的 `player-kit/examples/` 下。请同时部署同一版本的静态文件，升级时一并更新。
+这是预发布版本，亦可用 `bun add ./web-visual-novel-player-0.1.0-alpha.12.tgz` 离线安装。完整宿主示例在 WVN 源码的 `player-kit/examples/` 下。请同时部署同一版本的静态文件，升级时一并更新。
 
 ## 静态目录
 
