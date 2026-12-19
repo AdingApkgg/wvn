@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   detectOnsVideoType,
   installOnsVideoBridge,
+  readOnsFile,
 } from "../runtime/ons/video.mjs";
 
 function element(tag) {
@@ -102,6 +103,11 @@ test("ONS shell loads the video bridge before the engine runtime", async () => {
     html.indexOf("../runtime/ons/video.mjs") <
       html.indexOf("../runtime/ons/runtime.js"),
   );
+  const runtime = await readFile(
+    new URL("../runtime/ons/runtime.js", import.meta.url),
+    "utf8",
+  );
+  assert.match(runtime, /URL\.revokeObjectURL=localResources\.revokeURL/);
 });
 
 test("media type follows converted bytes first and falls back to the file extension", () => {
@@ -126,6 +132,47 @@ test("media type follows converted bytes first and falls back to the file extens
     "video/mp4",
   );
   assert.equal(detectOnsVideoType(new Uint8Array([9]), "/game/op.unknown"), "");
+});
+
+test("movie file lookup keeps exact matches first and resolves casing per path segment", () => {
+  const data = webm();
+  const reads = [];
+  const directories = [];
+  const fs = {
+    readFile(path, options) {
+      reads.push(path);
+      assert.deepEqual(options, { encoding: "binary" });
+      if (path === "/game/exact.webm" || path === "/game/Movies/OP.WEBM")
+        return data;
+      throw Error(`missing ${path}`);
+    },
+    readdir(path) {
+      directories.push(path);
+      return (
+        {
+          "/": ["game"],
+          "/game": ["Movies", "exact.webm"],
+          "/game/Movies": ["OP.WEBM"],
+        }[path] ?? []
+      );
+    },
+  };
+
+  assert.equal(
+    readOnsFile(fs, "/game/exact.webm", { encoding: "binary" }),
+    data,
+  );
+  assert.deepEqual(directories, []);
+  assert.equal(
+    readOnsFile(fs, "/game/movies/op.webm", { encoding: "binary" }),
+    data,
+  );
+  assert.deepEqual(reads, [
+    "/game/exact.webm",
+    "/game/movies/op.webm",
+    "/game/Movies/OP.WEBM",
+  ]);
+  assert.deepEqual(directories, ["/", "/game", "/game/Movies"]);
 });
 
 test("playing a video hides the canvas and ending restores the engine wait flag", () => {

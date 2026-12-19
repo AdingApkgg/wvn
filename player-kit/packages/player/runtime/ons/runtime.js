@@ -89,7 +89,7 @@ addEventListener("resize", () => scale_full(document.getElementById("canvas"), g
           if(!Array.isArray(init.resourceFiles))throw Error('Invalid local resource initialization');
           const {createLocalResources}=await import(root+'/player/local-resources.mjs'),{installCasBrowser}=await import(root+'/player/cas-dom.mjs');
           if(cacheInitError)throw cacheInitError;localResources=createLocalResources(cas,[...init.resourceFiles,...pendingCacheFiles],{load:resourcePort?(sha,signal)=>resourcePort.read(sha,{signal}):undefined});pendingCacheFiles.length=0;cas={...cas,url:localResources.resolve,fetch:localResources.fetch,path:localResources.path,logical:localResources.logical,workerURL:localResources.workerURL,attachWorker:localResources.attachWorker,detachWorker:localResources.detachWorker};
-          URL.createObjectURL=localResources.createURL;installCasBrowser(window,cas);addEventListener('pagehide',()=>{cacheClosed=true;pendingCacheFiles.length=0;resourcePort?.close();localResources.close()},{once:true});
+          URL.createObjectURL=localResources.createURL;URL.revokeObjectURL=localResources.revokeURL;installCasBrowser(window,cas);addEventListener('pagehide',()=>{cacheClosed=true;pendingCacheFiles.length=0;resourcePort?.close();localResources.close()},{once:true});
         }
       }
       const restored = validateSnapshot(init.snapshot, pilot);

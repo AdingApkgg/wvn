@@ -30,6 +30,29 @@ export function detectOnsVideoType(data, path = "") {
   return types[match?.[0] ?? ""] ?? "";
 }
 
+export function readOnsFile(fs, path, options) {
+  try {
+    return fs.readFile(path, options);
+  } catch (error) {
+    if (typeof fs.readdir !== "function" || !String(path).startsWith("/"))
+      throw error;
+    try {
+      let resolved = "";
+      for (const part of String(path).split("/").filter(Boolean)) {
+        const parent = resolved || "/";
+        const name = fs
+          .readdir(parent)
+          .find((entry) => entry.toLowerCase() === part.toLowerCase());
+        if (!name) throw error;
+        resolved += `/${name}`;
+      }
+      return fs.readFile(resolved, options);
+    } catch {
+      throw error;
+    }
+  }
+}
+
 export function installOnsVideoBridge(scope) {
   const document = scope?.document;
   if (!document?.createElement || !document.body) return null;
@@ -64,7 +87,7 @@ export function installOnsVideoBridge(scope) {
       const module = scope.g_onsyuri_module;
       if (!module?.FS?.readFile) throw Error("引擎文件系统不可用");
       module.wait_video = true;
-      const data = module.FS.readFile(path, { encoding: "binary" });
+      const data = readOnsFile(module.FS, path, { encoding: "binary" });
       const type = detectOnsVideoType(data, path);
       objectUrl = url.createObjectURL(
         new BlobType([data], type ? { type } : undefined),

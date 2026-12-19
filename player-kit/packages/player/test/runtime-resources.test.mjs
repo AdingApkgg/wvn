@@ -1,10 +1,11 @@
-import test from 'node:test';
 import assert from 'node:assert/strict';
-import {collectCasCssResources,createCasResolver,rewriteCasCss,rewriteCasCssUrls} from '../runtime/player/cas-resources.mjs';
+import {readFile} from 'node:fs/promises';
+import test from 'node:test';
+import {installTyranoResourcePreparation} from '../runtime/player/adapters.mjs';
 import {installPreparedXHR,createDeferredResources} from '../runtime/player/cas-dom.mjs';
+import {collectCasCssResources,createCasResolver,rewriteCasCss,rewriteCasCssUrls} from '../runtime/player/cas-resources.mjs';
 import {createLocalResources} from '../runtime/player/local-resources.mjs';
 import {installResilientXHR} from '../runtime/player/resource-download.mjs';
-import {installTyranoResourcePreparation} from '../runtime/player/adapters.mjs';
 
 const origin='https://objects.wvn.invalid';
 const flush=async()=>{for(let i=0;i<6;i++)await new Promise(resolve=>setImmediate(resolve))};
@@ -23,16 +24,16 @@ function resolverFor(rows){
   url(value){return this.row(value).url}};
 }
 function localFor(rows,load){
- const resolver=resolverFor(rows),loads=[],created=[];
+ const resolver=resolverFor(rows),loads=[],created=[],revoked=[];
  const local=createLocalResources(resolver,[],{
   load:load??(async (sha256,signal)=>{
    signal?.throwIfAborted();loads.push(sha256);
    const item=rows.find(row=>row.sha256===sha256);
    return {sha256,blob:new Blob([item.payload],{type:item.contentType})};
   }),
-  urls:{createObjectURL(blob){created.push(blob);return 'blob:local/'+created.length},revokeObjectURL(){}}
+  urls:{createObjectURL(blob){created.push(blob);return 'blob:local/'+created.length},revokeObjectURL(url){revoked.push(url)}}
  });
- return {local,loads,created,resolver};
+ return {local,loads,created,revoked,resolver};
 }
 
 test('Tyrano 样式表的 @font-face 首个登记字体与图片被收集并映射为本机 Blob',async ()=>{
@@ -57,6 +58,22 @@ test('Tyrano 样式表的 @font-face 首个登记字体与图片被收集并映�
  }
  assert.deepEqual(loads.sort(),[a.sha256,image.sha256].sort());
  local.close();
+});
+
+test('临时 Blob URL 可释放，清单映射 URL 在运行区关闭前保持有效',async ()=>{
+ const asset=row('data/movie/op.webm','v','video/webm',Uint8Array.of(1,2,3,4));
+ const {local,revoked}=localFor([asset]);
+ await local.prepare(asset.path);
+ const mapped=local.resolve(asset.path),temporary=local.createURL(new Blob([Uint8Array.of(9)],{type:'video/webm'}));
+ local.revokeURL(temporary);
+ assert.deepEqual(revoked,[temporary]);
+ local.revokeURL(mapped);
+ assert.deepEqual(revoked,[temporary]);
+ assert.equal(local.resolve(asset.path),mapped);
+ local.close();
+ assert.deepEqual(revoked,[temporary,mapped]);
+ const runtime=await readFile(new URL('../runtime/player/runtime.mjs',import.meta.url),'utf8');
+ assert.match(runtime,/URL\.revokeObjectURL=localResources\.revokeURL/);
 });
 
 class FakeXHR{

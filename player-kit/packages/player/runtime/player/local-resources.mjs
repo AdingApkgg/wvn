@@ -18,6 +18,11 @@ export function createLocalResources(resolver,initialFiles=[],{load,urls=globalT
   if(!files.has(file.sha256)){files.set(file.sha256,file.blob);for(const state of workers.values()){void updateWorker(state,file.sha256)}}
  }
  function createURL(blob){check();if(!(blob instanceof Blob))throw Error('Invalid runtime Blob');const url=create(blob);owned.add(url);bodies.set(url,blob);return url}
+ // 仅释放运行区自行创建的临时 Blob URL；清单映射的公共资源 URL 保持有效直到运行区关闭。
+ function revokeURL(url){
+  const value=String(url);if(rowForURL.has(value))return;
+  owned.delete(value);bodies.delete(value);revoke(value);
+ }
  function resolve(input,relative){
   check();const value=input instanceof Request?input.url:String(input);
   if(value.startsWith('blob:')){if(!owned.has(value))throw Error('Unowned resource Blob URL');return value}
@@ -105,7 +110,7 @@ export function createLocalResources(resolver,initialFiles=[],{load,urls=globalT
   if(signal?.aborted)abort();
  });
 }
- const api={put,path,prepare,has(input){check();return files.has(resolver.row(input).sha256)},resolve,createURL,logical,workerURL,attachWorker,detachWorker,
+ const api={put,path,prepare,has(input){check();return files.has(resolver.row(input).sha256)},resolve,createURL,revokeURL,logical,workerURL,attachWorker,detachWorker,
   async fetch(input,options){check();await prepare(input,options?.signal??input?.signal);const url=resolve(input);return fetcher(input instanceof Request?new Request(url,input):url,{...options,credentials:'omit',redirect:'error'})},
   close(){if(closed)return;closed=true;for(const flight of inFlight.values())flight.controller.abort(new DOMException('Local resource run closed','AbortError'));inFlight.clear();for(const [worker,state] of workers){state.port.close();worker.terminate()}workers.clear();workerSpecs.clear();bodies.clear();for(const url of owned)revoke(url);owned.clear();mapped.clear();rowForURL.clear();files.clear()},
  };
