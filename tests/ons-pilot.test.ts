@@ -1,7 +1,7 @@
 import { testStore } from "./helpers/catalog.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Hono } from "hono";
@@ -63,10 +63,16 @@ const snapshot = () => ({ schema: 1, pilot: "clannad", files: [{ path: "save1.da
     assert.equal((await app.request("http://localhost/player/adapters.mjs")).status,200);
     assert.equal((await app.request("http://localhost/player/native-input.mjs")).status,200);
     assert.equal((await app.request("http://localhost/player/native-input.d.mts")).status,404);
-    const bridge = await app.request("http://localhost/ons/runtime.js");
-    assert.equal(bridge.status, 200);
-    assert.equal(bridge.headers.get("cross-origin-resource-policy"), "cross-origin");
-    assert.equal(bridge.headers.get("access-control-allow-origin"), "*");
+    const shellHtml = await runtime.text();
+    assert.notEqual(shellHtml.indexOf("/ons/video.mjs"), -1);
+    assert(shellHtml.indexOf("/ons/video.mjs") < shellHtml.indexOf("/ons/runtime.js"));
+    for (const file of ["runtime.js", "video.mjs"]) {
+      const bridge = await app.request("http://localhost/ons/" + file);
+      assert.equal(bridge.status, 200);
+      assert.equal(bridge.headers.get("cross-origin-resource-policy"), "cross-origin");
+      assert.equal(bridge.headers.get("access-control-allow-origin"), "*");
+    }
+    assert.equal(readFileSync(new URL("../public/ons/video.mjs", import.meta.url), "utf8"), readFileSync(new URL("../player-kit/packages/player/runtime/ons/video.mjs", import.meta.url), "utf8"));
     const manifest = await app.request("http://localhost/__ons/manifest/clannad");
     assert.equal(manifest.headers.get("access-control-allow-origin"), "*");
     assert.equal(manifest.headers.get("access-control-allow-credentials"), null);
