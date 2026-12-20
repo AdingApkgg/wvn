@@ -9,7 +9,7 @@ import type {ResourceRepository} from '../resources/repository.ts';
 import {ResourceRequestError, SHA256, validMetadata, validNamespace, type Resource} from '../resources/types.ts';
 
 const gzipAsync=promisify(gzip);
-export const RENPY_RELEASE='renpy-5b572ebfa6248cac249cab61f698c967cac82b7d225da7515971b383d0f0a3cf';
+export const RENPY_RELEASE='renpy-522620bcf2d9f049d14f91fb17392e01b95e3e27f634422e0de5f92f02d0667d';
 const ORIGIN='https://wvn-s3-zi0.saop.cc', RELEASE='releases/20261027-01/';
 const MAX_ROWS=60000, MAX_BYTES=32*1024*1024;
 export type ControlBundle={schema:number;entries:Record<string,{source:string;sha1:string;bytes:number}>};

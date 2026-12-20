@@ -145,8 +145,8 @@ async function run() {
   const origData = fs.readFileSync(path.join(inputDir, 'renpy.data'));
   const { start: lpStart, end: lpEnd, metadata: origMeta } = parseLoadPackage(origRjs);
 
-  // Use the exact audited patchers from player-kit so Plan A and Plan B stay 100% consistent.
-  const { prepareRenpyAudio } = await import(path.join(PLAYER_RUNTIME_DIR, 'renpy-audio.mjs'));
+  // Use public/player/renpy-audio.mjs (superset with all 8 audio/video/WebGL fixes) + player-kit startup patcher.
+  const { prepareRenpyAudio } = await import(path.join(REPO_ROOT, 'public/player/renpy-audio.mjs'));
   const { prepareRenpyStartup } = await import(path.join(PLAYER_RUNTIME_DIR, 'renpy-startup.mjs'));
 
   const patchedFiles = new Map();

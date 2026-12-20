@@ -1,6 +1,9 @@
 // 固定共享 RenPy 的音频/视频桥接修正：保持原生接口与时钟，修复视频统计/暂停/解码错误卡死，
 // 补齐 video/webm 能力探测，并以 texSubImage2D 复用纹理避免逐帧重分配 GPU 显存。
-const supportedRelease='renpy-5b572ebfa6248cac249cab61f698c967cac82b7d225da7515971b383d0f0a3cf';
+const supportedReleases=new Set([
+ 'renpy-5b572ebfa6248cac249cab61f698c967cac82b7d225da7515971b383d0f0a3cf',
+ 'renpy-522620bcf2d9f049d14f91fb17392e01b95e3e27f634422e0de5f92f02d0667d',
+]);
 const marker='// WVN: video statistics are optional for file-backed queues.';
 const edits=[
  ...['draw','file'].map(name=>({
@@ -39,7 +42,7 @@ const edits=[
 const count=(text,part)=>text.split(part).length-1;
 
 export function prepareRenpyAudio(module,releaseId){
- if(releaseId!==supportedRelease)return false;
+ if(!supportedReleases.has(releaseId))return false;
  const FS=module.FS??globalThis.FS,path='/renpy/common/_audio.js';
  if(!FS?.readFile||!FS?.writeFile)throw Error('RenPy runtime filesystem is unavailable');
  const source=FS.readFile(path,{encoding:'utf8'});
