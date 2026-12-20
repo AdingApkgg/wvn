@@ -3,9 +3,10 @@ import {RateLimitError} from './public-get.mjs';
 import {createSession} from './resources.mjs';
 import {openLocalSaves} from './saves.mjs';
 import {createCloudSession,validatePort} from './cloud.mjs';
-import {check,runConcurrent} from './bytes.mjs';
+import {abortable,check,runConcurrent} from './bytes.mjs';
 import {nativeInputSpec,validatePlayerName} from '../runtime/player/native-input.mjs';
 import {encodeRuntimeCasManifest} from '../runtime/player/cas-resources.mjs';
+import {MAX_RENPY_CACHE_BYTES,isUint8Array} from '../runtime/player/renpy-compile-cache.mjs';
 export {openReader,parseLaunch} from './resources.mjs';
 export {validateSnapshot,snapshotDigest,openLocalSaves} from './saves.mjs';
 
@@ -20,6 +21,7 @@ function inertDocument(html){
 }
 const owners=new WeakMap();
 const uuid=()=>crypto.randomUUID();
+const RENPY_COMPILE_CACHE='wvn-kit-renpy-cache-v1';
 export function createPlayer(container,options){
   check(container?.ownerDocument===document&&!owners.has(container),'CONTAINER_BUSY');
   const cloudPort=options.cloud;
@@ -27,8 +29,8 @@ export function createPlayer(container,options){
   const base=new URL(options.policy.runtimeBase,location.href);
   check(base.origin===location.origin&&base.pathname.endsWith('/')&&!base.search&&!base.hash&&!base.username&&!base.password,'INVALID_RUNTIME_BASE');
   const lifetime=new AbortController(), signal=lifetime.signal;
-  const listeners=new Set(),pending=new Map(),reads=new Map();
-  let isOns=false;
+  const listeners=new Set(),pending=new Map(),reads=new Map(),prefetched=new Map();
+  let isOns=false,renpyCacheKeys=null,renpyCacheStored=false;
   let state='idle',session,storage,head,frame,port,boot,flush,closing,init,seq=0,writing=false,ackError;
   let cloud,editing=false;
   function emit(event){for(const listener of listeners)try{listener(Object.freeze(event))}catch(e){console.error('WVN listener',e)}}
@@ -46,8 +48,9 @@ export function createPlayer(container,options){
     for(const ticket of pending.values())ticket.reject(signal.reason);
     pending.clear();
     cancelReads();
+    prefetched.clear();
     port?.close();frame?.remove();session?.close();storage?.close();
-    isOns=false;init=undefined;head=null;session=storage=frame=port=undefined;
+    isOns=false;renpyCacheKeys=null;renpyCacheStored=false;init=undefined;head=null;session=storage=frame=port=undefined;
     cloud=undefined;
   }
   function cancelReads(){
@@ -115,10 +118,47 @@ export function createPlayer(container,options){
         if(!files||typeof files!=='object')continue;
         for(const sha256 of Object.values(files))if(registered.has(sha256))targets.add(sha256);
       }
+      // Ren'Py 启动必须解包 game.zip，提前与引擎资源并行拉取；≤32MiB 直接并入预热包，大包非阻塞预取避免拖慢 iframe 启动。
+      const gameZip=engine==='RenPy'?s.rows.get('game.zip'):null;
+      if(gameZip&&registered.has(gameZip.sha256)&&!targets.has(gameZip.sha256)){
+        if(gameZip.bytes<=32*1024*1024)targets.add(gameZip.sha256);
+        else{
+          const prefetchSha=gameZip.sha256;
+          const job=s.byDigest(prefetchSha,signal);
+          prefetched.set(prefetchSha,job);
+          job.catch(()=>{if(prefetched.get(prefetchSha)===job)prefetched.delete(prefetchSha)});
+        }
+      }
       const targetShas=[...targets].filter(sha256=>registered.has(sha256));
+      let renpyCompileCachePromise=null;
+      if(engine==='RenPy'&&globalThis.caches&&options.policy.cache!==false){
+        renpyCacheKeys={
+          common:'/.wvn-kit/renpy-cache/v1/common/'+encodeURIComponent(engineReleaseId),
+          bytecode:gameZip?'/.wvn-kit/renpy-cache/v1/bytecode/'+encodeURIComponent(engineReleaseId)+'/'+gameZip.sha256:null,
+        };
+        renpyCompileCachePromise=(async()=>{
+          try{
+            const cache=await caches.open(RENPY_COMPILE_CACHE);
+            const readOne=async key=>{
+              if(!key)return undefined;
+              const res=await cache.match(new URL(key,base).href);
+              if(!res)return undefined;
+              const buf=new Uint8Array(await res.arrayBuffer());
+              return buf.byteLength>0&&buf.byteLength<=MAX_RENPY_CACHE_BYTES?buf:undefined;
+            };
+            const [commonBundle,bytecode]=await Promise.all([readOne(renpyCacheKeys.common),readOne(renpyCacheKeys.bytecode)]);
+            if(!commonBundle&&!bytecode)return undefined;
+            return {...(commonBundle?{commonBundle}:{}),...(bytecode?{bytecode}:{})};
+          }catch{return undefined}
+        })();
+      }
       const loading=runConcurrent(targetShas,6,async (sha256,index,workerSignal)=>({sha256,blob:await s.byDigest(sha256,workerSignal)}),signal);
       resourceFiles.push(...await loading);
       const extra={};
+      if(renpyCompileCachePromise){
+        const renpyCompileCache=await renpyCompileCachePromise;
+        if(renpyCompileCache)extra.renpyCompileCache=renpyCompileCache;
+      }
       isOns=engine==='ONS';
       if(!isOns){
         extra.documentSource=inertDocument(await entryDocument({entry,rows:s.rows,body:s.body}));
@@ -146,7 +186,13 @@ export function createPlayer(container,options){
         check(isOns&&typeof d.key==='string','INVALID_ONS_RESOURCE');
         const path=d.key==='engine:wasm'?'onsyuri.wasm':d.key.startsWith('game:')?d.key.slice(5):null;
         blob=await session.body(session.rows.get(path),c.signal);
-      }else blob=await session.byDigest(d.sha256,c.signal);
+      }else{
+        const job=prefetched.get(d.sha256);
+        if(job){
+          blob=await abortable(job,c.signal);
+          if(prefetched.get(d.sha256)===job)prefetched.delete(d.sha256);
+        }else blob=await session.byDigest(d.sha256,c.signal);
+      }
       if(!c.signal.aborted)send({type,requestId:id,ok:true,sha256:d.sha256,blob});
     }catch(error){
       if(!c.signal.aborted&&!signal.aborted){
@@ -187,6 +233,22 @@ export function createPlayer(container,options){
     if(['ons-resource-cancel','cache-resource-cancel'].includes(d.type)){
       const read=reads.get(d.requestId);
       if(read){read.abort();finishRead(d.requestId,read)}
+      return;
+    }
+    if(d.type==='renpy-compile-cache'){
+      if(state!=='playing'||renpyCacheStored||!renpyCacheKeys||!globalThis.caches||options.policy.cache===false)return;
+      renpyCacheStored=true;
+      try{
+        const cache=await caches.open(RENPY_COMPILE_CACHE);
+        const writes=[];
+        if(isUint8Array(d.commonBundle)&&d.commonBundle.byteLength>0&&d.commonBundle.byteLength<=MAX_RENPY_CACHE_BYTES){
+          writes.push(cache.put(new URL(renpyCacheKeys.common,base).href,new Response(d.commonBundle)));
+        }
+        if(renpyCacheKeys.bytecode&&isUint8Array(d.bytecode)&&d.bytecode.byteLength>0&&d.bytecode.byteLength<=MAX_RENPY_CACHE_BYTES){
+          writes.push(cache.put(new URL(renpyCacheKeys.bytecode,base).href,new Response(d.bytecode)));
+        }
+        await Promise.all(writes);
+      }catch{ /* 本地编译缓存仅作加速，失败不影响游戏运行。 */ }
       return;
     }
     if(d.type!=='snapshot')return;
@@ -233,8 +295,19 @@ export function createPlayer(container,options){
           init.casManifestBytes=own;
           transfer.push(own.buffer);
         }
+        if(init.renpyCompileCache){
+          const next={};
+          for(const key of ['commonBundle','bytecode']){
+            const buf=init.renpyCompileCache[key];
+            if(!isUint8Array(buf))continue;
+            const own=buf.byteOffset===0&&buf.byteLength===buf.buffer.byteLength?buf:buf.slice();
+            next[key]=own;
+            transfer.push(own.buffer);
+          }
+          init.renpyCompileCache=Object.keys(next).length?next:undefined;
+        }
         frame.contentWindow.postMessage({...init,snapshot},'*',transfer);
-        init.resourceFiles=[];delete init.documentSource;delete init.casManifestBytes;
+        init.resourceFiles=[];delete init.documentSource;delete init.casManifestBytes;delete init.renpyCompileCache;
       }catch(e){boot.reject(e)}
     },{once:true});
     frame.src=url.href;switchTo('starting');

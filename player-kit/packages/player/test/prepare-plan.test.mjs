@@ -231,3 +231,90 @@ test('autoPreload 为 false 时 started 后不自动启动后台预载，显式 
  assert.deepEqual(f.requests.map(r=>r.sha256).sort(),[boot.sha256,extra.sha256].sort());
  await f.close();
 });
+
+test('RenPy ≤32MiB game.zip 直接并入 prepare 并随 init.resourceFiles 交付',async t=>{
+ const html=resource('index.html','<!doctype html><html><body>ok</body></html>','text/html');
+ const wasm=resource('renpy.wasm','wasm','application/wasm');
+ const zip=resource('game.zip',new Uint8Array(1024),'application/zip');
+ const entry={id:'demo',versionId,runtimeKind:'RenPy'};
+ const f=await fixture(t,{entry,resources:[html,zip],engineResources:[wasm],sharedEngine:true});
+ await f.player.prepare({versionId});
+ assert.deepEqual(f.requests.map(r=>r.sha256).sort(),[html.sha256,wasm.sha256,zip.sha256].sort());
+ const msg=await f.start();
+ assert.deepEqual(msg.resourceFiles.map(file=>file.sha256).sort(),[wasm.sha256,zip.sha256].sort());
+ await f.close();
+});
+
+test('RenPy >32MiB game.zip 在 prepare 非阻塞预取，cache-resource 复用同一在途请求且失败后可重试',async t=>{
+ const html=resource('index.html','<!doctype html><html><body>ok</body></html>','text/html');
+ const wasm=resource('renpy.wasm','wasm','application/wasm');
+ const big=new Uint8Array(32*1024*1024+16);
+ const zip=resource('game.zip',big,'application/zip');
+ const entry={id:'demo',versionId,runtimeKind:'RenPy'};
+
+ // 1. 去重：在途预取不阻塞 prepare()，随后 iframe 发起 cache-resource 复用同一网络请求
+ let releaseZip,zipFetches=0;
+ const zipGate=new Promise(resolve=>{releaseZip=resolve});
+ const f=await fixture(t,{entry,resources:[html,zip],engineResources:[wasm],sharedEngine:true,fetchImpl:async({sha256,payload,range})=>{
+  if(sha256===zip.sha256){
+   if(range){
+    const [s,e]=range.slice(6).split('-').map(Number);
+    return new Response(payload.slice(s,e+1),{status:206,headers:{'Content-Range':`bytes ${s}-${e}/${payload.length}`}});
+   }
+   return new Response(payload,{status:200});
+  }
+  return new Response(payload,{status:200});
+ }});
+ const origFetch=globalThis.fetch;
+ globalThis.fetch=async(url,init)=>{
+  const range=init?.headers?.Range??init?.headers?.range;
+  if(String(url).includes(zip.sha256)&&(!range||range.startsWith('bytes=0-'))){
+   zipFetches++;
+   await zipGate;
+  }
+  return origFetch(url,init);
+ };
+ t.after(()=>{globalThis.fetch=origFetch});
+
+ await f.player.prepare({versionId});
+ assert.equal(f.player.state,'prepared');
+ assert.equal(zipFetches,1);
+ const frameMsg=await f.start();
+ assert.deepEqual(frameMsg.resourceFiles.map(file=>file.sha256),[wasm.sha256]);
+ f.send({type:'cache-resource',requestId:'00000000-0000-4000-8000-000000000001',sha256:zip.sha256,pilot:frameMsg.pilot,nonce:frameMsg.nonce});
+ releaseZip();
+ for(let i=0;i<200;i++){
+  if(f.out.some(m=>m.type==='cache-resource-result'))break;
+  await new Promise(r=>setTimeout(r,5));
+ }
+ const reply=f.out.find(m=>m.type==='cache-resource-result');
+ assert.equal(reply?.ok,true);
+ assert.equal(zipFetches,1);
+ await f.close();
+
+ // 2. 预取失败后自动清理，cache-resource 可重新拉取成功
+ let attempts=0;
+ const g=await fixture(t,{entry,resources:[html,zip],engineResources:[wasm],sharedEngine:true,fetchImpl:async({sha256,payload,range})=>{
+  if(sha256===zip.sha256){
+   if(!range||range.startsWith('bytes=0-'))attempts++;
+   if(attempts===1)return new Response(null,{status:500});
+   if(range){
+    const [s,e]=range.slice(6).split('-').map(Number);
+    return new Response(payload.slice(s,e+1),{status:206,headers:{'Content-Range':`bytes ${s}-${e}/${payload.length}`}});
+   }
+  }
+  return new Response(payload,{status:200});
+ }});
+ await g.player.prepare({versionId});
+ const gMsg=await g.start();
+ for(let i=0;i<20&&attempts<1;i++)await tick();
+ g.send({type:'cache-resource',requestId:'00000000-0000-4000-8000-000000000002',sha256:zip.sha256,pilot:gMsg.pilot,nonce:gMsg.nonce});
+ for(let i=0;i<200;i++){
+  if(g.out.some(m=>m.type==='cache-resource-result'))break;
+  await new Promise(r=>setTimeout(r,5));
+ }
+ const gReply=g.out.find(m=>m.type==='cache-resource-result');
+ assert.equal(gReply?.ok,true);
+ assert(attempts>=2);
+ await g.close();
+});

@@ -15,6 +15,9 @@ import {validateSnapshot} from '../ons/protocol.mjs';
 import {installNativeInput} from './native-input.mjs';
 import {installRenpyResourcePreparation,prepareRenpyVideoRuntime,prepareAuditedRenpySaveState} from './renpy-resources.mjs';
 import {prepareRenpyAudio,prepareRenpyAudioAtNamespace} from './renpy-audio.mjs';
+import {installRenpyGameZipUnpack} from './renpy-unpack.mjs';
+import {prepareRenpyStartup,RENPY_COMMON_PRECOMPILED_MARKER} from './renpy-startup.mjs';
+import {applyRenpyCompileCache,collectRenpyCompileCache} from './renpy-compile-cache.mjs';
 import {installTyranoViewportCompatibility,createMemoryStorage,storageSnapshot,restoreStorage,installMemoryPersistence,sandboxThumbnail,installAnonymousMedia,requestNativeMenu,installTyranoLoadCompatibility,installTyranoAudioCompatibility,installTyranoLayerSerialization,installTyranoResourcePreparation,selectTyranoAudioSource,waitForTyranoReady,memoizePublicBinaryLoader} from './adapters.mjs';
 const origin=new URL(location.href).origin,id=new URL(location.href).searchParams.get('pilot');
 let initialized=false;
@@ -103,7 +106,9 @@ addEventListener('message',async function initialize(event){
     },resources,event=>{
       if(entry.runtimeKind==='RenPy'&&event.kind==='game'&&event.progress)transferAt=Date.now();
     });
-    let driver;
+    let driver,hadPrecompiledCommon=false,hadCachedCommon=false;
+    // 在 observeStartupRequests 之后包装 fetch：保留真实 game.zip 的下载进度与停滞心跳，同时并行解包并交回空 ZIP。
+    if(entry.runtimeKind==='RenPy')installRenpyGameZipUnpack(window,{isGameZip:input=>{try{const raw=typeof input==='string'?input:input?.url;if(!raw)return false;if(cas)return cas.path(raw)==='game.zip';return new URL(raw,document.baseURI).pathname.endsWith('/game.zip')}catch{return false}},getFS:()=>driver?.module?.FS??window.FS,onProgress:()=>{transferAt=Date.now()}});
     if(localResources&&entry.runtimeKind==='RenPy')installRenpyResourcePreparation(window,(path,signal)=>localResources.prepare(path,signal),error=>{resources.begin().end(true);loading.fail(error.message);status('资源读取失败：'+error.message)},{allowed:publicResource,onNamespaceReady:()=>{try{if(!driver?.module)throw Error('RenPy Module is unavailable at native namespace initialization');prepareRenpyAudioAtNamespace(driver.module,entry.id,casManifest?.engineResources?.id);prepareRenpyVideoRuntime(driver.module,{id:entry.id,prepare:localResources.prepare,has:localResources.has,onFailure:error=>{resources.begin().end(true);loading.fail(error.message);status('资源读取失败：'+error.message)}})}catch(error){loading.fail(error.message);status('资源读取失败：'+error.message);throw error}}});
     const engineResources=cas?{resolve:path=>cas.url(path),path:value=>cas.path(value)}:engineResourcesForSession(init.engineRelease,entry.runtimeKind,assetOrigin);
     const engineBytes=await verifyDirectEngine(entry,init.engineRelease,assetOrigin,{resolver:cas,...(localResources?{fetcher:localResources.fetch}:{})});
@@ -116,7 +121,7 @@ addEventListener('message',async function initialize(event){
       loading.phase('restoring');status('存档适配已连接');
     }
     if(entry.runtimeKind!=='Tyrano'){
-      driver=createEmscriptenDriver({onExit:exitCode=>send({type:'ended',exitCode}),kind:entry.runtimeKind,engineBytes,prepareFilesystem:instrument,prepareRuntime:module=>prepareRenpyAudio(module,init.engineRelease?.id),resources:engineResources,progress:event=>loading.engine(event),status:state=>{if(state==='failed')loading.fail('引擎加载失败，请取消后重试');else if(['initializing','initialized'].includes(state))loading.phase('initializing')}});
+      driver=createEmscriptenDriver({onExit:exitCode=>send({type:'ended',exitCode}),kind:entry.runtimeKind,engineBytes,prepareFilesystem:instrument,prepareRuntime:module=>{if(entry.runtimeKind==='RenPy'){const FS=module?.FS??window.FS;try{FS?.stat(RENPY_COMMON_PRECOMPILED_MARKER);hadPrecompiledCommon=true}catch{hadPrecompiledCommon=false}}prepareRenpyAudio(module,init.engineRelease?.id);prepareRenpyStartup(module,init.engineRelease?.id??casManifest?.engineResources?.id);if(entry.runtimeKind==='RenPy'){const applied=applyRenpyCompileCache(module,init.renpyCompileCache);hadCachedCommon=applied.commonApplied>0;delete init.renpyCompileCache}},resources:engineResources,progress:event=>loading.engine(event),status:state=>{if(state==='failed')loading.fail('引擎加载失败，请取消后重试');else if(['initializing','initialized'].includes(state))loading.phase('initializing')}});
       driver.installGlobal(window);
     }
     if(entry.runtimeKind==='Tyrano')Object.defineProperty(document,'readyState',{configurable:true,get:()=>"loading"});
@@ -166,6 +171,24 @@ addEventListener('message',async function initialize(event){
       finally{removeEventListener('pagehide',closed)}
     }
     loading.complete();send({type:'started'});resources.activate();
+    if(entry.runtimeKind==='RenPy'&&cacheEnabled){
+      let cacheTimer=setTimeout(()=>{
+        cacheTimer=null;
+        void collectRenpyCompileCache(window,driver?.module,{needCommon:!hadPrecompiledCommon&&!hadCachedCommon,needBytecode:true}).then(payload=>{
+          if(!payload||cacheClosed)return;
+          const transfer=[];
+          for(const key of ['commonBundle','bytecode']){
+            const buf=payload[key];
+            if(!buf)continue;
+            const own=buf.byteOffset===0&&buf.byteLength===buf.buffer.byteLength?buf:buf.slice();
+            payload[key]=own;
+            transfer.push(own.buffer);
+          }
+          try{port.postMessage({type:'renpy-compile-cache',...payload,pilot:id,nonce},transfer)}catch{}
+        }).catch(()=>{});
+      },1200);
+      addEventListener('pagehide',()=>{if(cacheTimer){clearTimeout(cacheTimer);cacheTimer=null}},{once:true});
+    }
     status('游戏已启动；请在游戏内保存进度');
   }catch(error){cacheClosed=true;pendingCacheFiles.length=0;resourcePort?.close();localResources?.close();loading.fail(error.message);resources.close();stopObserving();status('启动失败：'+error.message);console.error('WG runtime',error)}
 });
