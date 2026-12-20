@@ -1,6 +1,6 @@
 # 第三方阅读站
 
-这个示例由 Connect 0.1.0-alpha.9 生成。运行 `bunx @web-visual-novel/connect --version` 可查看当前解析到的 CLI 版本。重新生成时请使用新目录，保留原站点的配置和存档。
+这个示例由 Connect 0.1.0-alpha.10 生成。运行 `bunx @web-visual-novel/connect --version` 可查看当前解析到的 CLI 版本。重新生成时请使用新目录，保留原站点的配置和存档。
 
 [npm 包](https://www.npmjs.com/package/@web-visual-novel/connect) · [接入指南](https://github.com/AdingApkgg/wvn/tree/main/player-kit/connect) · [更多示例](https://github.com/AdingApkgg/wvn/tree/main/player-kit/connect#readme)。
 

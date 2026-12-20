@@ -5,11 +5,11 @@
     "": {
       "name": "wvn-static-host-example",
       "dependencies": {
-        "@web-visual-novel/player": "0.1.0-alpha.13",
+        "@web-visual-novel/player": "0.1.0-alpha.14",
       },
     },
   },
   "packages": {
-    "@web-visual-novel/player": ["@web-visual-novel/player@0.1.0-alpha.13", "", {}, "sha512-leTIbl2ANBYOnoRynvm9668jSB5OrsNpl0nUuWf87Do8S83tHY+AtGQMMuIsuya9KWNVH/51g8Of/39IaOOlHg=="],
+    "@web-visual-novel/player": ["@web-visual-novel/player@0.1.0-alpha.14", "", {}, "sha512-YFOdmgWMaqhnUlf7WM1HEMrAkEzoRHpgjAXihs2xQsWSAUA7WRMTC9n94PDA4OJk15Fj0cRDtfCPEY2Q8R5AhQ=="],
   }
 }
