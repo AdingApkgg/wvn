@@ -29,6 +29,12 @@ bun run start
 
 打开 [本机示例](http://127.0.0.1:4173/)。选版和公钥配置在 [config.mjs](examples/static-site/config.mjs)，准备、启动和退出逻辑在 [host.mjs](examples/static-site/host.mjs)。自有站点可用 `SITE_ORIGIN=https://play.example.com bun run build` 生成独立的静态目录。如果你的站点要自行实现启动鉴权，请看下方的[动态接入](#动态接入)。
 
+## 首帧预取
+
+签名目录只为已校准的清单导出可选提示。当前支持桌面 WebKit 上的 Artemis `artemis-v27448-1` 和桌面 Chromium 上的 Tyrano `tyrano-v49795-1`。更换版本、清单摘要或内核后自动跳过。移动端、节省流量、网络类型为 3G 或更慢、必需资源准备耗时达到 1.5 秒、完整下载模式也会跳过。
+
+提示最多占 4 MiB、8 个窗口，并发最多 2 个。播放器在交付启动资源时只带上已准备好的提示，没赶上的资源仍按需读取。宿主可给 `createPlayer` 传 `firstFrameHints: false`，发布工具也接受同名配置以停止导出提示。`autoPreload` 继续单独控制进入 playing 之后的后台下载。
+
 ## 独立接入和发布
 
 读取已有目录只需要 SDK 和固定公钥。只有自己发布目录时才需要导出工具和签名私钥。

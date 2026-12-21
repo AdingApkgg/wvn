@@ -30,7 +30,7 @@ await client.connect();
 try{
   check((await client.query('SHOW transaction_read_only')).rows[0].transaction_read_only==='on','READ_ONLY_REQUIRED');
   const counts={pack:0,cas:0};
-  const result=await exportDatabaseCatalog({client,players,allow,dir,assetOrigins,objectUrlTemplate,signingKey,readCas,expectedVersions,
+  const result=await exportDatabaseCatalog({client,players,firstFrameHints:config.firstFrameHints!==false,allow,dir,assetOrigins,objectUrlTemplate,signingKey,readCas,expectedVersions,
     onVersion({versionId,format,bytes}){counts[format]++;console.log(JSON.stringify({versionId,format,bytes}))}});
   await writeFile(join(dir,'public-key.json'),JSON.stringify(pub)+'\n');
   console.log(JSON.stringify({...result,...counts}));

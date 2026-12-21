@@ -30,6 +30,7 @@ export function createPlayer(container,options){
   check(base.origin===location.origin&&base.pathname.endsWith('/')&&!base.search&&!base.hash&&!base.username&&!base.password,'INVALID_RUNTIME_BASE');
   const lifetime=new AbortController(), signal=lifetime.signal;
   const listeners=new Set(),pending=new Map(),reads=new Map(),prefetched=new Map();
+  let takeFirstFrame;
   let isOns=false,renpyCacheKeys=null,renpyCacheStored=false;
   let state='idle',session,storage,head,frame,port,boot,flush,closing,init,seq=0,writing=false,ackError;
   let cloud,editing=false;
@@ -50,7 +51,7 @@ export function createPlayer(container,options){
     cancelReads();
     prefetched.clear();
     port?.close();frame?.remove();session?.close();storage?.close();
-    isOns=false;renpyCacheKeys=null;renpyCacheStored=false;init=undefined;head=null;session=storage=frame=port=undefined;
+    takeFirstFrame=undefined;isOns=false;renpyCacheKeys=null;renpyCacheStored=false;init=undefined;head=null;session=storage=frame=port=undefined;
     cloud=undefined;
   }
   function cancelReads(){
@@ -152,6 +153,7 @@ export function createPlayer(container,options){
           }catch{return undefined}
         })();
       }
+      const requiredStart=performance.now();
       const loading=runConcurrent(targetShas,6,async (sha256,index,workerSignal)=>({sha256,blob:await s.byDigest(sha256,workerSignal)}),signal);
       resourceFiles.push(...await loading);
       const extra={};
@@ -165,6 +167,11 @@ export function createPlayer(container,options){
         if(engine==='RenPy'&&s.version.sharedEngine)extra.engineRelease={...s.cas.engineResources,kind:engine};
       }
       alive();
+      if(options.firstFrameHints!==false&&s.version.firstFrameHints){
+        const skip=new Set(targetShas);
+        skip.add(s.rows.get('index.html')?.sha256);
+        takeFirstFrame=s.prefetchFirstFrame(skip,performance.now()-requiredStart);
+      }
       const casManifestBytes=encodeRuntimeCasManifest(s.cas);
       init={type:'WG_ONS_INIT',pilot,nonce:uuid(),entry,casManifestBytes,resourceBroker:true,resourceFiles,...extra};
       switchTo('prepared');
@@ -305,6 +312,10 @@ export function createPlayer(container,options){
             transfer.push(own.buffer);
           }
           init.renpyCompileCache=Object.keys(next).length?next:undefined;
+        }
+        if(takeFirstFrame){
+          init.resourceFiles.push(...takeFirstFrame());
+          takeFirstFrame=undefined;
         }
         frame.contentWindow.postMessage({...init,snapshot},'*',transfer);
         init.resourceFiles=[];delete init.documentSource;delete init.casManifestBytes;delete init.renpyCompileCache;
