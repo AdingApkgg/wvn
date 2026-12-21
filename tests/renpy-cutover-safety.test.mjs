@@ -73,3 +73,11 @@ test('稳定发行仅更新引擎胶水与数据包，旧回执不能授权切�
  assert.equal(receipt.engineReleaseId,'renpy-'+cut.sha256Hex(JSON.stringify(receipt.files)));
  assert.throws(()=>cut.releaseObjects(original),/Unapproved receipt/);
 });
+
+test('已排练的资源键必须完整且互不重复，回退不能另传发布计划',async()=>{
+ const keys=Object.fromEntries(files.map(f=>[f.path,'69803f0d-2194-4517-a522-ce4f58388f22']));
+ for(const prepared of [null,{}, {keys}, {keys:{...keys,other:'unknown'}}]){
+  await assert.rejects(cut.cutover(null,{receipt,prepared}),/Invalid prepared engine keys/);
+ }
+ await assert.rejects(cut.cutover(null,{rollback:{},prepared:{keys}}),/Invalid prepared engine keys/);
+});

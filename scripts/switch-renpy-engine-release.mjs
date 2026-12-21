@@ -128,14 +128,22 @@ async function register(client,files,checked,records){
 }
 
 // verifyBodies is deliberately outside the write transaction. Recompute every binding under lock afterwards.
-export async function cutover(client,{receipt,rollback,apply=false,saveRollback,records,readObject}){
+export async function cutover(client,{receipt,rollback,prepared,apply=false,saveRollback,records,readObject}){
   ensure(Boolean(receipt)!==Boolean(rollback),'Specify exactly one operation');
   const objects=releaseObjects(receipt??approved);
+  if(prepared!==undefined){
+    const keys=prepared?.keys;
+    ensure(!rollback&&keys&&Object.keys(keys).length===names.length&&
+      names.every(p=>typeof keys[p]==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(keys[p]))&&
+      new Set(Object.values(keys)).size===names.length,'Invalid prepared engine keys');
+  }
   const current=await engineRows(client,false);
+  if(prepared)for(const [path,row] of current)ensure(prepared.keys[path]===row.key,'Prepared key conflicts with registration');
   if(rollback)ensure(current.size===names.length,'Missing active engine registration');
-  const files=names.map((path,i)=>({path,key:current.get(path)?.key??randomUUID(),
+  const files=names.map((path,i)=>({path,key:current.get(path)?.key??prepared?.keys[path]??randomUUID(),
     sha256:approved.files[path],bytes:approved.fileBytes[path],contentType:mime[i]}));
   const plan=await inspect(client,files,rollback);
+  if(prepared)ensure(isDeepStrictEqual(prepared.snapshot,plan.snapshot),'Prepared bindings do not match');
   const summary={versions:plan.changes.length,mode:rollback?'rollback':'forward',applied:false,
     requiredBodies:rollback?0:objects.length,verifiedBodies:0};
   summary.missingRegistrations=files.filter(f=>!current.has(f.path)).map(f=>f.path);
@@ -184,13 +192,14 @@ export const localBody=dir=>({sha256})=>new Response(Readable.toWeb(createReadSt
 async function main(){
   const str={type:'string'},flag={type:'boolean'};
   const {values:a}=parseArgs({options:{receipt:str,'rollback-file':str,'save-rollback':str,'database-url':str,
-    'engine-records':str,'cas-dir':str,'verify-cdn':flag,'dry-run':flag,apply:flag}});
+    'prepared-plan':str,'engine-records':str,'cas-dir':str,'verify-cdn':flag,'dry-run':flag,apply:flag}});
   ensure(!a.apply||!a['dry-run'],'Conflicting operation');
   ensure(!!a.receipt!==!!a['rollback-file'],'Use --receipt or --rollback-file. Engine-only rollback is unsafe.');
   ensure(!a['cas-dir']||(!a.apply&&!a['verify-cdn']),'Local verification is dry-run only');
   ensure(!a.apply||!a.receipt||(a['verify-cdn']&&a['save-rollback']),'Apply requires --verify-cdn and --save-rollback');
   const receipt=a.receipt&&await readJson(a.receipt);
   const rollback=a['rollback-file']&&await readJson(a['rollback-file']);
+  const prepared=a['prepared-plan']===undefined?undefined:await readJson(a['prepared-plan']);
   const records=a['engine-records']&&await readJson(a['engine-records']);
   const connectionString=a['database-url']||process.env.WG_RESOURCE_DATABASE_URL||process.env.DATABASE_URL;
   ensure(connectionString,'Missing database URL');
@@ -198,7 +207,7 @@ async function main(){
   const client=new pg.Client({connectionString});
   await client.connect();
   try{
-    const result=await cutover(client,{receipt,rollback,records,apply:a.apply,saveRollback:a['save-rollback'],
+    const result=await cutover(client,{receipt,rollback,prepared,records,apply:a.apply,saveRollback:a['save-rollback'],
       readObject:a['cas-dir']?localBody(a['cas-dir']):a['verify-cdn']?cdnBody:null});
     console.log(JSON.stringify(result));
   }finally{await client.end()}
