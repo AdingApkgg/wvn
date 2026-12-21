@@ -1,0 +1,99 @@
+{
+  "namespace": "b2/web-visual-novel/snapshot-20261028",
+  "inventorySha256": "fbdfcc49da7b16325482f82657cf7720454c43a03e67fed462386ba824daca01",
+  "sourceReleaseId": "renpy-5b572ebfa6248cac249cab61f698c967cac82b7d225da7515971b383d0f0a3cf",
+  "targetReleaseId": "renpy-522620bcf2d9f049d14f91fb17392e01b95e3e27f634422e0de5f92f02d0667d",
+  "receiptSha256": "7575a7270f4f6085c822b4b9663148ff8787df82d1256c8dfc890c8a6c78301a",
+  "versions": {
+    "legacy-163db5b7a02c581d83d546aa": {
+      "pilot": "renpy-v8038-1",
+      "manifestSha256": "a87f1195b2005383f5b320016c2627320eda1ee6059a0e672c04e42b8400b5b8",
+      "gameZipSha256": "38554737e365d91f1e2b4ecf5bb9f5d27b294bad420b118ca110a6676d0e5753",
+      "engineOnly": false
+    },
+    "legacy-2bc9744f4a39fda45c162027": {
+      "pilot": "renpy-v1286-1",
+      "manifestSha256": "7d8c7696eda46c753d32d9f867b8f60bb4d91fb0d7f9b1c4ef6d162618b8000f",
+      "gameZipSha256": "c61e37eea69f7753fbe699892f7d0c7cffaafc71b649ff7004fe3c838f893612",
+      "engineOnly": false
+    },
+    "legacy-31cf96913037760bf3f22036": {
+      "pilot": "renpy-v44184-4",
+      "manifestSha256": "dd06de9b4a6e2924e9d3be67f35aa671c43f9ae1d9bc4e9da8872b03d145cc93",
+      "gameZipSha256": "4c814a5f18139af31f8392ac00327d39d09f68cebea2eee89add7478456619c7",
+      "engineOnly": false
+    },
+    "legacy-34a982d43f20824c615aa356": {
+      "pilot": "renpy-v14240-1",
+      "manifestSha256": "098af676d06664227dc73ae99bfa2dcd6156a0879d82ef545ff6f1badca7b5bc",
+      "gameZipSha256": "46ddebbd5a98356daa1d49e3250712c91fdb19096b3754ece63eac122ecc5496",
+      "engineOnly": false
+    },
+    "legacy-51fb3bbaebe819639e1b00cb": {
+      "pilot": "renpy-v8038-2",
+      "manifestSha256": "1b27acbab1408da975349e53b619971719099a656e5026490ceb7737781f98e2",
+      "gameZipSha256": "38554737e365d91f1e2b4ecf5bb9f5d27b294bad420b118ca110a6676d0e5753",
+      "engineOnly": false
+    },
+    "legacy-55842667e349faaaad5daae5": {
+      "pilot": "renpy-v10597-1",
+      "manifestSha256": "213957ea1d0bd9aad82c71275c74d7ac5d685871370ac44e4a9e34046f7adc99",
+      "gameZipSha256": "ef8d1d08dfc8a1dd70bb53ee12bf1a298cc6dbd9bb4688e12e7c58ff69a07fa4",
+      "engineOnly": false
+    },
+    "legacy-5e3dbea8bde738028caa826d": {
+      "pilot": "renpy-v50789-1",
+      "manifestSha256": "5d7983086aae7a74fbf274bedd9913cd7c1f1c914a648b832b39c88347fd2ea5",
+      "gameZipSha256": "26ecec618261be9ecf79ccc8d4bc24722bc7d4fb4bf5e9f6bb50d5a7a3c3137c",
+      "engineOnly": false
+    },
+    "legacy-6eafd4436274aae8762dc65e": {
+      "pilot": "renpy-v3144-1",
+      "manifestSha256": "48ab9ac7f2ebff051a2da5e97b93ee4b71a5e6bdeaedee717017eb3a7154a8cb",
+      "gameZipSha256": "ab74270feae3e1bc1f836044bb1987ec5c54c05ef57d885ab72a2d390a8baee2",
+      "engineOnly": true
+    },
+    "legacy-91cbd8b181dfcf0b753c104d": {
+      "pilot": "renpy-v14240-2",
+      "manifestSha256": "8f0ca26647ad58ed1b9bed6a2a403b132aa8abb47b1ca7ab021336600a43b4ec",
+      "gameZipSha256": "46ddebbd5a98356daa1d49e3250712c91fdb19096b3754ece63eac122ecc5496",
+      "engineOnly": false
+    },
+    "legacy-acdb13048e0f27deca44a5ea": {
+      "pilot": "renpy-v562-2",
+      "manifestSha256": "e895ceb744f86fc9e07762f5b549b2bf592dfc424113c0c06aacbd03d9f68724",
+      "gameZipSha256": "bbe16a87ad1c6db3379adc407b1e22e409411979f6d35a05502fa61485e2e290",
+      "engineOnly": false
+    },
+    "legacy-ad49d61a350643ebf45d85b5": {
+      "pilot": "renpy-v44184-3",
+      "manifestSha256": "9bfae78f8457fd6f0ba817c8be32452c4d61355ec6f45bef0d1cf1e8e72ac661",
+      "gameZipSha256": "ebc81695fb3146bce54c51f43f4bd4d811ce808b1f785058f42aee64021b2778",
+      "engineOnly": false
+    },
+    "legacy-b6cc5da681fc717131109dfb": {
+      "pilot": "renpy-v562-1",
+      "manifestSha256": "d4fb53b4bde0ade4993c361bd655eb3b7c9c5f5528c2202ab2bd261710b0423f",
+      "gameZipSha256": "aff5496a3d8acf8668ad7e338abcef2e3924a488de49e79601674a8a11abf70c",
+      "engineOnly": false
+    },
+    "legacy-c193d7dd6680727121b1f9d6": {
+      "pilot": "renpy-v44184-2",
+      "manifestSha256": "e30dfc862e8c6bb1da907b05bca4da97188ca54e17d45e7057c9c24abc8e6d62",
+      "gameZipSha256": "6079e3b1b44f35964145672d40a8fafc377839e859ed4b7b418fed7eb5f62342",
+      "engineOnly": false
+    },
+    "legacy-ece0d0fae22a134abcbf8b22": {
+      "pilot": "renpy-v7738-1",
+      "manifestSha256": "6f99337f95be2e6135ffbf5f5e95cf55f0b5a8cecdc86c4d42193f08e49c793a",
+      "gameZipSha256": "ac133f631db4dfa955fb0f2f0d4681bf46bfd830f98c7f8f3bd01a2ef0efe9e0",
+      "engineOnly": false
+    },
+    "legacy-fe2406e269b2dc19be3a75ba": {
+      "pilot": "renpy-v44184-1",
+      "manifestSha256": "07cd74f63d92ec682a7ac0c3ea07b78e8af6c5571c6c6f2283edfa1d0304ba81",
+      "gameZipSha256": "83c63b35f60c07159dc2892ce15344a0848dc3bc2b15dc965c6638368d0e6aba",
+      "engineOnly": false
+    }
+  }
+}

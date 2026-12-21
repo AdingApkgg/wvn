@@ -1,429 +1,208 @@
 #!/usr/bin/env node
-/**
- * Switch all published Ren'Py pack manifests & engine resources to a precompiled release
- * (Plan A), and optionally replace slimmed game.zip + externalized CAS entries (Track 2).
- *
- * Defaults to --dry-run (read-only). Pass --apply to mutate PostgreSQL in a single transaction.
- * Old wvn_resources and wvn_pack_manifest_documents rows are preserved for instant rollback.
- *
- * Usage:
- *   node scripts/switch-renpy-engine-release.mjs --receipt <receipt.json> [--database-url <url>] [--apply]
- *   node scripts/switch-renpy-engine-release.mjs --rollback-file <rollback.json> [--database-url <url>] [--apply]
- *   node scripts/switch-renpy-engine-release.mjs --rollback <old-engine-release-id> [--database-url <url>] [--apply]
- */
-import crypto from 'node:crypto';
-import fs from 'node:fs';
-import { pathToFileURL } from 'node:url';
+// Plan A only. No writes or object requests by default. See docs/renpy-cutover.md.
+import {randomUUID} from 'node:crypto';
+import {open,readFile} from 'node:fs/promises';
+import {dirname,join} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {Readable} from 'node:stream';
+import {createReadStream} from 'node:fs';
+import {isDeepStrictEqual,parseArgs} from 'node:util';
+import source from './renpy-plan-a-source.json' with {type:'json'};
+import approved from './renpy-plan-a-track-2-receipt.json' with {type:'json'};
+import {names,buildChange,ensure,releaseObjects,sha256Hex,verifyScope,verifyBodies} from './renpy-cutover-plan.mjs';
+export {releaseObjects,verifyScope,sha256Hex,verifyBodies,rewritePackManifestEngine} from './renpy-cutover-plan.mjs';
 
-const DEFAULT_NAMESPACE = 'b2/web-visual-novel/snapshot-20261028';
-const DEFAULT_RELEASE_PREFIX = 'releases/20261027-01/';
-const DEFAULT_CDN_ORIGIN = 'https://cdn.galgame.ing';
-const DEFAULT_DB_ORIGIN = 'https://wvn-s3-zi0.saop.cc';
-const ENGINE_FILE_ORDER = ['renpy-pre.js', 'renpy.js', 'renpy.wasm', 'renpy.data'];
-const ENGINE_CONTENT_TYPES = {
-  'renpy-pre.js': 'text/javascript; charset=utf-8',
-  'renpy.js': 'text/javascript; charset=utf-8',
-  'renpy.wasm': 'application/wasm',
-  'renpy.data': 'application/octet-stream',
-};
+const prefix='releases/20261027-01/engines/'+source.targetReleaseId+'/';
+const mime=['text/javascript; charset=utf-8','text/javascript; charset=utf-8','application/wasm','application/octet-stream'];
+const readJson=async path=>JSON.parse(await readFile(path,'utf8'));
 
-export function sha256Hex(buf) {
-  return crypto.createHash('sha256').update(buf).digest('hex');
+export async function persistRollback(path,data){
+  const file=await open(path,'wx',0o600);
+  try{
+    await file.writeFile(JSON.stringify(data,null,2)+'\n');
+    await file.sync();
+  }finally{await file.close()}
+  const folder=await open(dirname(path),'r');
+  try{await folder.sync()}finally{await folder.close()}
 }
 
-function ensureMime(mimeTable, contentType) {
-  let idx = mimeTable.indexOf(contentType);
-  if (idx < 0) {
-    idx = mimeTable.length;
-    mimeTable.push(contentType);
-  }
-  return idx;
+export async function replaceBinding(client,versionId,from,to){
+  const result=await client.query(
+    `UPDATE resources.wvn_version_pack_bindings SET manifest_sha256=$1,manifest_bytes=$2,entry_count=$3,updated_at=clock_timestamp()
+     WHERE version_id=$4 AND enabled AND namespace=$5 AND inventory_sha256=$6
+       AND manifest_sha256=$7 AND manifest_bytes=$8 AND entry_count=$9
+     RETURNING manifest_sha256,manifest_bytes,entry_count,enabled`,
+    [to.sha256,to.bytes,to.count,versionId,source.namespace,source.inventorySha256,from.sha256,from.bytes,from.count]);
+  ensure(result.rowCount===1&&matches(result.rows[0],to),'Binding changed: '+versionId);
+}
+function matches(row,v){
+  return row.enabled&&row.manifest_sha256===v.sha256&&Number(row.manifest_bytes)===v.bytes&&row.entry_count===v.count;
 }
 
-export function rewritePackManifestEngine(bodyText, { targetReleaseId, engineFiles, slim = null }) {
-  const doc = JSON.parse(bodyText);
-  if (doc.schema !== 1 || doc.format !== 'wvn-pack-manifest-v1') {
-    throw Error(`Unexpected pack manifest format: ${doc.pilot ?? 'unknown'}`);
+async function engineRows(client,lock){
+  const {rows}=await client.query(
+    `SELECT r.original_path,r.key,r.sha256,o.bytes,r.content_type,r.content_sha1
+     FROM resources.wvn_resources r JOIN resources.wvn_resource_objects o ON r.sha256=o.sha256
+     WHERE r.namespace=$1 AND starts_with(r.original_path,$2)`+(lock?' FOR SHARE OF r,o':''),
+    [source.namespace,prefix]);
+  const current=new Map();
+  for(const row of rows){
+    const path=row.original_path.slice(prefix.length);
+    ensure(names.includes(path)&&!current.has(path)&&row.sha256===approved.files[path]&&
+      Number(row.bytes)===approved.fileBytes[path]&&row.content_type===mime[names.indexOf(path)],
+      'Conflicting engine registration: '+path);
+    current.set(path,row);
   }
-  const previousReleaseId = doc.engineResources?.id ?? null;
-  const origin = doc.resourceOrigin ?? DEFAULT_DB_ORIGIN;
-  const byPath = new Map(engineFiles.map(f => [f.path, f]));
-  const nextFiles = ENGINE_FILE_ORDER.map(name => {
-    const file = byPath.get(name);
-    if (!file) throw Error(`Missing engine file metadata: ${name}`);
-    return {
-      path: file.path,
-      key: file.key,
-      url: `${origin}/${file.sha256}.bin`,
-      sha256: file.sha256,
-      bytes: Number(file.bytes),
-      contentType: file.contentType,
-    };
-  });
+  return current;
+}
 
-  const nextDoc = {
-    ...doc,
-    engineResources: {
-      id: targetReleaseId,
-      files: nextFiles,
-    },
-  };
+async function inspect(client,files,rollback,lock=false){
+  const {rows}=await client.query(
+    `SELECT v.id AS version_id,b.namespace,b.inventory_sha256,b.enabled,b.manifest_sha256,
+        b.manifest_bytes,b.entry_count,b.page_bytes,b.small_file_max_bytes,b.pack_count,d.bytes,d.body
+     FROM catalog.versions v
+     JOIN resources.wvn_version_pack_bindings b ON b.version_id=v.id
+     JOIN resources.wvn_version_resources r ON r.version_id=v.id AND r.namespace=b.namespace AND r.inventory_sha256=b.inventory_sha256
+     JOIN resources.wvn_resource_snapshots s ON s.namespace=b.namespace AND s.inventory_sha256=b.inventory_sha256 AND s.published
+     JOIN resources.wvn_pack_manifest_documents d ON d.manifest_sha256=b.manifest_sha256
+     WHERE v.engine='RenPy' AND v.status='published' AND b.enabled
+     ORDER BY v.id`+(lock?' FOR UPDATE OF b FOR SHARE OF v,r,s,d':''));
+  verifyScope(rows);
+  // Count even disabled/unbound published versions. An incomplete JOIN must not hide an unexpected pilot.
+  const published=await client.query("SELECT id FROM catalog.versions WHERE engine='RenPy' AND status='published' ORDER BY id");
+  ensure(isDeepStrictEqual(published.rows.map(r=>r.id),rows.map(r=>r.version_id)),'Unbound published version');
+  const changes=[];
+  for(const r of rows){
+    const id=r.version_id;
+    ensure(sha256Hex(r.body)===r.manifest_sha256&&Buffer.byteLength(r.body)===Number(r.bytes)&&
+      Number(r.bytes)===Number(r.manifest_bytes),'Current document mismatch: '+id);
+    let original=r.body;
+    if(rollback){
+      const prev=await client.query('SELECT body,bytes FROM resources.wvn_pack_manifest_documents WHERE manifest_sha256=$1'+
+        (lock?' FOR SHARE':''),[source.versions[id].manifestSha256]);
+      ensure(prev.rows.length===1&&Buffer.byteLength(prev.rows[0].body)===Number(prev.rows[0].bytes),'Missing original: '+id);
+      original=prev.rows[0].body;
+    }
+    const c=buildChange(id,original,files);
+    ensure(matches(r,rollback?c.after:c.before)&&r.page_bytes===c.pageBytes&&
+      r.small_file_max_bytes===c.smallFileMaxBytes&&r.pack_count===c.packCount,'Stale binding: '+id);
+    changes.push(c);
+  }
+  const snapshot={schema:2,namespace:source.namespace,inventorySha256:source.inventorySha256,
+    from:source.sourceReleaseId,to:source.targetReleaseId,
+    bindings:changes.map(({versionId,before,after})=>({versionId,before,after}))};
+  if(rollback)ensure(isDeepStrictEqual(rollback,snapshot),'Rollback snapshot does not match the active release');
+  return {snapshot,changes};
+}
 
-  let slimApplied = false;
-  let extAdded = 0;
-  if (slim) {
-    const mimeTable = Array.isArray(doc.mimeTable) ? [...doc.mimeTable] : [];
-    const entries = Array.isArray(doc.entries) ? doc.entries.map(e => [...e]) : [];
-    const byEntryPath = new Map(entries.map((e, i) => [e[0], i]));
+function requiredRecord(f,records){
+  const meta=records?.[f.path];
+  ensure(meta&&meta.sha256===f.sha256&&/^[0-9a-f]{40}$/.test(meta.contentSha1)&&
+    [meta.sourceFileId,meta.targetFileId].every(v=>typeof v==='string'&&v.trim().length>0&&v.length<=2048),
+    'Required verified file IDs missing: '+f.path);
+  return meta;
+}
 
-    const gzIdx = byEntryPath.get('game.zip');
-    if (gzIdx === undefined) throw Error(`game.zip missing from pack manifest: ${doc.pilot}`);
-    const gzMime = slim.gameZip.contentType
-      ? ensureMime(mimeTable, slim.gameZip.contentType)
-      : entries[gzIdx][1];
-    entries[gzIdx] = ['game.zip', gzMime, Number(slim.gameZip.bytes), slim.gameZip.sha256, 1];
+async function register(client,files,checked,records){
+  for(const {sha256,bytes} of checked.values()){
+    await client.query('INSERT INTO resources.wvn_resource_objects(sha256,bytes) VALUES($1,$2) ON CONFLICT(sha256) DO NOTHING',[sha256,bytes]);
+  }
+  const objects=await client.query('SELECT sha256,bytes FROM resources.wvn_resource_objects WHERE sha256=ANY($1::text[]) FOR SHARE',[[...checked.keys()]]);
+  ensure(objects.rows.length===checked.size&&objects.rows.every(r=>checked.get(r.sha256)?.bytes===Number(r.bytes)),'Conflicting object size');
+  const existing=await engineRows(client,true);
+  for(const f of files){
+    const row=existing.get(f.path);
+    const {sha1}=checked.get(f.sha256);
+    if(row){
+      ensure(row.key===f.key&&row.content_sha1===sha1,'Engine registration changed: '+f.path);
+      continue;
+    }
+    const meta=requiredRecord(f,records);
+    ensure(meta.contentSha1===sha1,'Engine SHA-1 mismatch: '+f.path);
+    const inserted=await client.query(
+      `INSERT INTO resources.wvn_resources(key,namespace,original_path,sha256,content_type,source_file_id,target_file_id,content_sha1)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [f.key,source.namespace,prefix+f.path,f.sha256,f.contentType,meta.sourceFileId,meta.targetFileId,sha1]);
+    ensure(inserted.rowCount===1,'Engine insert failed: '+f.path);
+  }
+}
 
-    for (const ext of slim.externalized ?? []) {
-      const mi = ensureMime(mimeTable, ext.contentType);
-      const tuple = [ext.path, mi, Number(ext.bytes), ext.sha256, 1];
-      const existingIdx = byEntryPath.get(ext.path);
-      if (existingIdx !== undefined) {
-        entries[existingIdx] = tuple;
-      } else {
-        byEntryPath.set(ext.path, entries.length);
-        entries.push(tuple);
-        extAdded++;
+// verifyBodies is deliberately outside the write transaction. Recompute every binding under lock afterwards.
+export async function cutover(client,{receipt,rollback,apply=false,saveRollback,records,readObject}){
+  ensure(Boolean(receipt)!==Boolean(rollback),'Specify exactly one operation');
+  const objects=releaseObjects(receipt??approved);
+  const current=await engineRows(client,false);
+  if(rollback)ensure(current.size===names.length,'Missing active engine registration');
+  const files=names.map((path,i)=>({path,key:current.get(path)?.key??randomUUID(),
+    sha256:approved.files[path],bytes:approved.fileBytes[path],contentType:mime[i]}));
+  const plan=await inspect(client,files,rollback);
+  const summary={versions:plan.changes.length,mode:rollback?'rollback':'forward',applied:false,
+    requiredBodies:rollback?0:objects.length,verifiedBodies:0};
+  summary.missingRegistrations=files.filter(f=>!current.has(f.path)).map(f=>f.path);
+  if(apply&&!rollback){
+    ensure(saveRollback&&readObject,'Verified bodies and exclusive rollback file required');
+    for(const f of files)if(!current.has(f.path))requiredRecord(f,records);
+  }
+  const checked=!rollback&&readObject?await verifyBodies(objects,readObject):null;
+  if(checked)summary.verifiedBodies=checked.size;
+  if(!apply)return summary;
+  await client.query('BEGIN ISOLATION LEVEL SERIALIZABLE');
+  try{
+    const locked=await inspect(client,files,rollback,true);
+    ensure(isDeepStrictEqual(plan.snapshot,locked.snapshot),'Plan changed');
+    if(!rollback)await register(client,files,checked,records);
+    const registered=await engineRows(client,true);
+    ensure(registered.size===files.length&&files.every(f=>registered.get(f.path)?.key===f.key),'Engine keys changed');
+    for(const c of locked.changes){
+      if(!rollback){
+        await client.query('INSERT INTO resources.wvn_pack_manifest_documents(manifest_sha256,body,bytes) VALUES($1,$2,$3) ON CONFLICT(manifest_sha256) DO NOTHING',
+          [c.after.sha256,c.body,c.after.bytes]);
+        const stored=await client.query('SELECT body,bytes FROM resources.wvn_pack_manifest_documents WHERE manifest_sha256=$1 FOR SHARE',[c.after.sha256]);
+        ensure(stored.rows.length===1&&stored.rows[0].body===c.body&&Number(stored.rows[0].bytes)===c.after.bytes,'Conflicting target document');
       }
+      await replaceBinding(client,c.versionId,rollback?c.after:c.before,rollback?c.before:c.after);
     }
-    entries.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
-    nextDoc.mimeTable = mimeTable;
-    nextDoc.entries = entries;
-    slimApplied = true;
-  }
-
-  const nextBody = JSON.stringify(nextDoc);
-  const buf = Buffer.from(nextBody, 'utf8');
-  return {
-    previousReleaseId,
-    nextReleaseId: targetReleaseId,
-    body: nextBody,
-    bytes: buf.byteLength,
-    entryCount: Array.isArray(nextDoc.entries) ? nextDoc.entries.length : null,
-    manifestSha256: sha256Hex(buf),
-    unchanged: nextBody === bodyText,
-    slimApplied,
-    extAdded,
-  };
-}
-
-function parseArgs(argv) {
-  const args = {
-    apply: false,
-    skipCdnCheck: false,
-    namespace: DEFAULT_NAMESPACE,
-    releasePrefix: DEFAULT_RELEASE_PREFIX,
-    cdnOrigin: DEFAULT_CDN_ORIGIN,
-    databaseUrl: process.env.WG_RESOURCE_DATABASE_URL ?? process.env.DATABASE_URL ?? '',
-  };
-  for (let i = 0; i < argv.length; i++) {
-    const key = argv[i];
-    if (key === '--apply') args.apply = true;
-    else if (key === '--dry-run') args.apply = false;
-    else if (key === '--skip-cdn-check') args.skipCdnCheck = true;
-    else if (key === '--receipt') args.receipt = argv[++i];
-    else if (key === '--rollback') args.rollback = argv[++i];
-    else if (key === '--rollback-file') args.rollbackFile = argv[++i];
-    else if (key === '--save-rollback') args.saveRollback = argv[++i];
-    else if (key === '--database-url') args.databaseUrl = argv[++i];
-    else if (key === '--namespace') args.namespace = argv[++i];
-    else if (key === '--release-prefix') args.releasePrefix = argv[++i];
-    else if (key === '--cdn-origin') args.cdnOrigin = argv[++i];
-    else throw Error(`Unknown argument: ${key}`);
-  }
-  const modes = (args.receipt ? 1 : 0) + (args.rollback ? 1 : 0) + (args.rollbackFile ? 1 : 0);
-  if (modes !== 1) {
-    throw Error('Specify exactly one of --receipt <file>, --rollback <old-engine-release-id>, or --rollback-file <file>');
-  }
-  if (!args.databaseUrl) {
-    throw Error('PostgreSQL URL required via --database-url or WG_RESOURCE_DATABASE_URL');
-  }
-  return args;
-}
-
-async function verifyCdnHeadBatch(cdnOrigin, objects, concurrency = 12) {
-  const base = cdnOrigin.replace(/\/$/, '');
-  const list = [...objects];
-  let idx = 0;
-  let checked = 0;
-  await Promise.all(Array.from({ length: Math.min(concurrency, list.length) }, async () => {
-    while (idx < list.length) {
-      const obj = list[idx++];
-      const url = `${base}/${obj.sha256}.bin`;
-      const res = await fetch(url, { method: 'HEAD' });
-      if (!res.ok) throw Error(`CDN HEAD failed (${res.status}) for ${obj.label ?? obj.sha256}: ${url}`);
-      const cl = res.headers.get('content-length');
-      if (cl && Number(cl) !== Number(obj.bytes)) {
-        throw Error(`CDN Content-Length mismatch for ${obj.label ?? obj.sha256}: ${cl} != ${obj.bytes}`);
-      }
-      checked++;
-    }
-  }));
-  console.log(`[CDN HEAD OK] ${checked} objects verified`);
-}
-
-async function verifyCdnFullObjects(cdnOrigin, files) {
-  const base = cdnOrigin.replace(/\/$/, '');
-  for (const file of files) {
-    const url = `${base}/${file.sha256}.bin`;
-    const res = await fetch(url);
-    if (!res.ok) throw Error(`CDN check failed (${res.status}) for ${file.path}: ${url}`);
-    const body = Buffer.from(await res.arrayBuffer());
-    const contentLength = res.headers.get('content-length');
-    if (contentLength && Number(contentLength) !== Number(file.bytes)) {
-      throw Error(`CDN Content-Length mismatch for ${file.path}: ${contentLength} != ${file.bytes}`);
-    }
-    const actualSha = sha256Hex(body);
-    if (actualSha !== file.sha256) {
-      throw Error(`CDN SHA-256 mismatch for ${file.path}: ${actualSha} != ${file.sha256}`);
-    }
-    console.log(`[CDN SHA OK] ${file.path} (${body.byteLength} bytes, ${file.sha256.slice(0, 12)})`);
+    // Detect triggers changing a different row. Verify both directions before committing.
+    const final=await inspect(client,files,rollback?null:locked.snapshot,true);
+    ensure(isDeepStrictEqual(final.snapshot,locked.snapshot),'Binding readback failed');
+    if(!rollback)await persistRollback(saveRollback,locked.snapshot);
+    await client.query('COMMIT');
+    return {...summary,applied:true};
+  }catch(e){
+    await client.query('ROLLBACK');
+    throw e;
   }
 }
 
-async function main() {
-  const args = parseArgs(process.argv.slice(2));
-  const { default: pg } = await import('pg');
-  const client = new pg.Client({ connectionString: args.databaseUrl });
+export function cdnBody({sha256}){
+  ensure(/^[0-9a-f]{64}$/.test(sha256),'Invalid object digest');
+  return fetch('https://cdn.galgame.ing/'+sha256+'.bin',{credentials:'omit',redirect:'error',
+    headers:{'Accept-Encoding':'identity'},signal:AbortSignal.timeout(180000)});
+}
+export const localBody=dir=>({sha256})=>new Response(Readable.toWeb(createReadStream(join(dir,sha256+'.bin'))));
+
+async function main(){
+  const str={type:'string'},flag={type:'boolean'};
+  const {values:a}=parseArgs({options:{receipt:str,'rollback-file':str,'save-rollback':str,'database-url':str,
+    'engine-records':str,'cas-dir':str,'verify-cdn':flag,'dry-run':flag,apply:flag}});
+  ensure(!a.apply||!a['dry-run'],'Conflicting operation');
+  ensure(!!a.receipt!==!!a['rollback-file'],'Use --receipt or --rollback-file. Engine-only rollback is unsafe.');
+  ensure(!a['cas-dir']||(!a.apply&&!a['verify-cdn']),'Local verification is dry-run only');
+  ensure(!a.apply||!a.receipt||(a['verify-cdn']&&a['save-rollback']),'Apply requires --verify-cdn and --save-rollback');
+  const receipt=a.receipt&&await readJson(a.receipt);
+  const rollback=a['rollback-file']&&await readJson(a['rollback-file']);
+  const records=a['engine-records']&&await readJson(a['engine-records']);
+  const connectionString=a['database-url']||process.env.WG_RESOURCE_DATABASE_URL||process.env.DATABASE_URL;
+  ensure(connectionString,'Missing database URL');
+  const {default:pg}=await import('pg');
+  const client=new pg.Client({connectionString});
   await client.connect();
-
-  try {
-    if (args.rollbackFile) {
-      const rb = JSON.parse(fs.readFileSync(args.rollbackFile, 'utf8'));
-      const entries = rb.bindings ?? [];
-      console.log(JSON.stringify({ mode: args.apply ? 'apply-rollback' : 'dry-run-rollback', count: entries.length }, null, 2));
-      if (!args.apply) return;
-      await client.query('BEGIN');
-      try {
-        for (const item of entries) {
-          await client.query(
-            `UPDATE resources.wvn_version_pack_bindings
-             SET manifest_sha256 = $1, manifest_bytes = $2, entry_count = COALESCE($3, entry_count), updated_at = NOW()
-             WHERE version_id = $4 AND enabled`,
-            [item.manifestSha256, item.manifestBytes, item.entryCount ?? null, item.versionId],
-          );
-        }
-        await client.query('COMMIT');
-        console.log('ROLLBACK COMMITTED successfully. Next step: re-deploy previous catalog.json.');
-      } catch (err) {
-        await client.query('ROLLBACK');
-        throw err;
-      }
-      return;
-    }
-
-    let targetReleaseId;
-    let engineFiles;
-    let slimVersions = null;
-
-    if (args.rollback) {
-      targetReleaseId = args.rollback;
-      const prefix = `${args.releasePrefix}engines/${targetReleaseId}/`;
-      const res = await client.query(
-        `SELECT r.original_path, r.key, r.sha256, o.bytes, r.content_type
-         FROM resources.wvn_resources r
-         JOIN resources.wvn_resource_objects o ON o.sha256 = r.sha256
-         WHERE r.namespace = $1 AND r.original_path LIKE $2
-         ORDER BY r.original_path`,
-        [args.namespace, prefix + '%'],
-      );
-      if (res.rows.length !== ENGINE_FILE_ORDER.length) {
-        throw Error(`Expected ${ENGINE_FILE_ORDER.length} resources for rollback release ${targetReleaseId}, found ${res.rows.length}`);
-      }
-      engineFiles = res.rows.map(r => ({
-        path: r.original_path.slice(prefix.length),
-        key: String(r.key),
-        sha256: String(r.sha256),
-        bytes: Number(r.bytes),
-        contentType: String(r.content_type),
-      }));
-    } else {
-      const receipt = JSON.parse(fs.readFileSync(args.receipt, 'utf8'));
-      targetReleaseId = receipt.engineReleaseId;
-      if (!/^renpy-[a-f0-9]{64}$/.test(targetReleaseId)) {
-        throw Error(`Invalid engineReleaseId in receipt: ${targetReleaseId}`);
-      }
-      if (Array.isArray(receipt.errors) && receipt.errors.length > 0) {
-        throw Error(`Refusing to switch to receipt with ${receipt.errors.length} error(s)`);
-      }
-      slimVersions = receipt.slimVersions ?? null;
-
-      const existing = await client.query(
-        `SELECT r.original_path, r.key, r.sha256, o.bytes, r.content_type
-         FROM resources.wvn_resources r
-         JOIN resources.wvn_resource_objects o ON o.sha256 = r.sha256
-         WHERE r.namespace = $1 AND r.original_path LIKE $2`,
-        [args.namespace, `${args.releasePrefix}engines/${targetReleaseId}/%`],
-      );
-      const existingByPath = new Map(existing.rows.map(r => [r.original_path.split('/').pop(), r]));
-      const expectedBytes = receipt.fileBytes ?? { 'renpy.data': Number(receipt.outputDataBytes) };
-      engineFiles = [];
-      for (const name of ENGINE_FILE_ORDER) {
-        const sha = receipt.files[name];
-        if (!/^[a-f0-9]{64}$/.test(sha)) throw Error(`Invalid sha256 for ${name}`);
-        const objRes = await client.query(`SELECT bytes FROM resources.wvn_resource_objects WHERE sha256 = $1`, [sha]);
-        const existingRow = existingByPath.get(name);
-        let bytes = objRes.rows[0]?.bytes ?? expectedBytes[name] ?? null;
-        if (bytes === null) {
-          const head = await fetch(`${args.cdnOrigin.replace(/\/$/, '')}/${sha}.bin`, { method: 'HEAD' });
-          if (!head.ok) throw Error(`Unable to determine size for ${name} (${sha}): HEAD ${head.status}`);
-          bytes = Number(head.headers.get('content-length'));
-          if (!Number.isSafeInteger(bytes) || bytes <= 0) throw Error(`Invalid Content-Length for ${name}`);
-        }
-        engineFiles.push({
-          path: name,
-          key: existingRow ? String(existingRow.key) : crypto.randomUUID(),
-          sha256: sha,
-          bytes: Number(bytes),
-          contentType: ENGINE_CONTENT_TYPES[name],
-          originalPath: `${args.releasePrefix}engines/${targetReleaseId}/${name}`,
-        });
-      }
-    }
-
-    const slimObjectsMap = new Map();
-    if (slimVersions) {
-      for (const [versionId, slim] of Object.entries(slimVersions)) {
-        slimObjectsMap.set(slim.gameZip.sha256, { sha256: slim.gameZip.sha256, bytes: Number(slim.gameZip.bytes), label: `${versionId}/game.zip` });
-        for (const ext of slim.externalized ?? []) {
-          slimObjectsMap.set(ext.sha256, { sha256: ext.sha256, bytes: Number(ext.bytes), label: `${versionId}/${ext.path}` });
-        }
-      }
-    }
-
-    if (args.apply && !args.skipCdnCheck) {
-      await verifyCdnFullObjects(args.cdnOrigin, engineFiles);
-      if (slimObjectsMap.size > 0) {
-        await verifyCdnHeadBatch(args.cdnOrigin, slimObjectsMap.values());
-      }
-    }
-
-    const bindingsRes = await client.query(
-      `SELECT v.id AS version_id, b.namespace, b.inventory_sha256, b.manifest_sha256, b.manifest_bytes, b.entry_count, d.body
-       FROM catalog.versions v
-       JOIN resources.wvn_version_pack_bindings b ON b.version_id = v.id AND b.enabled
-       JOIN resources.wvn_pack_manifest_documents d ON d.manifest_sha256 = b.manifest_sha256
-       WHERE v.engine = 'RenPy' AND v.status = 'published'
-       ORDER BY v.id`,
-    );
-
-    const rollbackBindings = bindingsRes.rows.map(row => ({
-      versionId: row.version_id,
-      manifestSha256: row.manifest_sha256,
-      manifestBytes: Number(row.manifest_bytes),
-      entryCount: row.entry_count === null ? null : Number(row.entry_count),
-    }));
-
-    const plan = bindingsRes.rows.map(row => {
-      const slim = slimVersions?.[row.version_id] ?? null;
-      const next = rewritePackManifestEngine(row.body, { targetReleaseId, engineFiles, slim });
-      return {
-        versionId: row.version_id,
-        oldManifestSha256: row.manifest_sha256,
-        newManifestSha256: next.manifestSha256,
-        newBytes: next.bytes,
-        entryCount: next.entryCount,
-        body: next.body,
-        previousReleaseId: next.previousReleaseId,
-        unchanged: next.unchanged,
-        slimApplied: next.slimApplied,
-        extAdded: next.extAdded,
-      };
-    });
-
-    console.log(JSON.stringify({
-      mode: args.apply ? 'apply' : 'dry-run',
-      targetReleaseId,
-      engineFiles: engineFiles.map(f => ({ path: f.path, sha256: f.sha256, bytes: f.bytes })),
-      uniqueSlimObjects: slimObjectsMap.size,
-      versionsMatched: plan.length,
-      versionsToUpdate: plan.filter(p => !p.unchanged).length,
-      slimVersionsApplied: plan.filter(p => p.slimApplied).length,
-      changes: plan.map(p => ({
-        versionId: p.versionId,
-        fromRelease: p.previousReleaseId,
-        oldManifest: p.oldManifestSha256.slice(0, 12),
-        newManifest: p.newManifestSha256.slice(0, 12),
-        newBytes: p.newBytes,
-        entryCount: p.entryCount,
-        slimApplied: p.slimApplied,
-        extAdded: p.extAdded,
-        unchanged: p.unchanged,
-      })),
-    }, null, 2));
-
-    if (!args.apply) return;
-
-    if (args.saveRollback) {
-      fs.writeFileSync(args.saveRollback, JSON.stringify({ createdAt: new Date().toISOString(), bindings: rollbackBindings }, null, 2) + '\n');
-      console.log(`Saved rollback manifest to ${args.saveRollback}`);
-    }
-
-    await client.query('BEGIN');
-    try {
-      if (!args.rollback) {
-        for (const f of engineFiles) {
-          await client.query(
-            `INSERT INTO resources.wvn_resource_objects (sha256, bytes)
-             VALUES ($1, $2)
-             ON CONFLICT (sha256) DO NOTHING`,
-            [f.sha256, f.bytes],
-          );
-          await client.query(
-            `INSERT INTO resources.wvn_resources (key, namespace, original_path, sha256, content_type)
-             VALUES ($1, $2, $3, $4, $5)
-             ON CONFLICT (namespace, original_path) DO NOTHING`,
-            [f.key, args.namespace, f.originalPath, f.sha256, f.contentType],
-          );
-        }
-        for (const obj of slimObjectsMap.values()) {
-          await client.query(
-            `INSERT INTO resources.wvn_resource_objects (sha256, bytes)
-             VALUES ($1, $2)
-             ON CONFLICT (sha256) DO NOTHING`,
-            [obj.sha256, obj.bytes],
-          );
-        }
-      }
-
-      for (const item of plan) {
-        if (item.unchanged) continue;
-        await client.query(
-          `INSERT INTO resources.wvn_pack_manifest_documents (manifest_sha256, body, bytes)
-           VALUES ($1, $2, $3)
-           ON CONFLICT (manifest_sha256) DO NOTHING`,
-          [item.newManifestSha256, item.body, item.newBytes],
-        );
-        await client.query(
-          `UPDATE resources.wvn_version_pack_bindings
-           SET manifest_sha256 = $1, manifest_bytes = $2, entry_count = COALESCE($3, entry_count), updated_at = NOW()
-           WHERE version_id = $4 AND enabled`,
-          [item.newManifestSha256, item.newBytes, item.entryCount, item.versionId],
-        );
-      }
-      await client.query('COMMIT');
-      console.log('COMMITTED successfully. Next step: run release-catalog.mjs to re-sign catalog.json.');
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    }
-  } finally {
-    await client.end();
-  }
+  try{
+    const result=await cutover(client,{receipt,rollback,records,apply:a.apply,saveRollback:a['save-rollback'],
+      readObject:a['cas-dir']?localBody(a['cas-dir']):a['verify-cdn']?cdnBody:null});
+    console.log(JSON.stringify(result));
+  }finally{await client.end()}
 }
-
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  main().catch(err => {
-    console.error(err);
-    process.exit(1);
-  });
+if(import.meta.url===pathToFileURL(process.argv[1]??'').href){
+  main().catch(error=>{console.error(error.code??error.message);process.exitCode=1});
 }

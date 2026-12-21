@@ -140,9 +140,18 @@ async function run() {
   const outputDir = path.resolve(args['output-dir']);
 
   const origPreJs = fs.readFileSync(path.join(inputDir, 'renpy-pre.js'));
-  const origRjs = fs.readFileSync(path.join(inputDir, 'renpy.js'), 'utf8');
+  const engineJs = fs.readFileSync(path.join(inputDir, 'renpy.js'));
   const origWasm = fs.readFileSync(path.join(inputDir, 'renpy.wasm'));
   const origData = fs.readFileSync(path.join(inputDir, 'renpy.data'));
+  // The historical release ID was not computed from the JSON used for new builds.
+  // Verify the original bytes directly before executing the bundled engine.
+  if (sha256(origPreJs) !== 'f5a20badae637015627245db268fb71d028bcb665bbc50f8ff8e65810b85beaa' ||
+      sha256(engineJs) !== 'be7b4cffdf1fe7be5eb32a3458168364f636e2f4c918e48baf48ec7152457bce' ||
+      sha256(origWasm) !== 'ecadd6948f5d80ef7fca0a406c5c79dbb32c795db3edf91afd18d95f7f36861e' ||
+      sha256(origData) !== '12738e411fe91d0d0d33276e75b940b8d96925b45ebaa016324d54100daadc29') {
+    throw Error('Unexpected source engine bytes');
+  }
+  const origRjs = engineJs.toString('utf8');
   const { start: lpStart, end: lpEnd, metadata: origMeta } = parseLoadPackage(origRjs);
 
   // Use public/player/renpy-audio.mjs (superset with all 8 audio/video/WebGL fixes) + player-kit startup patcher.
@@ -170,7 +179,8 @@ async function run() {
   const browser = await chromium.launch({
     executablePath: chromePath && fs.existsSync(chromePath) ? chromePath : undefined,
     headless: true,
-    args: ['--no-sandbox', '--disable-gpu-sandbox', '--use-gl=angle', '--use-angle=swiftshader'],
+    chromiumSandbox: true,
+    args: ['--disable-background-networking', '--host-resolver-rules=MAP * ~NOTFOUND', '--use-gl=angle', '--use-angle=swiftshader'],
   });
 
   const PRECOMPILE_PY = `
@@ -181,9 +191,14 @@ def _wvn_run_precompile():
     from renpy.compat.pickle import dumps
 
     # 1. Fixed epoch for reproducible bytecode/rpyc timestamps
+    # slast initializes the screen node counter from wall time at import, before
+    # the precompile hook. Only the isolated compiler gets a fixed sequence.
+    import renpy.sl2.slast as slast
+    _orig_serial = slast.serial
     _orig_time = time.time
     time.time = lambda: 1709553600.0
     try:
+        slast.serial = int(time.time() * 1000000)
         out_pyc = {}
         out_rpyc = {}
         errors = []
@@ -286,13 +301,16 @@ def _wvn_run_precompile():
             json.dump(payload, outf)
         emscripten.run_script('window.__wvnPrecompileDone && window.__wvnPrecompileDone();')
     finally:
+        slast.serial = _orig_serial
         time.time = _orig_time
 _wvn_run_precompile()
 `;
 
   let resultJson;
   try {
-    const context = await browser.newContext();
+    const context = await browser.newContext({serviceWorkers:'block'});
+    // The page route below supplies all inputs. No network fallback.
+    await context.route('**/*', route => route.abort());
     const page = await context.newPage();
 
     let resolveDone;
