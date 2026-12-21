@@ -2,7 +2,8 @@
 import {link,mkdir,readFile,rename,rm,writeFile,lstat} from 'node:fs/promises';
 import {join} from 'node:path';
 import {bytesOf,check,sha} from '../packages/player/src/bytes.mjs';
-import {openReader} from '../packages/player/src/resources.mjs';
+import {firstFrameDigests} from './first-frame-policy.mjs';
+import {openReader,firstFrameProfile} from '../packages/player/src/resources.mjs';
 import {validateCatalog,signedBytes,catalogLimit} from '../packages/player/src/static-catalog.mjs';
 
 const fields=['id','versionId','title','engine','runtimeKind','mount','extraMount','legacyDirectory','engineFiles','packageFiles','sourceImport'];
@@ -68,7 +69,7 @@ async function publish(dir,name,bytes,immutable){
 }
 
 export async function exportCatalog({items,dir,assetOrigins,objectUrlTemplate='{origin}/{sha256}.bin',
-  signingKey,generatedAt=new Date().toISOString()}){
+  signingKey,firstFrameHints=true,generatedAt=new Date().toISOString()}){
   const doc={schema:1,format:'wvn-static-catalog-v1',generatedAt,assetOrigins,objectUrlTemplate,items:[]};
   await mkdir(dir,{recursive:true});
   const manifests=new Set();
@@ -77,6 +78,12 @@ export async function exportCatalog({items,dir,assetOrigins,objectUrlTemplate='{
     if(row.publicDistribution!==true)continue;
     const bytes=new Uint8Array(row.manifest);
     const item=await register({...row,manifest:bytes},assetOrigins);
+    const {registration:v}=item;
+    const kernel=firstFrameProfile(v.entry,v.manifest.sha256);
+    if(signingKey&&firstFrameHints&&kernel){
+      const versionId=v.entry.versionId;
+      v.firstFrameHints={versionId,manifestSha256:v.manifest.sha256,kernels:[kernel],digests:firstFrameDigests[versionId]};
+    }
     doc.items.push(item);
     const {sha256}=item.registration.manifest;
     if(!manifests.has(sha256)){
@@ -93,7 +100,12 @@ export async function exportCatalog({items,dir,assetOrigins,objectUrlTemplate='{
     }
     return bytesOf(JSON.stringify(doc)+'\n');
   }
-  const body=await encode();
+  let body=await encode();
+  // 提示不能挤占必需目录内容。移除后必须重新签名。
+  if(body.length>catalogLimit&&doc.items.some(item=>item.registration.firstFrameHints)){
+    for(const item of doc.items)delete item.registration.firstFrameHints;
+    body=await encode();
+  }
   check(body.length<=catalogLimit,'CATALOG_SIZE');
   await publish(dir,'catalog.json',body,false);
   return {versions:doc.items.length,created,reused:manifests.size-created,sha256:sha(body),signed:!!signingKey};

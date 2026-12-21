@@ -2,7 +2,7 @@
 
 [快速接入 · Lit 组件、React / Vue / Svelte、初始化 CLI 和宿主云存档](connect/)
 
-[npm 安装包](https://www.npmjs.com/package/@web-visual-novel/player/v/0.1.0-alpha.14) · [签名目录](https://wg.saop.cc/assets/wvn-player/catalog/v1/catalog.json) · [主站验签公钥](catalog-public.jwk) · [静态接入](packages/player/README.md#静态目录)
+[npm 安装包](https://www.npmjs.com/package/@web-visual-novel/player/v/0.1.0-alpha.15) · [签名目录](https://wg.saop.cc/assets/wvn-player/catalog/v1/catalog.json) · [主站验签公钥](catalog-public.jwk) · [静态接入](packages/player/README.md#静态目录)
 
 ## 用 Bun 新建带云存档后端的站点
 
@@ -29,6 +29,12 @@ bun run start
 
 打开 [本机示例](http://127.0.0.1:4173/)。选版和公钥配置在 [config.mjs](examples/static-site/config.mjs)，准备、启动和退出逻辑在 [host.mjs](examples/static-site/host.mjs)。自有站点可用 `SITE_ORIGIN=https://play.example.com bun run build` 生成独立的静态目录。如果你的站点要自行实现启动鉴权，请看下方的[动态接入](#动态接入)。
 
+## 首帧预取
+
+签名目录只为已校准的清单导出可选提示。当前支持桌面 WebKit 上的 Artemis `artemis-v27448-1` 和桌面 Chromium 上的 Tyrano `tyrano-v49795-1`。更换版本、清单摘要或内核后自动跳过。移动端、节省流量、网络类型为 3G 或更慢、必需资源准备耗时达到 1.5 秒、完整下载模式也会跳过。
+
+提示最多占 4 MiB、8 个窗口，并发最多 2 个。播放器在交付启动资源时只带上已准备好的提示，没赶上的资源仍按需读取。宿主可给 `createPlayer` 传 `firstFrameHints: false`，发布工具也接受同名配置以停止导出提示。`autoPreload` 继续单独控制进入 playing 之后的后台下载。
+
 ## 独立接入和发布
 
 读取已有目录只需要 SDK 和固定公钥。只有自己发布目录时才需要导出工具和签名私钥。
@@ -47,7 +53,7 @@ Player Kit 自有代码和示例采用 [MIT 许可证](./LICENSE)。第三方代
 
 ### 使用自己的启动接口
 
-1. 源码接入时保留 `examples` 与 `packages/player` 的相对位置。使用 Bun 安装 `bun add --exact @web-visual-novel/player@0.1.0-alpha.14`，或从本地安装 `bun add ./web-visual-novel-player-0.1.0-alpha.14.tgz`。已发布的 `@web-visual-novel/player@0.1.0-alpha.4` 只支持本机存档。三个公开入口分别为 `@web-visual-novel/player`、`@web-visual-novel/player/resources`、`@web-visual-novel/player/saves`。本包不依赖 React 或本站数据库。
+1. 源码接入时保留 `examples` 与 `packages/player` 的相对位置。使用 Bun 安装 `bun add --exact @web-visual-novel/player@0.1.0-alpha.15`，或从本地安装 `bun add ./web-visual-novel-player-0.1.0-alpha.15.tgz`。已发布的 `@web-visual-novel/player@0.1.0-alpha.4` 只支持本机存档。三个公开入口分别为 `@web-visual-novel/player`、`@web-visual-novel/player/resources`、`@web-visual-novel/player/saves`。本包不依赖 React 或本站数据库。
 2. 把包里的 `shell/` 和 `runtime/` 原样放在自己 HTTPS 站点的 `/packages/player/` 下。静态服务器按 `staticHeaders(origin, pathname)` 给两个沙箱文档和运行模块加响应头。文档路径直接返回对应文件，禁止跳登录页、SPA 回退和跨域重定向。宿主页面 CSP 需要允许同源 frame 和登记的资源域名。只给公开运行模块开放跨域读取，账号接口沿用宿主鉴权。
 3. 给有权使用的作品准备已经转换好的 WVN Pack v1 或 CAS 清单、配套对象和引擎登记信息。不要重新序列化清单。示例需要同站点的启动接口。`file://` 双击页面不会运行游戏。交付包不带作品或引擎二进制。
 4. 在自己的请求处理器中按下例挂载一个已登记版本。`identify` 由接入方实现，按登录会话和游玩许可返回稳定的匿名分区名，拒绝时返回 `null`。浏览器不能自己选择他人的身份。`createSite` 只提供元数据，不代理资源正文。其他请求回到站点原有路由。

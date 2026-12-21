@@ -6,7 +6,7 @@
       "name": "@web-visual-novel/connect",
       "dependencies": {
         "@lit/react": "^1.0.8",
-        "@web-visual-novel/player": "0.1.0-alpha.14",
+        "@web-visual-novel/player": "0.1.0-alpha.15",
         "lit": "^3.3.1",
       },
       "devDependencies": {
@@ -118,7 +118,7 @@
 
     "@vue/shared": ["@vue/shared@3.5.47", "", {}, "sha512-MrIBiAoWPEs9NBg2ZElTghaUMDfpVL+Zbogw31saY9vmHXShBncOAUzuYkAVASRWB3AsDhgCcn8L9LDG7Lez2Q=="],
 
-    "@web-visual-novel/player": ["@web-visual-novel/player@0.1.0-alpha.14", "", {}, "sha512-YFOdmgWMaqhnUlf7WM1HEMrAkEzoRHpgjAXihs2xQsWSAUA7WRMTC9n94PDA4OJk15Fj0cRDtfCPEY2Q8R5AhQ=="],
+    "@web-visual-novel/player": ["@web-visual-novel/player@0.1.0-alpha.15", "", {}, "sha512-JRSsdHDKyHi0HnIjER4fHf5hCmI4tdsBVQPeI/aPgcL2lR1GE5vR45Z4EYpPJdq7AXWvIs06Izxq/MvKq9MhvA=="],
 
     "acorn": ["acorn@8.19.2", "", { "bin": "bin/acorn" }, "sha512-UlXz1bm+5jr58+6wbIbp2doUeFW8j+aQzLQjdP5o3jymYJ4GzQcYgqEKrMXG+4GSaQ3UB6pF6TmtxQwLmLq6gA=="],
 

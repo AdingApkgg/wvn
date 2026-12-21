@@ -1,6 +1,6 @@
 {
   "name": "@web-visual-novel/player",
-  "version": "0.1.0-alpha.14",
+  "version": "0.1.0-alpha.15",
   "description": "Embeddable WVN visual novel player with sandboxed runtimes, Pack/CAS resources, local saves and optional host cloud sync",
   "license": "MIT",
   "publishConfig": {

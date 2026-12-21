@@ -15,6 +15,7 @@ export interface Entry extends VersionRef {
   sourceImport?: string;
 }
 export interface Registration {
+  firstFrameHints?: Readonly<VersionRef & {manifestSha256:string;kernels:readonly ('chromium'|'firefox'|'webkit')[];digests:readonly string[]}>;
   entry: Entry;
   manifest: ObjectRef;
   manifestOrigin: string;

@@ -1,4 +1,4 @@
-# @web-visual-novel/player · 0.1.0-alpha.14
+# @web-visual-novel/player · 0.1.0-alpha.15
 
 Player Kit 自有代码和示例采用 [MIT 许可证](./LICENSE)。第三方代码、引擎与游戏资源的许可范围见[来源说明](NOTICE.md)。
 
@@ -7,10 +7,16 @@ Player Kit 自有代码和示例采用 [MIT 许可证](./LICENSE)。第三方代
 ## 安装
 
 ```sh
-bun add --exact @web-visual-novel/player@0.1.0-alpha.14
+bun add --exact @web-visual-novel/player@0.1.0-alpha.15
 ```
 
-这是预发布版本，亦可用 `bun add ./web-visual-novel-player-0.1.0-alpha.14.tgz` 离线安装。完整宿主示例在 WVN 源码的 `player-kit/examples/` 下。请同时部署同一版本的静态文件，升级时一并更新。
+这是预发布版本，亦可用 `bun add ./web-visual-novel-player-0.1.0-alpha.15.tgz` 离线安装。完整宿主示例在 WVN 源码的 `player-kit/examples/` 下。请同时部署同一版本的静态文件，升级时一并更新。
+
+## 本版升级
+
+使用签名目录的站点请同步升级播放器静态文件和存档服务。使用 Connect 时请升级到 `0.1.0-alpha.11`。本版在指定 Ren’Py 发行之间保留旧存档分区，统一原生和宿主保存顺序，并补齐开场视频的资源准备。旧版客户端请继续固定原来的签名目录，避免同一进度产生两个分区。
+
+首帧预取仅采用目录登记的版本和内核，保留弱网与流量保护。宿主可用 `firstFrameHints: false` 关闭。
 
 ## 静态目录
 
