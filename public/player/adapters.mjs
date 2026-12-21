@@ -83,12 +83,14 @@ export function installMemoryPersistence({FS,IDBFS,MEMFS,mount,extraMount,files,
     if(!mounted)throw Error('Persistence mount is not ready');
     return captureFilesystem(FS,[{path:mount,prefix:''},...(extraMount?[{path:extraMount,prefix:'game-saves'}]:[])]);
   }
-  let queue=Promise.resolve();
+  // 原生 fsync 和宿主主动保存必须按捕获顺序进入 runtime.persist 的同一队列。
+  // 在这里再等一次前一笔确认，会让旧快照落到更新的手动保存之后。
   FS.syncfs=(populate,callback)=>{
     if(typeof populate==='function'){callback=populate;populate=false}callback??=()=>{};
     if(populate){queueMicrotask(()=>callback(mounted?undefined:Error('Persistence mount is not ready')));return}
-    let snapshot;try{snapshot=capture()}catch(e){queueMicrotask(()=>callback(e));return}
-    const write=queue.then(()=>persist(snapshot));queue=write.catch(()=>{});write.then(()=>callback(),error=>callback(error));
+    let write;
+    try{write=Promise.resolve(persist(capture()))}catch(error){queueMicrotask(()=>callback(error));return}
+    write.then(()=>callback(),error=>callback(error));
   };
   return capture;
 }
