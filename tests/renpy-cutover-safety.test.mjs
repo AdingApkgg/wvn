@@ -5,7 +5,8 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import * as cut from '../scripts/switch-renpy-engine-release.mjs';
 import source from '../scripts/renpy-plan-a-source.json' with {type:'json'};
-import receipt from '../scripts/renpy-plan-a-track-2-receipt.json' with {type:'json'};
+import original from '../scripts/renpy-plan-a-track-2-receipt.json' with {type:'json'};
+import receipt from '../scripts/renpy-plan-a-stable-receipt.json' with {type:'json'};
 
 const [versionId,first]=Object.entries(source.versions)[0];
 const files=Object.entries(receipt.files).map(([path,sha256])=>({path,sha256,key:path,bytes:receipt.fileBytes[path],contentType:'application/octet-stream'}));
@@ -61,4 +62,14 @@ test('条件更新影响行数必须是 1，包括回退',async()=>{
   const client={async query(){return {rowCount}}};
   await assert.rejects(cut.replaceBinding(client,versionId,{sha256:'a',bytes:10,count:1},{sha256:'b',bytes:20,count:2}),/binding/i);
  }
+});
+
+test('稳定发行仅更新引擎胶水与数据包，旧回执不能授权切换',()=>{
+ assert.notEqual(receipt.engineReleaseId,original.engineReleaseId);
+ assert.equal(receipt.sourceReleaseId,original.sourceReleaseId);
+ assert.deepEqual(receipt.slimVersions,original.slimVersions);
+ assert.deepEqual(Object.keys(receipt.files).filter(n=>receipt.files[n]!==original.files[n]),['renpy.js','renpy.data']);
+ assert.equal(receipt.outputDataBytes,receipt.fileBytes['renpy.data']);
+ assert.equal(receipt.engineReleaseId,'renpy-'+cut.sha256Hex(JSON.stringify(receipt.files)));
+ assert.throws(()=>cut.releaseObjects(original),/Unapproved receipt/);
 });

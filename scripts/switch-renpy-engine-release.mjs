@@ -8,7 +8,7 @@ import {Readable} from 'node:stream';
 import {createReadStream} from 'node:fs';
 import {isDeepStrictEqual,parseArgs} from 'node:util';
 import source from './renpy-plan-a-source.json' with {type:'json'};
-import approved from './renpy-plan-a-track-2-receipt.json' with {type:'json'};
+import approved from './renpy-plan-a-stable-receipt.json' with {type:'json'};
 import {names,buildChange,ensure,releaseObjects,sha256Hex,verifyScope,verifyBodies} from './renpy-cutover-plan.mjs';
 export {releaseObjects,verifyScope,sha256Hex,verifyBodies,rewritePackManifestEngine} from './renpy-cutover-plan.mjs';
 

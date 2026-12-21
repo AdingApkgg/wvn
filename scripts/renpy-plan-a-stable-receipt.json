@@ -1,0 +1,3847 @@
+{
+  "schema": 1,
+  "engineReleaseId": "renpy-b3b7d44e8352a8bcdb36adba5c307f3e7995e7ec7012b023fbe0809277554e96",
+  "sourceReleaseId": "renpy-5b572ebfa6248cac249cab61f698c967cac82b7d225da7515971b383d0f0a3cf",
+  "inputDataBytes": 25536887,
+  "outputDataBytes": 25760728,
+  "inputEntries": 1334,
+  "outputEntries": 1335,
+  "pycCompiled": 142,
+  "rpycCompiled": 92,
+  "bytecodeEntries": 1914,
+  "errors": [],
+  "files": {
+    "renpy-pre.js": "f5a20badae637015627245db268fb71d028bcb665bbc50f8ff8e65810b85beaa",
+    "renpy.js": "21d9a756d2eaba7f209264d2ff63499ef43b573871899f64a5ba9e68dd46e4dc",
+    "renpy.wasm": "ecadd6948f5d80ef7fca0a406c5c79dbb32c795db3edf91afd18d95f7f36861e",
+    "renpy.data": "6d0887cf794e2c8f29b3826d0ad918266d7001e4968bebc8449e2caa5e810c92"
+  },
+  "fileBytes": {
+    "renpy-pre.js": 28999,
+    "renpy.js": 437509,
+    "renpy.wasm": 18030451,
+    "renpy.data": 25760728
+  },
+  "slimVersions": {
+    "legacy-163db5b7a02c581d83d546aa": {
+      "pilot": "renpy-v8038-1",
+      "title": "万华镜系列 · 万华镜1",
+      "gameZip": {
+        "sha256": "426b5e219a0b2a2ea8784c454f02720c36fca6665075d94a9f24f1ee27c1622c",
+        "bytes": 26885689,
+        "origBytes": 58273067,
+        "contentType": "application/zip"
+      },
+      "externalized": [
+        {
+          "path": "game/System/sys_onclick.wav",
+          "sha256": "5bea6d301d927500b2ba51d74efda1b62afe6cfe42198f3db16384837edc2c8e",
+          "bytes": 601422,
+          "contentType": "audio/wav"
+        },
+        {
+          "path": "game/music/ed.mp3",
+          "sha256": "35d58825140814b80bc3be0a68458c72440420f2ce1bec69dafa490371dc3015",
+          "bytes": 1361546,
+          "contentType": "audio/mpeg"
+        },
+        {
+          "path": "game/music/ed.ogg",
+          "sha256": "5d4b3444840937cdb958fcb9e2d3c75ccbef18cbeef31a757522d588f9a61d7e",
+          "bytes": 802276,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/ed~1.ogg",
+          "sha256": "d8b109b9888cf8fece815eda316f98c071e30434aa77316eadc1a6e5e3aa68b7",
+          "bytes": 791429,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/nbgm01.ogg",
+          "sha256": "0596707aecb9f69388835a704c3d4295093f9b0315d2f6b047b1a582955f3359",
+          "bytes": 495851,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/nbgm02.ogg",
+          "sha256": "10d1aadae73b9a00db1c68882562e6daeee3ac1e8497d67fe57978803eb5b831",
+          "bytes": 1200989,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/nbgm03.ogg",
+          "sha256": "75922563646fb2bad576a46584bbd2862cad69865227db99212fa4580e5e0469",
+          "bytes": 932253,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/nbgm04.ogg",
+          "sha256": "8999d40b5c14a366ab25e613f9b991d97a15a22099b1c57a44865458736c058d",
+          "bytes": 915701,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/nbgm044.ogg",
+          "sha256": "378ef8c85cbda893a658bc838750aa1dd850449a76278a660c239ac0fddd2394",
+          "bytes": 629873,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/nbgm05.ogg",
+          "sha256": "03b1d482d9c42239fe43d0b510a7a17e07c165a81ceb26498cdd70259c80e802",
+          "bytes": 1094561,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/nbgm06.ogg",
+          "sha256": "61e32b11fa01383be847a503e351625918f41c6c05d060fadc40ecc64f33bec9",
+          "bytes": 642015,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/nbgm07.ogg",
+          "sha256": "81ed04606f00e5b10e7f03ec589fe25e7f723c113850b76cef56483aac04a1ea",
+          "bytes": 1051802,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/nbgm08.ogg",
+          "sha256": "efe7a598a2ac7291f35b0720020769841a6c0073c0275fbf947718c12ad254a9",
+          "bytes": 662779,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/nbgm09.ogg",
+          "sha256": "c2aae6b77ced5785219e5cdfcecbae62d09c89f7eddafe1bf18aad42c0445fd8",
+          "bytes": 907068,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/nbgm10.ogg",
+          "sha256": "53ddd816ed23b2b9e6af867b453eb78f561ee09da0b6e9094a29aaf4e2037266",
+          "bytes": 839957,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/nbgm11.ogg",
+          "sha256": "d7cf6d4812031bc6f30ff39e5d88aace8aa351075720432385163478a007a5de",
+          "bytes": 636581,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/nbgm12.ogg",
+          "sha256": "6175ca3f7727c9b84d94bf8976b81645f57a0c1eeb8429b92602b6e2c983744e",
+          "bytes": 566137,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/nbgm13.ogg",
+          "sha256": "379485229b7c5d79f1fffc6548727601c259425df0aee0708a66725ee15e6997",
+          "bytes": 813365,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/nbgm14.ogg",
+          "sha256": "0345c47eb64b1a988c717f6217c3d0828cde2fab2e5ffce3c217156d298306de",
+          "bytes": 988318,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/nbgm15.ogg",
+          "sha256": "dae906a3e88517973ca49c7797f5a0ebcf7bc8b0789a012783cb1e74ce7daec5",
+          "bytes": 1399546,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/nbgm16.ogg",
+          "sha256": "b5e44982d2b46c7b2dc068ceef004b52282ae60cd0509741f7ab4fe997a57062",
+          "bytes": 1179980,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/title1.ogg",
+          "sha256": "0596707aecb9f69388835a704c3d4295093f9b0315d2f6b047b1a582955f3359",
+          "bytes": 495851,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/title2.ogg",
+          "sha256": "10d1aadae73b9a00db1c68882562e6daeee3ac1e8497d67fe57978803eb5b831",
+          "bytes": 1200989,
+          "contentType": "audio/ogg"
+        }
+      ]
+    },
+    "legacy-2bc9744f4a39fda45c162027": {
+      "pilot": "renpy-v1286-1",
+      "title": "eden*",
+      "gameZip": {
+        "sha256": "dba28ae1545819e7d5bf455e741ac74bc0fdd19c167e5ab03a3f4d185aa70dc0",
+        "bytes": 27696234,
+        "origBytes": 75527497,
+        "contentType": "application/zip"
+      },
+      "externalized": [
+        {
+          "path": "game/System/sys/BGMtest.wav",
+          "sha256": "9b9cd29b4a8537b5af85f2d8f4786ad0fb92cf1958cdaaa9f9230ac4aeca7f84",
+          "bytes": 19173888,
+          "contentType": "audio/wav"
+        },
+        {
+          "path": "game/System/sys/VOICEtest.wav",
+          "sha256": "4f33581bc146ac9fed9b78627e0ad657b1c564e5ce2e61e14d03bb48fd811d16",
+          "bytes": 387978,
+          "contentType": "audio/wav"
+        }
+      ]
+    },
+    "legacy-31cf96913037760bf3f22036": {
+      "pilot": "renpy-v44184-4",
+      "title": "万华镜系列 · 万华镜6 demo0.93",
+      "gameZip": {
+        "sha256": "fe8e799618b21f6024ab9223898fe629638f4b76e5c4cbeed104c4f487c096f5",
+        "bytes": 19356506,
+        "origBytes": 51750199,
+        "contentType": "application/zip"
+      },
+      "externalized": [
+        {
+          "path": "game/images/movie/姫変身.ogg",
+          "sha256": "7601cf7954663c4fb84b0b9e106f9a2c52a9bf8c3c5b5e01bf6143782e1582d3",
+          "bytes": 691340,
+          "contentType": "audio/ogg"
+        }
+      ]
+    },
+    "legacy-34a982d43f20824c615aa356": {
+      "pilot": "renpy-v14240-1",
+      "title": "万华镜系列 · 万华镜2.5",
+      "gameZip": {
+        "sha256": "d41a19de9bcdb54a586e0b367d4f24ab2e70195bd7726408c0e52d8c33b4a03f",
+        "bytes": 50717830,
+        "origBytes": 162892198,
+        "contentType": "application/zip"
+      },
+      "externalized": [
+        {
+          "path": "game/images/sound/●足音歩く10水.ogg",
+          "sha256": "22b11de2adac234e570de918138b9cc3838a628280b23eacad3831ae6fef184b",
+          "bytes": 338260,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0007.ogg",
+          "sha256": "c08561cadc33751cb52867799e3305235bab793d960ef0b8ff80ff652e011c0d",
+          "bytes": 491706,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0012.ogg",
+          "sha256": "04514ff8ea27e8bef0810a2a7905d1e6374928554eada61364ddbfaab12c602c",
+          "bytes": 326618,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0024.ogg",
+          "sha256": "eebbb57be890289d5d605059b81177d1139e3144fb4a04fdf9217bdb26773d61",
+          "bytes": 286685,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0035.ogg",
+          "sha256": "3315d712105cb86edda91dfd4d5f1c78699b52ab883075225a2fcc9b03a94485",
+          "bytes": 350810,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0036.ogg",
+          "sha256": "e7cb4844502c6e43f8efa3e64e89b9c313e681c8f4843341dd5cffd21c2b7311",
+          "bytes": 509489,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0040.ogg",
+          "sha256": "00cb19da1f742a8233ef6c76055e8931439735c7de055e78a84f7177f3434524",
+          "bytes": 318482,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0041.ogg",
+          "sha256": "58ee54cb653ec0b917fe7054662a8476784a964862fb96812e00cd21e3d3fbe4",
+          "bytes": 377557,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0042.ogg",
+          "sha256": "288bab5bfdfd99381f2e6fe3529c2dc74c52ef54824a6f9f9291d4e07e6c8a6b",
+          "bytes": 493228,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0057.ogg",
+          "sha256": "57cf5a1ad61e04269556f64ffd6ddf699b7967eb8fac70b2673f3fb0050784b3",
+          "bytes": 482318,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0058.ogg",
+          "sha256": "0c4cbdf92f20f2b894cb924d125915e360d0995f77c1e18d2676e7059f2ef409",
+          "bytes": 413402,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0084.ogg",
+          "sha256": "a0f1d0e8c0aba7de37e2e93f88f311a03aed52af41e84dff535fb61505542d62",
+          "bytes": 292954,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0086.ogg",
+          "sha256": "f1480b073de5dd55636e603ae817d1d9a95e390908c674ee41746db86e6e1938",
+          "bytes": 381701,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0099.ogg",
+          "sha256": "664c42f34657cfd46b199e3b0a0c46ba4a153a6b10b2b16c5654fc5c10865e4c",
+          "bytes": 280722,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0109.ogg",
+          "sha256": "e39dda10a034c82abc6c5c3c4721d93b27a8055fe2d6e4fd061c935838e0a24d",
+          "bytes": 279761,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0110.ogg",
+          "sha256": "3e6d38cbe9752625ddd00ba9b424299e8242db6fe438152769e06b4ab7233e2e",
+          "bytes": 282256,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0113.ogg",
+          "sha256": "e681cb86afb3cca8b12fd2c1e1d3234887e0bcf2ced11687c79d608db66de4da",
+          "bytes": 327815,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0125.ogg",
+          "sha256": "4d84c1b4414b4f6beedcb277a088a2ce5c1559672a80b7cd2a081a9824e06394",
+          "bytes": 608203,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0126.ogg",
+          "sha256": "67665d74091ff67a0dc570bfbaa02a8584641dbd588e01383498bffb5ccb86bb",
+          "bytes": 324263,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0134.ogg",
+          "sha256": "160455c9d9b736d2240fabf657779f9c69c1ad6855855241e21b68d830091d08",
+          "bytes": 262236,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0139.ogg",
+          "sha256": "c47b789454d47b6885cba2f7554a0e5e8c2f7d9124fe3817a30a66dbafabebab",
+          "bytes": 280785,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0140.ogg",
+          "sha256": "5b02e9c732269562933072791c3c3a0c169bfaa532e1bc680dc62a55d04b9a74",
+          "bytes": 279688,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0143.ogg",
+          "sha256": "7ad845fb07486e8a21f45e807cba35692fe22f9e3655dc7b298f46547991588a",
+          "bytes": 384147,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0144.ogg",
+          "sha256": "b4bfc0b675adf142232ea705f76623252387d878105cffd1df6e2641fa64e8c6",
+          "bytes": 661398,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0145.ogg",
+          "sha256": "b66539db8e7a76fa47987c4f76fd3c327f11ed84ce364b03bb476897e6fd2145",
+          "bytes": 754313,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0146.ogg",
+          "sha256": "f88e0e4586c3e913ef493faa516e63ed0658139e4e7847e91054c8181ffdb417",
+          "bytes": 738382,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0147.ogg",
+          "sha256": "f4a559631e089efbaa7aa5dd0ad70ac3aedcbe444d98e0e3a80bc86ce54e2780",
+          "bytes": 607896,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0148.ogg",
+          "sha256": "aec1702ba21acdeb56c6a2dd0eb012d032e3398d3a199918873b84b006164eb2",
+          "bytes": 423134,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0149.ogg",
+          "sha256": "54db8cfe1927ed6bbee5de3d4e5087347425a7176b80e4f772fbb8c7974ec4cd",
+          "bytes": 415047,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0152.ogg",
+          "sha256": "6db0415d32cdfda3e71445fa39f5507fc11e1a4d482d9bad097f88cfa7b50fc3",
+          "bytes": 338584,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0153.ogg",
+          "sha256": "222bde86663257c864008b3c468249a27a0c8f5d84f9f6e42a868a4afd6a0bd4",
+          "bytes": 271119,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0154.ogg",
+          "sha256": "2bca8910918a8842f3b2ce8d95e39ab2f8febbec78f2ca7ab8a22b353cc6604f",
+          "bytes": 362451,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0155.ogg",
+          "sha256": "d16945990c9dbb95df8146476260c586bebb6c39fac2527c9cbaf23573af474d",
+          "bytes": 504916,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0156.ogg",
+          "sha256": "3e55d7cf6b5cee28d6eb22675e7db25c73b2fc5d9aa881d72e5683447a9a4088",
+          "bytes": 476810,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0157.ogg",
+          "sha256": "330b70affdba0d0532ebf177d23db40da086e5a2bdde93649479a479eafcda29",
+          "bytes": 544225,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0158.ogg",
+          "sha256": "536f0e783d0e4ab29fb5df48bf61ff34c38698ded71c3191929e60e97b5b9295",
+          "bytes": 640641,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0159.ogg",
+          "sha256": "92e459280af2e2b44742c95f6af80515391f3170f7b36240dcd7f2c3e30dce3c",
+          "bytes": 411242,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0161.ogg",
+          "sha256": "018a8f871511b4a7211aa75f4f5de5792bb1fc6894dfc42f4df0187886dab852",
+          "bytes": 488298,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0162.ogg",
+          "sha256": "60ad54ac9d3e8a3a73a79bd04807ce4eb7a553c96cc92fc81181175a2e990d93",
+          "bytes": 437818,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0163.ogg",
+          "sha256": "e033b13db3bb1cc3de1f21cb7991ea4f6fbbb9140c31a9f1236efcb1549f04dd",
+          "bytes": 407325,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0164.ogg",
+          "sha256": "7efae47db9776c7e3b989e5e5383a1c2eb668c4dd80cd41e3fd6d571d39c64cb",
+          "bytes": 302220,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0167.ogg",
+          "sha256": "6c0752c41b34ee971ebd5231b6dc1f8d8525c6f111e24efe60d4327801f94c60",
+          "bytes": 382915,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0168.ogg",
+          "sha256": "2739ffcbb199a3afbc99ad8fc6db69e60f635f4cd68f9cc75a7c04c5f230a972",
+          "bytes": 441268,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0169.ogg",
+          "sha256": "dc525dccf309dc5045a1af3ba33f27dad26f58d8a835c1373590557a25158496",
+          "bytes": 764445,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0170.ogg",
+          "sha256": "5e35fd7da815734058ff4c83df3d4a74c698d18f7b944c8dcc7e1d072e41026a",
+          "bytes": 730768,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0171.ogg",
+          "sha256": "f44d6317ca0b644f23e8db03ef962b5242f5bdf0e398b2b4a0be4476b791df02",
+          "bytes": 409015,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0172.ogg",
+          "sha256": "3c6066b3afb10823147191fc2e3b45a0e867a4d797f0cd6c4f3f1737bddcee38",
+          "bytes": 590755,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0173.ogg",
+          "sha256": "47a2a04d71c6e167115103c948f05a10b180603e0a09f5aab925a3c05d7475a9",
+          "bytes": 612759,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0174.ogg",
+          "sha256": "16cb67e1a0c157d03bf5be2f9727d21379bb620a5e2cd2bea4a25a7f66b43e43",
+          "bytes": 580807,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0175.ogg",
+          "sha256": "8b95de94dcda2862807c4ad5b0266c05c5434df47f28d30e98eb082d84c492b0",
+          "bytes": 453397,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0176.ogg",
+          "sha256": "0af3ef3e29f62697e9d0325b38e78ca279724fdc7b5d1fa59e2ac35ad46e1787",
+          "bytes": 272773,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0177.ogg",
+          "sha256": "e42ffed23991b0c8fbbe651c9f27fb945ec7c36e70153d5b2f7bb824ec2608f8",
+          "bytes": 308347,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0178.ogg",
+          "sha256": "78ae0399999282298e88b81a7eb034e872e37b490c8c6eb3abc7d2bd5d69afd4",
+          "bytes": 343531,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0179.ogg",
+          "sha256": "e098cfc7ffe999b3c5b0a47cfb86050f7036d9ce80f2f5d1ecb6d50022a10e19",
+          "bytes": 569473,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0180.ogg",
+          "sha256": "572fb3359dbcf461a8b2f2f7744077c13862fe55c9ff210753bff5b961458cfc",
+          "bytes": 552994,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0181.ogg",
+          "sha256": "570a4af5064969902aa99f66ad212b6e8e8b8143ed1a14864c475dee3c8e05cb",
+          "bytes": 377732,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0182.ogg",
+          "sha256": "d584999ff290956c545ad6d388dab58e0715ce983b6b4c450375bb8deeabbaaf",
+          "bytes": 446848,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0184.ogg",
+          "sha256": "9a2bc11784e8379e89b2164bbf9804429564c8fbd0f7aa9ad32f1b347165a13d",
+          "bytes": 333350,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0185.ogg",
+          "sha256": "a96da50abc65caddbcb7f09c283118b29c7e174c353c352465914893012863af",
+          "bytes": 319663,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0186.ogg",
+          "sha256": "88ea5bea19b3276e0e74980f096c283c86b62749c1ab780f3c9d213e42b40320",
+          "bytes": 394102,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0187.ogg",
+          "sha256": "f04059056da3ab008955050f4846a12aad6830a6da7f492eb38e0a19ad43692e",
+          "bytes": 318373,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0188.ogg",
+          "sha256": "3cc0164f6311552fb91a3ae4fce2e03b6390273a40e8b275b577681273301c4a",
+          "bytes": 427096,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0189.ogg",
+          "sha256": "5fcee5becfb49fa99af75b35bc067522d91f09fd976a2bd606c91aa5234d460f",
+          "bytes": 395358,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0190.ogg",
+          "sha256": "abcb94c64834e863b970e695e2138c3aa0bccc281e8545a95876b7255af5669b",
+          "bytes": 611615,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0192.ogg",
+          "sha256": "91926ff3fda35e5ea76ed24986ac8b9c0d70e78827da7ea15546441361483532",
+          "bytes": 617719,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0196.ogg",
+          "sha256": "12509afb9f4ae59b562946d6bfccad1422d77d96030060bc26a3195861ddd014",
+          "bytes": 518006,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0197.ogg",
+          "sha256": "2ee4c2981924cab9507304a31a32829878c9115ad9601e6453a3f6c9eb7ff835",
+          "bytes": 702270,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0198.ogg",
+          "sha256": "2eb214e48e0e8749effe833161e99da519d3647d3e6947de27a9ab08491054b6",
+          "bytes": 622209,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0199.ogg",
+          "sha256": "3fdf537ef65e1f59f8b8fdd5506886d642b085d1a3b295e0f7c84745fd7f8646",
+          "bytes": 629435,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0200.ogg",
+          "sha256": "d038736cba55592d4be97ff80a7d180a9c07ae8d1915fa1e0af5ef43341ff932",
+          "bytes": 659998,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0201.ogg",
+          "sha256": "0395b513e739415cd45187474c0345eca3dc4fdc2e7cb9738f51ae4fc6ab043a",
+          "bytes": 496397,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0202.ogg",
+          "sha256": "d010076e7bfe2eab5918ce0bb998018ed3cbbfb874d065c55625b9d7c29ddfb2",
+          "bytes": 406492,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0203.ogg",
+          "sha256": "7b9e52da7ed7d0ee6cb9a9257d4c6b2f7252a373ece4ded350dbead341bb60ee",
+          "bytes": 341772,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0204.ogg",
+          "sha256": "96255186ce9c3372d3f33216ab7d616bdc2c591facb65feec0065a1b3517bdef",
+          "bytes": 607622,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0208.ogg",
+          "sha256": "665e0577ed1dcb9d95575f391080bb87111eed5fc32c9fd445f2e1002859f78a",
+          "bytes": 727497,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0210.ogg",
+          "sha256": "f9d98a12160c794f16047ecb53b9e46790dfa8cafc09a97eeea68ad98ff7515a",
+          "bytes": 352472,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0211.ogg",
+          "sha256": "e84ff07be30b1a78dc23a6f5f8d874a39ea21da150eeb5379d669e09f050bd45",
+          "bytes": 535112,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0212.ogg",
+          "sha256": "246cf78e4eb9dd754c24d4db6d2979b088deb04464bf8bbc9e3322cfafa93249",
+          "bytes": 584884,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0213.ogg",
+          "sha256": "638e512d72153f948845fd881a3f61e7ea99b975dec9c50a922eacfd9f4bf8c8",
+          "bytes": 520635,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0214.ogg",
+          "sha256": "d65202056c801f78c079adfa34ba829c87c9bce1235df215f2742d1133a3abc2",
+          "bytes": 647843,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0215.ogg",
+          "sha256": "39f0432fd3bc0a35272f0e2082b2a9b32d0050101ea791e9106e2fc43f0a650d",
+          "bytes": 721153,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0216.ogg",
+          "sha256": "72d3ab2e24cc0d9b53644f56236570100bd518086693878cb33d7414f7a3cdd0",
+          "bytes": 507349,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0218.ogg",
+          "sha256": "74cb013d77efaaf2ce96915a207ed9518746a84467af47dc515aa0c83906b102",
+          "bytes": 904894,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0219.ogg",
+          "sha256": "296514275ed9acb5621386623c4db5d619cdd10b0978fe414cf949d4893496ff",
+          "bytes": 544144,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0220.ogg",
+          "sha256": "97afd8c21cdd4d4564353c52cf649ac829241b109ede3929690f1f1d0174f812",
+          "bytes": 431788,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0221.ogg",
+          "sha256": "bc8a9629e15db700383fd6d57293a49f17fd34f41a23a6247ab7f5f9e39320cf",
+          "bytes": 443827,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0222.ogg",
+          "sha256": "31fcb4cb7e80856fe0dfc74d309602b8c8a05ffbca9a25d9159869d584e30a6b",
+          "bytes": 323534,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0223.ogg",
+          "sha256": "d783f8f2625ef0930b00799bb2c5379708b5afaa1e91401fe146bdf123d24392",
+          "bytes": 338291,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0225.ogg",
+          "sha256": "3b1a0196eb37fb8d900fb2a65cf86e8dc174c6bb4af9861bd4c72a49b7e31286",
+          "bytes": 508204,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0227.ogg",
+          "sha256": "0b1788d2effbc78f964aa9498a27dce3c0f41a1cf5711188440cf44ced9f09c0",
+          "bytes": 349586,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0230.ogg",
+          "sha256": "d6589217085ba44957cae5491ef4de6e85318e17f9acdea92c214745c37a0807",
+          "bytes": 517598,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0231.ogg",
+          "sha256": "3d2bc96f3b164f07615b0fd3434eec50d000bad1a20cb7a2adcb231c39e8c920",
+          "bytes": 589601,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0232.ogg",
+          "sha256": "4053e3f98a3ad1347ecf691e9ff35197c0a2580d85352fdbba45300cdab3b29b",
+          "bytes": 463030,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0234.ogg",
+          "sha256": "87a8fcf2a4dc194340bf8bf39bb829a550f70cbd8c645ace1770ab9f442a07e1",
+          "bytes": 467352,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0235.ogg",
+          "sha256": "e0b52106448ea78ccf9dc61469a347aa393cc9183a8f18c24e93ce07d3f912d8",
+          "bytes": 401330,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0237.ogg",
+          "sha256": "69521334f723ada6a3ffe99d75fbaecdc54047482d551ba1b004ab6a243977f8",
+          "bytes": 390202,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0246.ogg",
+          "sha256": "eeed873727005f85f8375014b7e7cbeb8fe69000a8fa0d0d547b24479f4f4b96",
+          "bytes": 312426,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0248.ogg",
+          "sha256": "aa0cfb738af1c95d712fd741b75fe12aac5b606f9373005bd2cb834933b12373",
+          "bytes": 301622,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0251.ogg",
+          "sha256": "647cd912458a87901d7b52ca8f1503c6141e50d9dfdb05139d67347325236715",
+          "bytes": 300860,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0252.ogg",
+          "sha256": "a5002a103cecd48ba5c8b5d3c63598ea58ed38754741a3bb50d4fbd5aaf8a77d",
+          "bytes": 390279,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0254.ogg",
+          "sha256": "c44c7fe47437f08aca6ac6a9490db45ec7391258cfd5ad35bb8a5d283c0a1dd8",
+          "bytes": 346368,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0255.ogg",
+          "sha256": "3e397706acbab494ad46740a77c08a35cf08217ab4cd39bd7dbecbc05c789937",
+          "bytes": 289893,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0256.ogg",
+          "sha256": "3ca57f03733286d92d73992d685647b923bc9a82332fa97c914625ccca98716e",
+          "bytes": 577467,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0257.ogg",
+          "sha256": "762d2c66a9fe80523e471eb180ded648a5343977f6f77bd953ee50b52400df85",
+          "bytes": 592069,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0258.ogg",
+          "sha256": "2dc1b21c8ed85f5831407f1a616b90aea44baec00c8bc2afa9d75c343787023e",
+          "bytes": 343786,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0259.ogg",
+          "sha256": "73b8ce2da9d6a66cb937f59eac28fb566eab875dfa333386b578089bc8c53084",
+          "bytes": 552349,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0261.ogg",
+          "sha256": "be2d52194ecbbe69fa17f9d55c3e8bf750ed1aac1fbe9c8c9b7dd72f2416fda9",
+          "bytes": 447310,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0262.ogg",
+          "sha256": "9d63aa249c0fe406085e095f45feb50eb158b04bdb0c17f157604ae26804bf77",
+          "bytes": 505787,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0263.ogg",
+          "sha256": "5f51109b93b605710203c7436aa0c6fcb5a31d26262231142e4ad4bb3ef0f64d",
+          "bytes": 287113,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0265.ogg",
+          "sha256": "6cf4db7f33e6d578b2a2abb30ce6eb814d224e6f54e6b57dc3324ce9ba776bc7",
+          "bytes": 518115,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0266.ogg",
+          "sha256": "4cceae16d83a19aea545634507419647691d7017ede7c8271f07c7da193ab9ec",
+          "bytes": 313893,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0267.ogg",
+          "sha256": "ebd0183676f8ecc21f22345574a2448f93e027144e96e45f105eaed327e0bba4",
+          "bytes": 572152,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0268.ogg",
+          "sha256": "ccff002b1d7794e7693bb67d0f581c3cb28a3b4fbe205af40be74568e9278ce9",
+          "bytes": 389975,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0269.ogg",
+          "sha256": "010e05ac88f9b42240c7eb72b0e7722d29bd979d6f671b86495cc67142cd6ee1",
+          "bytes": 528849,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0270.ogg",
+          "sha256": "88588fd72280fe3e61fe3432eb2b852894f50e838ba5b269f89f47cf652236ab",
+          "bytes": 377770,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0271.ogg",
+          "sha256": "40a67972be9694d7940b2f0c54dcfa21e4139d05282584fe13dc9a008a59f1e3",
+          "bytes": 332037,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0272.ogg",
+          "sha256": "e7cd434f07ab008f907ff5053806c8c91dacafdc1a954eb1088ced822bb525f8",
+          "bytes": 495679,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0273.ogg",
+          "sha256": "a39bb615f3d6a549269b32d9525d5577c12be14e836eab4bfd0dc7321983ee4f",
+          "bytes": 632676,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0274.ogg",
+          "sha256": "222697faf6ca15b82a0ec6abcbe6710009d863b8e65cb285a643e536cee69941",
+          "bytes": 493799,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0275.ogg",
+          "sha256": "a9dbbdc122790c7d709cb0744c6c0c58a3247f879537044749d02c95145c7645",
+          "bytes": 584755,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0276.ogg",
+          "sha256": "e3f1286e9935d79bb29fd264996f3b7589b945cf016f19f4695d2b6af15d0b84",
+          "bytes": 473098,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0277.ogg",
+          "sha256": "9d25e34290bafee9c3d831c1e79f9f7218401e7d5674ec7d2beee63896706c52",
+          "bytes": 476036,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0279.ogg",
+          "sha256": "1ed8289eb85bd862ff601397bbdd173b80c1fe05407604f29573933947e6a108",
+          "bytes": 460393,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0280.ogg",
+          "sha256": "f80c50aa3de1c3b6ce225231387a3f326f4bb2b0b8e4b36abd162837883404c4",
+          "bytes": 435242,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0281.ogg",
+          "sha256": "10f3b28cc4878724b9aa47c9411a175a252430fb3f5a9d8a8420f1dfa9e436b9",
+          "bytes": 458026,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0284.ogg",
+          "sha256": "7a74221bd6174c8297b1efc48b1dbcef956442fc67790d097bdd7264a40c0732",
+          "bytes": 561762,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0285.ogg",
+          "sha256": "88c7b34a64f33470aeb334b62111fd69b9f691dc677e882dc211ab13fedfea31",
+          "bytes": 337948,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0306.ogg",
+          "sha256": "9be4904d97a061c8b9eb8674650462d81ce1f9842f115a7b09686bf988fbde31",
+          "bytes": 389021,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0307.ogg",
+          "sha256": "802d292d26e036255c4e86fb3c2859c17ba1ae95d2430db34af45fb9d5f5d861",
+          "bytes": 272299,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0310.ogg",
+          "sha256": "fb96c5d219dea48cdd33e4ffa44143cde215a3d872aef0ba0d3bfb5e9b69ea05",
+          "bytes": 424673,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0311.ogg",
+          "sha256": "327614082cce6922f5d1565fd37eaa9a4fd0e1fdae402e7a0130e1f45ac4a1bb",
+          "bytes": 563513,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0312.ogg",
+          "sha256": "cf9fa1273efedd701eaececc2ed839183d8a77433fbe76e3c2a7d366c94f6e9f",
+          "bytes": 283851,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0313.ogg",
+          "sha256": "025ac06e2a75e2643c0e4ae37d6d209db68b4a5c16bf5f729a3e4fbb7360aa7d",
+          "bytes": 396578,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0314.ogg",
+          "sha256": "3b0b7d285018df08f0966984f39ab8c92c3af2271027a805cd0e158037bb841d",
+          "bytes": 566323,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0316.ogg",
+          "sha256": "cf125f0775aa5def727bdf9c364758441ed58c90599bf0b9a2a7f587e1e72aa0",
+          "bytes": 375730,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0318.ogg",
+          "sha256": "c63e0dec07de9648e174f02a2bb312bbd0fb991d2cc981b9c4a74cc34acb501f",
+          "bytes": 369657,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0319.ogg",
+          "sha256": "beb36305b2d1fc46305aa4c5938ac463b6fd24b4eb9c97743c88f0f37a011318",
+          "bytes": 393924,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0322.ogg",
+          "sha256": "d7d59def5184c37da36842bb738f2af03325397bded26c6ebe5dc442bd630017",
+          "bytes": 604761,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0323.ogg",
+          "sha256": "15bda9ef0e11311cd0b113203da9868d1573902795aa0c75ec687045e1dedd4f",
+          "bytes": 634198,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0324.ogg",
+          "sha256": "7195601dcf5ccd7b7f983e855d0171604e23d5eda8219c7f80ef2659bdf6cf26",
+          "bytes": 456336,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0326.ogg",
+          "sha256": "a9b2facf66150b68a28f5c954d344670f5889424ac59ccc0bbb5d1fc1377b13d",
+          "bytes": 424874,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0328.ogg",
+          "sha256": "809cc59a95cfdce563598120574a87e7445582a2d50284a7884186b685fbb0dd",
+          "bytes": 557224,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0329.ogg",
+          "sha256": "f7823da3e8523b960b7f5ae95ff10281da22915d9dc84d6175d44f2f9f8d5d56",
+          "bytes": 491172,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0330.ogg",
+          "sha256": "eef0d9cdbd6694de885a29d854b59a20e64b0515f09a52fd42b9f70fcffd33a4",
+          "bytes": 517380,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0331.ogg",
+          "sha256": "c0369d3b0be9efed5ce598223b30161e4d24e34e837006980125b5a0d7c4c854",
+          "bytes": 511822,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0332.ogg",
+          "sha256": "b194e58838c83c697207e1c2f1dee6b215acc67ce7941865f111cfbcf839f840",
+          "bytes": 498401,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0333.ogg",
+          "sha256": "528efb536aa5680f039bb42ba03bc4401990ced353c978d9ca70330d38f8f6bb",
+          "bytes": 335447,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0334.ogg",
+          "sha256": "338df23735251ddea45bed4482d10855636e3f45c0a5c6bae5ffa983993a0540",
+          "bytes": 295883,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0336.ogg",
+          "sha256": "3c380446ad4a1fbcc01d4ed0fa4028d1e19bb5734787ab11d623951abe148a65",
+          "bytes": 483556,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0343.ogg",
+          "sha256": "2903c7b4125cddc1fda3eb277aeddb8fb14efa9e938315ea9482e6d027c030e0",
+          "bytes": 430023,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0344.ogg",
+          "sha256": "3070e94e1a6ad27310f7b46f138f524cea38d1618d812276e6932e7c2c4d849a",
+          "bytes": 521873,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0345.ogg",
+          "sha256": "c694b93f1c8a4f6c459b85711843af5294cd5ad2cd5d0cdf1d6aad5b21f6ce3f",
+          "bytes": 606652,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0346.ogg",
+          "sha256": "2a950ca3bd901484b23edbd0f8ac5c20a686658609432571ea116d1d04ee375c",
+          "bytes": 701430,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0347.ogg",
+          "sha256": "fd93932b077f2e89e20fadb57d72a33fbaf33c77830386fb3363a3338c09a510",
+          "bytes": 551525,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0348.ogg",
+          "sha256": "ca0eb69a3b695d489688799a11d5b482aa1368371316703a65333a0b3d8af3a7",
+          "bytes": 388600,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0349.ogg",
+          "sha256": "8a47b080e0741de7f02878548aa03f12a8e57f4fa06aca3a74d1b73b10aa74c2",
+          "bytes": 340696,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0351.ogg",
+          "sha256": "cd01584219f6eaae98f7a1a19e0e731eb4f89c10e2aeabff44646f5144caa18c",
+          "bytes": 461362,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0353.ogg",
+          "sha256": "4957a5a718f3ea3a2c293e4fc4e9e3111bc4077a4d7cba5b151af05b99720614",
+          "bytes": 427432,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0354.ogg",
+          "sha256": "648ea94d17a9a426b901f1569e21fd9c51c472a13dac48ce7b6583099268bd13",
+          "bytes": 328841,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0356.ogg",
+          "sha256": "42a46e4ffe5b45274d293bf6deae0a5bba7a3380900f4461956d273c92f6e1c4",
+          "bytes": 542989,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0360.ogg",
+          "sha256": "2416cd7a135b06b1e911723f087f80d54e76882b5d77e07f808ee1fad90300c4",
+          "bytes": 346516,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0361.ogg",
+          "sha256": "79f007ce0a18dfb351ccf1bc2fc064ce7322cb855cded06ddadc5a5da0c1b3f1",
+          "bytes": 553432,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0362.ogg",
+          "sha256": "d53d51722daaa5e650b032377eb41db25f891d1cf15cb14b0fa6af3d1f4d901e",
+          "bytes": 493418,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0363.ogg",
+          "sha256": "9afc78d9d2516ded2beefe7274cd5e09f5309293f3331675e057ce79a570cf38",
+          "bytes": 546061,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0364.ogg",
+          "sha256": "dddbf25c0db2ba838b048c3a2e60ab6b8521b0de2f7d14dc3a12fd9d0653fe0b",
+          "bytes": 534133,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0365.ogg",
+          "sha256": "24db9f2ebffd7fe549683f5e3872f22de078d25bbf6e99763d5ba7e8cc8b90c4",
+          "bytes": 578184,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0366.ogg",
+          "sha256": "31263c589cf838facb731ec411f7021f3d714e97d19431410341e0d3c74798b1",
+          "bytes": 381143,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0367.ogg",
+          "sha256": "dc8fe2978c939e3515a4f7e5c2d0173d2bb5526472efc81815905ad8da7c6462",
+          "bytes": 299556,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0368.ogg",
+          "sha256": "c149f8684fce21b81472ae4b0187519d9261b4263d5d7003ffb494a6b36563ca",
+          "bytes": 387929,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0369.ogg",
+          "sha256": "26b824e3a49f2907cab50b1e81e8fc0f5e30460d1586d50d927c1c0a86a75e5d",
+          "bytes": 303495,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0370.ogg",
+          "sha256": "85d97a7e2b132c58cd617b9a51c36e346a060fd5ab25ecbabb787c41b980a6c2",
+          "bytes": 498959,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0371.ogg",
+          "sha256": "76c0028da49eb3d590502a4b5610e77d399cf06234096ca50b8c2fff62eba8db",
+          "bytes": 451365,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0373.ogg",
+          "sha256": "5615d5bc4248fe609b5727d6237aecd04f1d14a561728d786056a6638d52db2f",
+          "bytes": 421986,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0374.ogg",
+          "sha256": "9835ef09feb9fe7bccb495dd7806787493b8faa4fef22707848bc07ab0beda81",
+          "bytes": 438967,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0385.ogg",
+          "sha256": "cee27ee6b6370686ed4679cb4b6c21aed7caec819930b8f1c20ed6f2474b1af5",
+          "bytes": 517027,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0386.ogg",
+          "sha256": "c159b48a9474f2e820ca44794ac339d57dd444f94e85fc56e5a2f14dd637fde7",
+          "bytes": 287450,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0395.ogg",
+          "sha256": "b863e2f142f4b07874fa73c48d23c09644cfb6c554a305aef36dffe2a4d8f41d",
+          "bytes": 540921,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0396.ogg",
+          "sha256": "41f2249b5c34d1a4fb2c656d40aa805821fce3b02165f306fd021b6f1ecf2da0",
+          "bytes": 523582,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0399.ogg",
+          "sha256": "48de80bf818ea556d5afa4b205b125ff9b325bf35915dbb42a63f0b29fc4b817",
+          "bytes": 321503,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0401.ogg",
+          "sha256": "57da2a2ee3570138f157cb6b1808527f723b14f4a265cb84f9237cb07f6f36a6",
+          "bytes": 263008,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0402.ogg",
+          "sha256": "0c67f6b079f8bb740db531836f101d6ea5e34c245fde7d5b26e878527bb858f6",
+          "bytes": 271913,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0405.ogg",
+          "sha256": "9058c0c595a71be0f0f3b1bb3a09a5ce0d415b7981f10a3b372f5f97d0d99851",
+          "bytes": 409716,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0406.ogg",
+          "sha256": "8e9bea6889255d04e2ad5416efe02405b318c29b9d94fabae1a8b05b11a7399d",
+          "bytes": 613947,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0407.ogg",
+          "sha256": "6db00980a8cf362022356015c4c83c1c51b953ab6e4b211957efee00b79d64d4",
+          "bytes": 396847,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0408.ogg",
+          "sha256": "467c16b3b69b4a513d210c8c528b09c4f25c763698cacac13f3f2d6bb31b4bec",
+          "bytes": 286293,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0409.ogg",
+          "sha256": "046e414037d9341decb7d6c3e9a4680c0430a31d56d4d167109ec5f689881612",
+          "bytes": 668996,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0410.ogg",
+          "sha256": "5165f2fa46f6aa83dba716787f095ada375c18f024323be0bb4641abe258bf11",
+          "bytes": 455314,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0411.ogg",
+          "sha256": "78f93788528ef93e4c0df60e6dfa7841fd46a0cca16015aa26a42e264a74b312",
+          "bytes": 499700,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0415.ogg",
+          "sha256": "5b808e78c45201d601c48e4f90912db913fce96285fedfb158fd481df7161819",
+          "bytes": 389898,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0418.ogg",
+          "sha256": "83066998876e2fd2cc7d9c7e06057e85054879f0c419f6c01b746bcdf5ec3f80",
+          "bytes": 401766,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0419.ogg",
+          "sha256": "dda292dfe01f5a09f8646dddb84bc7fe34b7d985e28e117f7fc6e8ffcb91157f",
+          "bytes": 555961,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0423.ogg",
+          "sha256": "d0c611fa43668aa5ada621dacaf93cd418bb401f3fd2a2f73ed7fdccc8e3fee3",
+          "bytes": 445522,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0424.ogg",
+          "sha256": "aa4b4fee0b418c961416f5fc12e67f72ee9b1622c3b3f89f8602901beff7c756",
+          "bytes": 481585,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0425.ogg",
+          "sha256": "0300b9dffa879825fda1429dcc5306ac52c517b236664fc55d138c9be0b1dde8",
+          "bytes": 661429,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0426.ogg",
+          "sha256": "8bc808c479b235ebcd070b7e4aa274d2813a197498f6e5d1346b895a41df2da3",
+          "bytes": 630674,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0427.ogg",
+          "sha256": "ddf6713553faabfa62d731ed8a6cf9c71e3701d10cf23af3b88da5d9be74628e",
+          "bytes": 678137,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0428.ogg",
+          "sha256": "585d2c956b3ec137284ce3c46e0ca8bf2ec61f90492888410182555ec603f028",
+          "bytes": 623445,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0430.ogg",
+          "sha256": "a10757b5c38be45342697af171b63bade8ce9da7b036d164fc2acbd231eb8038",
+          "bytes": 442052,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0431.ogg",
+          "sha256": "25d7f6ea1b764211d88789e5ee437a54f183fb47d54870de8e9af0a6d289dbbd",
+          "bytes": 401319,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0432.ogg",
+          "sha256": "1e580ef892f39c2709febec1a73d37c76d39cce4491e8b01d1b333f86054ddd3",
+          "bytes": 430465,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0436.ogg",
+          "sha256": "e4188908e5a69f8ae9eb7124a34449e80132193b15ff9783714c730ffe1aa558",
+          "bytes": 513464,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0438.ogg",
+          "sha256": "321d46bf1baf533247ce22d7ff8576505c483ec6ede8a73e8b15d609f81e23d5",
+          "bytes": 327322,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0441.ogg",
+          "sha256": "3e283870e73076d5a7637b2ee31f71686cd4028e714cbe0f2609adc4d862da81",
+          "bytes": 564610,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0442.ogg",
+          "sha256": "416612885ffdd3722d409c8a1afa61e593c1b12906baf66479ff9f37c56aceda",
+          "bytes": 612216,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/reng0002.ogg",
+          "sha256": "f9826ef9c9b54fac7ec6422814c44c241f7aa743b8b61c8c3a6260eeaf193b4a",
+          "bytes": 634194,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/reng0005.ogg",
+          "sha256": "fcf6c3ebb8079a33f081736360ff9f705d66dccc220038e73b55a0c34a6ef679",
+          "bytes": 312986,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/reng0016.ogg",
+          "sha256": "a126fefd15ed44cb0858386927fc2aaec9fdbca9296ff2c328d5705384b68fc8",
+          "bytes": 287866,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/音楽/hシーン曲.ogg",
+          "sha256": "fe2b3b878190604761037f81d735a788f063efe1b622d7cbfbe2cab4e1586340",
+          "bytes": 1668383,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/音楽/しっとり曲.ogg",
+          "sha256": "62c35bddcc7c167cc99f3efea13760cf74ba83f4db16bb87417348ce35a4b132",
+          "bytes": 1545467,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/音楽/はるさんの曲.ogg",
+          "sha256": "17a205b24ac70afda78e644fbf78fce1ccde2e28719cabbe4c78ce9ebb2cd676",
+          "bytes": 1741003,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/音楽/タイトル曲.ogg",
+          "sha256": "e33f699e77ce679f813197a872633b4736b7bc97f938acb8e75e57994f644ded",
+          "bytes": 2619408,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/音楽/怖い曲.ogg",
+          "sha256": "69e7d469789ffa5e2e3b069ceb4379cda53c34ad87dc6580f45b9fc90166e880",
+          "bytes": 1498778,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/音楽/旅館の曲.ogg",
+          "sha256": "b722333a05ae23ebbd56091ab6041b462820034f69f161d5fe0a37818a750444",
+          "bytes": 1584351,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/音楽/蓮華の曲.ogg",
+          "sha256": "20dded2edf35dcf362931887a451c793e67dcd8e530124a4b00e61d530edb436",
+          "bytes": 1064150,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/system/sys_onclick.wav",
+          "sha256": "cf8371aa6e3a0bbd8d89f81513324fe9ca71746c69107e3f269c4df2f6015111",
+          "bytes": 352300,
+          "contentType": "audio/wav"
+        }
+      ]
+    },
+    "legacy-51fb3bbaebe819639e1b00cb": {
+      "pilot": "renpy-v8038-2",
+      "title": "万华镜系列 · 万华镜1 替换ogv",
+      "gameZip": {
+        "sha256": "426b5e219a0b2a2ea8784c454f02720c36fca6665075d94a9f24f1ee27c1622c",
+        "bytes": 26885689,
+        "origBytes": 58273067,
+        "contentType": "application/zip"
+      },
+      "externalized": [
+        {
+          "path": "game/System/sys_onclick.wav",
+          "sha256": "5bea6d301d927500b2ba51d74efda1b62afe6cfe42198f3db16384837edc2c8e",
+          "bytes": 601422,
+          "contentType": "audio/wav"
+        },
+        {
+          "path": "game/music/ed.mp3",
+          "sha256": "35d58825140814b80bc3be0a68458c72440420f2ce1bec69dafa490371dc3015",
+          "bytes": 1361546,
+          "contentType": "audio/mpeg"
+        },
+        {
+          "path": "game/music/ed.ogg",
+          "sha256": "5d4b3444840937cdb958fcb9e2d3c75ccbef18cbeef31a757522d588f9a61d7e",
+          "bytes": 802276,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/ed~1.ogg",
+          "sha256": "d8b109b9888cf8fece815eda316f98c071e30434aa77316eadc1a6e5e3aa68b7",
+          "bytes": 791429,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/nbgm01.ogg",
+          "sha256": "0596707aecb9f69388835a704c3d4295093f9b0315d2f6b047b1a582955f3359",
+          "bytes": 495851,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/nbgm02.ogg",
+          "sha256": "10d1aadae73b9a00db1c68882562e6daeee3ac1e8497d67fe57978803eb5b831",
+          "bytes": 1200989,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/nbgm03.ogg",
+          "sha256": "75922563646fb2bad576a46584bbd2862cad69865227db99212fa4580e5e0469",
+          "bytes": 932253,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/nbgm04.ogg",
+          "sha256": "8999d40b5c14a366ab25e613f9b991d97a15a22099b1c57a44865458736c058d",
+          "bytes": 915701,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/nbgm044.ogg",
+          "sha256": "378ef8c85cbda893a658bc838750aa1dd850449a76278a660c239ac0fddd2394",
+          "bytes": 629873,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/nbgm05.ogg",
+          "sha256": "03b1d482d9c42239fe43d0b510a7a17e07c165a81ceb26498cdd70259c80e802",
+          "bytes": 1094561,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/nbgm06.ogg",
+          "sha256": "61e32b11fa01383be847a503e351625918f41c6c05d060fadc40ecc64f33bec9",
+          "bytes": 642015,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/nbgm07.ogg",
+          "sha256": "81ed04606f00e5b10e7f03ec589fe25e7f723c113850b76cef56483aac04a1ea",
+          "bytes": 1051802,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/nbgm08.ogg",
+          "sha256": "efe7a598a2ac7291f35b0720020769841a6c0073c0275fbf947718c12ad254a9",
+          "bytes": 662779,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/nbgm09.ogg",
+          "sha256": "c2aae6b77ced5785219e5cdfcecbae62d09c89f7eddafe1bf18aad42c0445fd8",
+          "bytes": 907068,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/nbgm10.ogg",
+          "sha256": "53ddd816ed23b2b9e6af867b453eb78f561ee09da0b6e9094a29aaf4e2037266",
+          "bytes": 839957,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/nbgm11.ogg",
+          "sha256": "d7cf6d4812031bc6f30ff39e5d88aace8aa351075720432385163478a007a5de",
+          "bytes": 636581,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/nbgm12.ogg",
+          "sha256": "6175ca3f7727c9b84d94bf8976b81645f57a0c1eeb8429b92602b6e2c983744e",
+          "bytes": 566137,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/nbgm13.ogg",
+          "sha256": "379485229b7c5d79f1fffc6548727601c259425df0aee0708a66725ee15e6997",
+          "bytes": 813365,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/nbgm14.ogg",
+          "sha256": "0345c47eb64b1a988c717f6217c3d0828cde2fab2e5ffce3c217156d298306de",
+          "bytes": 988318,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/nbgm15.ogg",
+          "sha256": "dae906a3e88517973ca49c7797f5a0ebcf7bc8b0789a012783cb1e74ce7daec5",
+          "bytes": 1399546,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/nbgm16.ogg",
+          "sha256": "b5e44982d2b46c7b2dc068ceef004b52282ae60cd0509741f7ab4fe997a57062",
+          "bytes": 1179980,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/title1.ogg",
+          "sha256": "0596707aecb9f69388835a704c3d4295093f9b0315d2f6b047b1a582955f3359",
+          "bytes": 495851,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/music/title2.ogg",
+          "sha256": "10d1aadae73b9a00db1c68882562e6daeee3ac1e8497d67fe57978803eb5b831",
+          "bytes": 1200989,
+          "contentType": "audio/ogg"
+        }
+      ]
+    },
+    "legacy-55842667e349faaaad5daae5": {
+      "pilot": "renpy-v10597-1",
+      "title": "夏空的英仙座",
+      "gameZip": {
+        "sha256": "1559a2241d0395301af814084e2d3847c0ca0d56dcf0dab4dd715cc4c8041afa",
+        "bytes": 46287638,
+        "origBytes": 165369861,
+        "contentType": "application/zip"
+      },
+      "externalized": [
+        {
+          "path": "game/bgm/BGM001.ogg",
+          "sha256": "87df37b38639954567c284e8d872d7e27379c2105b910ca031855853b5341461",
+          "bytes": 1651081,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM002.ogg",
+          "sha256": "6ac1025087d0ef447205419fd28602d0623f2a1ed4b50b6f0e34ac2acde4f0ba",
+          "bytes": 1927456,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM003.ogg",
+          "sha256": "68dc327c380c12b76b3d9d2251d48787395e4446c2936d63666e2510eb0e2053",
+          "bytes": 1553869,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM004.ogg",
+          "sha256": "d40fcffc5690e54af6172e4c54b08c5fabddc0ad1d94765ac5f8779c7db7d43a",
+          "bytes": 1561985,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM005.ogg",
+          "sha256": "f36487bf347a41735643f4a5330e62402ae4eea8de40556c6f739073f72739ee",
+          "bytes": 2134973,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM006.ogg",
+          "sha256": "e11a3d9eec343ee027f71ccb243bb2bad720cf8805eac21cb8206581777393c4",
+          "bytes": 1503023,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM007.ogg",
+          "sha256": "2d487810f258cbd0a6b9aaf45cd0c5c1e53239246a3cf7559d94dc8cb439d296",
+          "bytes": 2265135,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM008.ogg",
+          "sha256": "fecb007da4a44160f75aa9a9d67b6c58a325d8175a5231b75e1526b788904b79",
+          "bytes": 2051178,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM009.ogg",
+          "sha256": "55168eb7c41552557b376dae8a0cda74aec6974de3f2c2998a80f9a5e4a980d4",
+          "bytes": 1707161,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM009_radio.ogg",
+          "sha256": "b0ca2ad436834b97e2596df75a90eeb960274e1bd44e324b8caf3cc577d003bd",
+          "bytes": 1605423,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM010.ogg",
+          "sha256": "346582d5d09b29e9d0f8ff233c21201df41d3969c993515032867cf5654eb6cb",
+          "bytes": 1828328,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM011.ogg",
+          "sha256": "2bb6a3500700214832a4014aab94b08f96c9b3a70b72d874f11ad7131cf8bfe7",
+          "bytes": 1770100,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM012.ogg",
+          "sha256": "96f6a9635ef619806704355a0d41767d32033c9ca83592ba5e423d1107c6cf5b",
+          "bytes": 2119487,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM013.ogg",
+          "sha256": "7de83b75cd8bbf1af68080424c86d0a744575e9b644efc4e6d06d6fa70241429",
+          "bytes": 1502112,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM014.ogg",
+          "sha256": "8519e383b871a81ff96a6a1d643fd7b0278bd421b4bd099174a1e7a9bf1526c1",
+          "bytes": 1600611,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM015.ogg",
+          "sha256": "573bc4c063943d503a393b0bca8179b1e72f5999388c52bd2985b5371cbf75dd",
+          "bytes": 1974681,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM016.ogg",
+          "sha256": "8f4fb9fc731bfe7e7b57d520e48164537bc8f21695b2248326a26869f5834d5a",
+          "bytes": 1899426,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM017.ogg",
+          "sha256": "adf443c4969e3d00c756dd26cb13c92765dcae4a20445c9f553c526766e68796",
+          "bytes": 1814850,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM018.ogg",
+          "sha256": "0d8759fdee10babb068bca5bff50e5f0af3f0241b638ee6317a622b0074c5622",
+          "bytes": 1811582,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM019.ogg",
+          "sha256": "178b8578fc78495482ef3654c579a8c2d16dcc76bf09fdecd465717b59d54d06",
+          "bytes": 1407404,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM020.ogg",
+          "sha256": "5c5e0163bba641fcc000332dab3e95af7787e59a1dc14e01693e83911c0bc17a",
+          "bytes": 1736316,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM021.ogg",
+          "sha256": "556579bf2a322e4bf6643b7afa7cc897a93e9eb4f8d7e43fd5a678a04434ce74",
+          "bytes": 1992671,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM022.ogg",
+          "sha256": "d54b5e38f298c0ce5b0c6117163f4edd5439192d03a37570b970cbf0501a6a63",
+          "bytes": 2336783,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM023.ogg",
+          "sha256": "6513e47fe268a847fbee733a459837042668e32d2f79b6b14de43db2404536b9",
+          "bytes": 1555044,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM024.ogg",
+          "sha256": "d4c482643c1fbfd70b57c9701f4b96cc4c4910cfba35cb3896069430756ee7c9",
+          "bytes": 1717298,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM031.ogg",
+          "sha256": "79b71a5c74038d18736c7eb4deb0afbfd3985aec87314bb70b9742e9c67353fc",
+          "bytes": 2304121,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM032.ogg",
+          "sha256": "518db81c90ba4a9c55c219a750c4fb984e312220eba6efb6c8a38429f6473686",
+          "bytes": 2080326,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM033.ogg",
+          "sha256": "417fe8a882920760ec261a99d53a91c9a50f1e22336872a5f4eda7a41d142786",
+          "bytes": 3741186,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM034.ogg",
+          "sha256": "01d9e788587d6184f26f23bf7c2e1d06cd3e6ea01c58aa742c21404c9c41da34",
+          "bytes": 3447840,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM035.ogg",
+          "sha256": "93b852c4ec83a220af17e8984a3e9f707f2a88c7ca84e187642818b4a6f27a8e",
+          "bytes": 3071443,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM036.ogg",
+          "sha256": "b3156396609b2ebaa27afeae586555981b1f7d488abb43a8c6600723011488de",
+          "bytes": 2261854,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM037.ogg",
+          "sha256": "af2cd231021deb1bed5df31b41de6571bb0d11f5f245743798763dc4ecae9775",
+          "bytes": 1917179,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM038.ogg",
+          "sha256": "7419f5e1f1ad9a128d1a158c2098f6213e9bff652f9fa75bda3ffc3d2445f23c",
+          "bytes": 4074032,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM041.ogg",
+          "sha256": "9bf43edeb1d4cddd8d2da751b9558ae4522d4abad7e18f0ef4fb073d60ff7867",
+          "bytes": 2720945,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM042.ogg",
+          "sha256": "b3bf68fe6525dcdc1ebe13725b35fed007d5e3b0419573918a48cece5c7a9df4",
+          "bytes": 1317618,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM043.ogg",
+          "sha256": "8139c176a79f783dc6c201f57094d3511536814f6eb5c11b888c7ea2e4aa99da",
+          "bytes": 2515449,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM051.ogg",
+          "sha256": "97c2cee5e5c69eba75741a4eb339ebcd29f410882e7a09fb8e06ab2aca37a6b5",
+          "bytes": 1150215,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM052.ogg",
+          "sha256": "5a2523b310b7a6297bf5e477b7cdffdfa5e8c6073d2dbd4bf2d9486d0639eb05",
+          "bytes": 2181927,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM061.ogg",
+          "sha256": "54e63f8615a6845fc0067a0e51350bef8773d9c4b868f9978cbd8a41e3cc5d71",
+          "bytes": 2137812,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM062.ogg",
+          "sha256": "941be5944cd947552cda33ffeba1b59645af3000faa13e8c37fd1e29bee28d4e",
+          "bytes": 1497658,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM071.ogg",
+          "sha256": "22b2b5180ff0e2b0c4103912cb747f3931eb9bb2e1fea2f045821e4d0116c1e2",
+          "bytes": 1841285,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM072.ogg",
+          "sha256": "b87e0a99ef51dbeb9a01ee8fdec3126167a2ef82448d63ad0e1652c196e88332",
+          "bytes": 2064250,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM073.ogg",
+          "sha256": "bb57d3a6bb05b0a5bd2083d4e02fa7db7ce70daa432bbbfa2a24a6c14cd218b7",
+          "bytes": 1348179,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM074.ogg",
+          "sha256": "5b17e10e8919757300f7fe625a534d0671b7a0246c590bf1c69f79170d0433bb",
+          "bytes": 1647302,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM081.ogg",
+          "sha256": "4c964482148dda0ba3b783cf1cb4e703730e27bac4bd625a6f5cd2e6c14a6b34",
+          "bytes": 2275992,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM082.ogg",
+          "sha256": "b8076f7026794f52a18d63a61c6c23cbd9f25a1cd370d43bf940e22e9c148149",
+          "bytes": 3356535,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM083.ogg",
+          "sha256": "173ef2eb3e32809552b6bf5bc49d762526dee6362ed9c02fbcb5e4ad6d3e5c86",
+          "bytes": 3992853,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/BGM084.ogg",
+          "sha256": "dea8a4cae75e3c870f07453b7331feb09ca352384c2cbf24a20d44f89826dde0",
+          "bytes": 2012582,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/SPPL01.ogg",
+          "sha256": "5a6fd2271a54e71ab2f065362e8af8467d235ceaee84f69ae8d92ea84c779168",
+          "bytes": 1298057,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/sys/wav/BGMTest.wav",
+          "sha256": "7826f418424a65804104d62448e49e06362923cfd7fdd29eae592626892ee1ae",
+          "bytes": 3105390,
+          "contentType": "audio/wav"
+        },
+        {
+          "path": "game/images/sys/wav/SEtest.wav",
+          "sha256": "b9c1a99a0bef0b2def0bd2a6d12aaa97bb6303bc5255e7d46ac4af008af58213",
+          "bytes": 1808792,
+          "contentType": "audio/wav"
+        },
+        {
+          "path": "game/images/sys/wav/VOICEtest.wav",
+          "sha256": "36e4effe232de6ec23a89ceb0b1ff870f597973e5ec6bacefe45521e2f95d944",
+          "bytes": 265088,
+          "contentType": "audio/wav"
+        },
+        {
+          "path": "game/se/AT_umi.ogg",
+          "sha256": "9f89aa2eff724d571ba0795e2b05bd98e687391cb2e9004c69ab283844478003",
+          "bytes": 359972,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/se/hitogomi_per.ogg",
+          "sha256": "2c575f988669a07d3eaac3c7722986df561ccbec8aa16ef6747b408e565af5a2",
+          "bytes": 459040,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/se/mushi01.ogg",
+          "sha256": "e18775e5267784c4ab1d541e3ae92e77fa266bdd9b4bc7ffddbedec1f6ee09d6",
+          "bytes": 3970987,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/se/mushi02.ogg",
+          "sha256": "3fffabfd52c9e599c8728a4c3a262e2695e3b7f60622518cc3377919831f49b0",
+          "bytes": 1165560,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/se/sawa01.ogg",
+          "sha256": "f4d8c4c0537c28825779f8dbf2e43777e24a42a1ea1af50576f0011a16611cec",
+          "bytes": 2615890,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/se/semi_b.ogg",
+          "sha256": "8b273fa399deb10d54ddd8366e1ef3827ef411a63a99c80bdcc1b6677906ab99",
+          "bytes": 389030,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/se/semi_c.ogg",
+          "sha256": "27aa593248091da2ee2a6d3ee5fe373d25e2b21802fa294d9d41d815f6cf43b3",
+          "bytes": 485572,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/se/semi_d.ogg",
+          "sha256": "819eeded427faecd50040d4938a134db2c8955f746fce468e6f44529843ac33d",
+          "bytes": 374444,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/se/semi_e.ogg",
+          "sha256": "5c7e01d2782203bd5e91da6ad3087d2c7b09c5ef24334c220c37ea2f3812a112",
+          "bytes": 637654,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/se/tohka_last_wind.ogg",
+          "sha256": "268581073eea965358da585e8dd958394660033c5c3cddc627bae4614138deeb",
+          "bytes": 328123,
+          "contentType": "audio/ogg"
+        }
+      ]
+    },
+    "legacy-5e3dbea8bde738028caa826d": {
+      "pilot": "renpy-v50789-1",
+      "title": "星之旅途 后日谈",
+      "gameZip": {
+        "sha256": "71ad8fe8f20455298bc4559494348ec12e0ef514c08f5124a4f890d75bfa488a",
+        "bytes": 67069977,
+        "origBytes": 75846045,
+        "contentType": "application/zip"
+      },
+      "externalized": [
+        {
+          "path": "game/music/Beginning.mp3",
+          "sha256": "8057f1a4e1d89749ddca8289a0538c6a740f2c5e2ceeea270e5d70a5b309fb7f",
+          "bytes": 4983258,
+          "contentType": "audio/mpeg"
+        }
+      ]
+    },
+    "legacy-91cbd8b181dfcf0b753c104d": {
+      "pilot": "renpy-v14240-2",
+      "title": "万华镜系列 · 万华镜2.5 替换ogv",
+      "gameZip": {
+        "sha256": "d41a19de9bcdb54a586e0b367d4f24ab2e70195bd7726408c0e52d8c33b4a03f",
+        "bytes": 50717830,
+        "origBytes": 162892198,
+        "contentType": "application/zip"
+      },
+      "externalized": [
+        {
+          "path": "game/images/sound/●足音歩く10水.ogg",
+          "sha256": "22b11de2adac234e570de918138b9cc3838a628280b23eacad3831ae6fef184b",
+          "bytes": 338260,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0007.ogg",
+          "sha256": "c08561cadc33751cb52867799e3305235bab793d960ef0b8ff80ff652e011c0d",
+          "bytes": 491706,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0012.ogg",
+          "sha256": "04514ff8ea27e8bef0810a2a7905d1e6374928554eada61364ddbfaab12c602c",
+          "bytes": 326618,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0024.ogg",
+          "sha256": "eebbb57be890289d5d605059b81177d1139e3144fb4a04fdf9217bdb26773d61",
+          "bytes": 286685,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0035.ogg",
+          "sha256": "3315d712105cb86edda91dfd4d5f1c78699b52ab883075225a2fcc9b03a94485",
+          "bytes": 350810,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0036.ogg",
+          "sha256": "e7cb4844502c6e43f8efa3e64e89b9c313e681c8f4843341dd5cffd21c2b7311",
+          "bytes": 509489,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0040.ogg",
+          "sha256": "00cb19da1f742a8233ef6c76055e8931439735c7de055e78a84f7177f3434524",
+          "bytes": 318482,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0041.ogg",
+          "sha256": "58ee54cb653ec0b917fe7054662a8476784a964862fb96812e00cd21e3d3fbe4",
+          "bytes": 377557,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0042.ogg",
+          "sha256": "288bab5bfdfd99381f2e6fe3529c2dc74c52ef54824a6f9f9291d4e07e6c8a6b",
+          "bytes": 493228,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0057.ogg",
+          "sha256": "57cf5a1ad61e04269556f64ffd6ddf699b7967eb8fac70b2673f3fb0050784b3",
+          "bytes": 482318,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0058.ogg",
+          "sha256": "0c4cbdf92f20f2b894cb924d125915e360d0995f77c1e18d2676e7059f2ef409",
+          "bytes": 413402,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0084.ogg",
+          "sha256": "a0f1d0e8c0aba7de37e2e93f88f311a03aed52af41e84dff535fb61505542d62",
+          "bytes": 292954,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0086.ogg",
+          "sha256": "f1480b073de5dd55636e603ae817d1d9a95e390908c674ee41746db86e6e1938",
+          "bytes": 381701,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0099.ogg",
+          "sha256": "664c42f34657cfd46b199e3b0a0c46ba4a153a6b10b2b16c5654fc5c10865e4c",
+          "bytes": 280722,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0109.ogg",
+          "sha256": "e39dda10a034c82abc6c5c3c4721d93b27a8055fe2d6e4fd061c935838e0a24d",
+          "bytes": 279761,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0110.ogg",
+          "sha256": "3e6d38cbe9752625ddd00ba9b424299e8242db6fe438152769e06b4ab7233e2e",
+          "bytes": 282256,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0113.ogg",
+          "sha256": "e681cb86afb3cca8b12fd2c1e1d3234887e0bcf2ced11687c79d608db66de4da",
+          "bytes": 327815,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0125.ogg",
+          "sha256": "4d84c1b4414b4f6beedcb277a088a2ce5c1559672a80b7cd2a081a9824e06394",
+          "bytes": 608203,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0126.ogg",
+          "sha256": "67665d74091ff67a0dc570bfbaa02a8584641dbd588e01383498bffb5ccb86bb",
+          "bytes": 324263,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0134.ogg",
+          "sha256": "160455c9d9b736d2240fabf657779f9c69c1ad6855855241e21b68d830091d08",
+          "bytes": 262236,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0139.ogg",
+          "sha256": "c47b789454d47b6885cba2f7554a0e5e8c2f7d9124fe3817a30a66dbafabebab",
+          "bytes": 280785,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0140.ogg",
+          "sha256": "5b02e9c732269562933072791c3c3a0c169bfaa532e1bc680dc62a55d04b9a74",
+          "bytes": 279688,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0143.ogg",
+          "sha256": "7ad845fb07486e8a21f45e807cba35692fe22f9e3655dc7b298f46547991588a",
+          "bytes": 384147,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0144.ogg",
+          "sha256": "b4bfc0b675adf142232ea705f76623252387d878105cffd1df6e2641fa64e8c6",
+          "bytes": 661398,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0145.ogg",
+          "sha256": "b66539db8e7a76fa47987c4f76fd3c327f11ed84ce364b03bb476897e6fd2145",
+          "bytes": 754313,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0146.ogg",
+          "sha256": "f88e0e4586c3e913ef493faa516e63ed0658139e4e7847e91054c8181ffdb417",
+          "bytes": 738382,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0147.ogg",
+          "sha256": "f4a559631e089efbaa7aa5dd0ad70ac3aedcbe444d98e0e3a80bc86ce54e2780",
+          "bytes": 607896,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0148.ogg",
+          "sha256": "aec1702ba21acdeb56c6a2dd0eb012d032e3398d3a199918873b84b006164eb2",
+          "bytes": 423134,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0149.ogg",
+          "sha256": "54db8cfe1927ed6bbee5de3d4e5087347425a7176b80e4f772fbb8c7974ec4cd",
+          "bytes": 415047,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0152.ogg",
+          "sha256": "6db0415d32cdfda3e71445fa39f5507fc11e1a4d482d9bad097f88cfa7b50fc3",
+          "bytes": 338584,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0153.ogg",
+          "sha256": "222bde86663257c864008b3c468249a27a0c8f5d84f9f6e42a868a4afd6a0bd4",
+          "bytes": 271119,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0154.ogg",
+          "sha256": "2bca8910918a8842f3b2ce8d95e39ab2f8febbec78f2ca7ab8a22b353cc6604f",
+          "bytes": 362451,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0155.ogg",
+          "sha256": "d16945990c9dbb95df8146476260c586bebb6c39fac2527c9cbaf23573af474d",
+          "bytes": 504916,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0156.ogg",
+          "sha256": "3e55d7cf6b5cee28d6eb22675e7db25c73b2fc5d9aa881d72e5683447a9a4088",
+          "bytes": 476810,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0157.ogg",
+          "sha256": "330b70affdba0d0532ebf177d23db40da086e5a2bdde93649479a479eafcda29",
+          "bytes": 544225,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0158.ogg",
+          "sha256": "536f0e783d0e4ab29fb5df48bf61ff34c38698ded71c3191929e60e97b5b9295",
+          "bytes": 640641,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0159.ogg",
+          "sha256": "92e459280af2e2b44742c95f6af80515391f3170f7b36240dcd7f2c3e30dce3c",
+          "bytes": 411242,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0161.ogg",
+          "sha256": "018a8f871511b4a7211aa75f4f5de5792bb1fc6894dfc42f4df0187886dab852",
+          "bytes": 488298,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0162.ogg",
+          "sha256": "60ad54ac9d3e8a3a73a79bd04807ce4eb7a553c96cc92fc81181175a2e990d93",
+          "bytes": 437818,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0163.ogg",
+          "sha256": "e033b13db3bb1cc3de1f21cb7991ea4f6fbbb9140c31a9f1236efcb1549f04dd",
+          "bytes": 407325,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0164.ogg",
+          "sha256": "7efae47db9776c7e3b989e5e5383a1c2eb668c4dd80cd41e3fd6d571d39c64cb",
+          "bytes": 302220,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0167.ogg",
+          "sha256": "6c0752c41b34ee971ebd5231b6dc1f8d8525c6f111e24efe60d4327801f94c60",
+          "bytes": 382915,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0168.ogg",
+          "sha256": "2739ffcbb199a3afbc99ad8fc6db69e60f635f4cd68f9cc75a7c04c5f230a972",
+          "bytes": 441268,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0169.ogg",
+          "sha256": "dc525dccf309dc5045a1af3ba33f27dad26f58d8a835c1373590557a25158496",
+          "bytes": 764445,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0170.ogg",
+          "sha256": "5e35fd7da815734058ff4c83df3d4a74c698d18f7b944c8dcc7e1d072e41026a",
+          "bytes": 730768,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0171.ogg",
+          "sha256": "f44d6317ca0b644f23e8db03ef962b5242f5bdf0e398b2b4a0be4476b791df02",
+          "bytes": 409015,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0172.ogg",
+          "sha256": "3c6066b3afb10823147191fc2e3b45a0e867a4d797f0cd6c4f3f1737bddcee38",
+          "bytes": 590755,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0173.ogg",
+          "sha256": "47a2a04d71c6e167115103c948f05a10b180603e0a09f5aab925a3c05d7475a9",
+          "bytes": 612759,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0174.ogg",
+          "sha256": "16cb67e1a0c157d03bf5be2f9727d21379bb620a5e2cd2bea4a25a7f66b43e43",
+          "bytes": 580807,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0175.ogg",
+          "sha256": "8b95de94dcda2862807c4ad5b0266c05c5434df47f28d30e98eb082d84c492b0",
+          "bytes": 453397,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0176.ogg",
+          "sha256": "0af3ef3e29f62697e9d0325b38e78ca279724fdc7b5d1fa59e2ac35ad46e1787",
+          "bytes": 272773,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0177.ogg",
+          "sha256": "e42ffed23991b0c8fbbe651c9f27fb945ec7c36e70153d5b2f7bb824ec2608f8",
+          "bytes": 308347,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0178.ogg",
+          "sha256": "78ae0399999282298e88b81a7eb034e872e37b490c8c6eb3abc7d2bd5d69afd4",
+          "bytes": 343531,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0179.ogg",
+          "sha256": "e098cfc7ffe999b3c5b0a47cfb86050f7036d9ce80f2f5d1ecb6d50022a10e19",
+          "bytes": 569473,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0180.ogg",
+          "sha256": "572fb3359dbcf461a8b2f2f7744077c13862fe55c9ff210753bff5b961458cfc",
+          "bytes": 552994,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0181.ogg",
+          "sha256": "570a4af5064969902aa99f66ad212b6e8e8b8143ed1a14864c475dee3c8e05cb",
+          "bytes": 377732,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0182.ogg",
+          "sha256": "d584999ff290956c545ad6d388dab58e0715ce983b6b4c450375bb8deeabbaaf",
+          "bytes": 446848,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0184.ogg",
+          "sha256": "9a2bc11784e8379e89b2164bbf9804429564c8fbd0f7aa9ad32f1b347165a13d",
+          "bytes": 333350,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0185.ogg",
+          "sha256": "a96da50abc65caddbcb7f09c283118b29c7e174c353c352465914893012863af",
+          "bytes": 319663,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0186.ogg",
+          "sha256": "88ea5bea19b3276e0e74980f096c283c86b62749c1ab780f3c9d213e42b40320",
+          "bytes": 394102,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0187.ogg",
+          "sha256": "f04059056da3ab008955050f4846a12aad6830a6da7f492eb38e0a19ad43692e",
+          "bytes": 318373,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0188.ogg",
+          "sha256": "3cc0164f6311552fb91a3ae4fce2e03b6390273a40e8b275b577681273301c4a",
+          "bytes": 427096,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0189.ogg",
+          "sha256": "5fcee5becfb49fa99af75b35bc067522d91f09fd976a2bd606c91aa5234d460f",
+          "bytes": 395358,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0190.ogg",
+          "sha256": "abcb94c64834e863b970e695e2138c3aa0bccc281e8545a95876b7255af5669b",
+          "bytes": 611615,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0192.ogg",
+          "sha256": "91926ff3fda35e5ea76ed24986ac8b9c0d70e78827da7ea15546441361483532",
+          "bytes": 617719,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0196.ogg",
+          "sha256": "12509afb9f4ae59b562946d6bfccad1422d77d96030060bc26a3195861ddd014",
+          "bytes": 518006,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0197.ogg",
+          "sha256": "2ee4c2981924cab9507304a31a32829878c9115ad9601e6453a3f6c9eb7ff835",
+          "bytes": 702270,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0198.ogg",
+          "sha256": "2eb214e48e0e8749effe833161e99da519d3647d3e6947de27a9ab08491054b6",
+          "bytes": 622209,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0199.ogg",
+          "sha256": "3fdf537ef65e1f59f8b8fdd5506886d642b085d1a3b295e0f7c84745fd7f8646",
+          "bytes": 629435,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0200.ogg",
+          "sha256": "d038736cba55592d4be97ff80a7d180a9c07ae8d1915fa1e0af5ef43341ff932",
+          "bytes": 659998,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0201.ogg",
+          "sha256": "0395b513e739415cd45187474c0345eca3dc4fdc2e7cb9738f51ae4fc6ab043a",
+          "bytes": 496397,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0202.ogg",
+          "sha256": "d010076e7bfe2eab5918ce0bb998018ed3cbbfb874d065c55625b9d7c29ddfb2",
+          "bytes": 406492,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0203.ogg",
+          "sha256": "7b9e52da7ed7d0ee6cb9a9257d4c6b2f7252a373ece4ded350dbead341bb60ee",
+          "bytes": 341772,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0204.ogg",
+          "sha256": "96255186ce9c3372d3f33216ab7d616bdc2c591facb65feec0065a1b3517bdef",
+          "bytes": 607622,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0208.ogg",
+          "sha256": "665e0577ed1dcb9d95575f391080bb87111eed5fc32c9fd445f2e1002859f78a",
+          "bytes": 727497,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0210.ogg",
+          "sha256": "f9d98a12160c794f16047ecb53b9e46790dfa8cafc09a97eeea68ad98ff7515a",
+          "bytes": 352472,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0211.ogg",
+          "sha256": "e84ff07be30b1a78dc23a6f5f8d874a39ea21da150eeb5379d669e09f050bd45",
+          "bytes": 535112,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0212.ogg",
+          "sha256": "246cf78e4eb9dd754c24d4db6d2979b088deb04464bf8bbc9e3322cfafa93249",
+          "bytes": 584884,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0213.ogg",
+          "sha256": "638e512d72153f948845fd881a3f61e7ea99b975dec9c50a922eacfd9f4bf8c8",
+          "bytes": 520635,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0214.ogg",
+          "sha256": "d65202056c801f78c079adfa34ba829c87c9bce1235df215f2742d1133a3abc2",
+          "bytes": 647843,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0215.ogg",
+          "sha256": "39f0432fd3bc0a35272f0e2082b2a9b32d0050101ea791e9106e2fc43f0a650d",
+          "bytes": 721153,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0216.ogg",
+          "sha256": "72d3ab2e24cc0d9b53644f56236570100bd518086693878cb33d7414f7a3cdd0",
+          "bytes": 507349,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0218.ogg",
+          "sha256": "74cb013d77efaaf2ce96915a207ed9518746a84467af47dc515aa0c83906b102",
+          "bytes": 904894,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0219.ogg",
+          "sha256": "296514275ed9acb5621386623c4db5d619cdd10b0978fe414cf949d4893496ff",
+          "bytes": 544144,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0220.ogg",
+          "sha256": "97afd8c21cdd4d4564353c52cf649ac829241b109ede3929690f1f1d0174f812",
+          "bytes": 431788,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0221.ogg",
+          "sha256": "bc8a9629e15db700383fd6d57293a49f17fd34f41a23a6247ab7f5f9e39320cf",
+          "bytes": 443827,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0222.ogg",
+          "sha256": "31fcb4cb7e80856fe0dfc74d309602b8c8a05ffbca9a25d9159869d584e30a6b",
+          "bytes": 323534,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0223.ogg",
+          "sha256": "d783f8f2625ef0930b00799bb2c5379708b5afaa1e91401fe146bdf123d24392",
+          "bytes": 338291,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0225.ogg",
+          "sha256": "3b1a0196eb37fb8d900fb2a65cf86e8dc174c6bb4af9861bd4c72a49b7e31286",
+          "bytes": 508204,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0227.ogg",
+          "sha256": "0b1788d2effbc78f964aa9498a27dce3c0f41a1cf5711188440cf44ced9f09c0",
+          "bytes": 349586,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0230.ogg",
+          "sha256": "d6589217085ba44957cae5491ef4de6e85318e17f9acdea92c214745c37a0807",
+          "bytes": 517598,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0231.ogg",
+          "sha256": "3d2bc96f3b164f07615b0fd3434eec50d000bad1a20cb7a2adcb231c39e8c920",
+          "bytes": 589601,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0232.ogg",
+          "sha256": "4053e3f98a3ad1347ecf691e9ff35197c0a2580d85352fdbba45300cdab3b29b",
+          "bytes": 463030,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0234.ogg",
+          "sha256": "87a8fcf2a4dc194340bf8bf39bb829a550f70cbd8c645ace1770ab9f442a07e1",
+          "bytes": 467352,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0235.ogg",
+          "sha256": "e0b52106448ea78ccf9dc61469a347aa393cc9183a8f18c24e93ce07d3f912d8",
+          "bytes": 401330,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0237.ogg",
+          "sha256": "69521334f723ada6a3ffe99d75fbaecdc54047482d551ba1b004ab6a243977f8",
+          "bytes": 390202,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0246.ogg",
+          "sha256": "eeed873727005f85f8375014b7e7cbeb8fe69000a8fa0d0d547b24479f4f4b96",
+          "bytes": 312426,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0248.ogg",
+          "sha256": "aa0cfb738af1c95d712fd741b75fe12aac5b606f9373005bd2cb834933b12373",
+          "bytes": 301622,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0251.ogg",
+          "sha256": "647cd912458a87901d7b52ca8f1503c6141e50d9dfdb05139d67347325236715",
+          "bytes": 300860,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0252.ogg",
+          "sha256": "a5002a103cecd48ba5c8b5d3c63598ea58ed38754741a3bb50d4fbd5aaf8a77d",
+          "bytes": 390279,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0254.ogg",
+          "sha256": "c44c7fe47437f08aca6ac6a9490db45ec7391258cfd5ad35bb8a5d283c0a1dd8",
+          "bytes": 346368,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0255.ogg",
+          "sha256": "3e397706acbab494ad46740a77c08a35cf08217ab4cd39bd7dbecbc05c789937",
+          "bytes": 289893,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0256.ogg",
+          "sha256": "3ca57f03733286d92d73992d685647b923bc9a82332fa97c914625ccca98716e",
+          "bytes": 577467,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0257.ogg",
+          "sha256": "762d2c66a9fe80523e471eb180ded648a5343977f6f77bd953ee50b52400df85",
+          "bytes": 592069,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0258.ogg",
+          "sha256": "2dc1b21c8ed85f5831407f1a616b90aea44baec00c8bc2afa9d75c343787023e",
+          "bytes": 343786,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0259.ogg",
+          "sha256": "73b8ce2da9d6a66cb937f59eac28fb566eab875dfa333386b578089bc8c53084",
+          "bytes": 552349,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0261.ogg",
+          "sha256": "be2d52194ecbbe69fa17f9d55c3e8bf750ed1aac1fbe9c8c9b7dd72f2416fda9",
+          "bytes": 447310,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0262.ogg",
+          "sha256": "9d63aa249c0fe406085e095f45feb50eb158b04bdb0c17f157604ae26804bf77",
+          "bytes": 505787,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0263.ogg",
+          "sha256": "5f51109b93b605710203c7436aa0c6fcb5a31d26262231142e4ad4bb3ef0f64d",
+          "bytes": 287113,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0265.ogg",
+          "sha256": "6cf4db7f33e6d578b2a2abb30ce6eb814d224e6f54e6b57dc3324ce9ba776bc7",
+          "bytes": 518115,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0266.ogg",
+          "sha256": "4cceae16d83a19aea545634507419647691d7017ede7c8271f07c7da193ab9ec",
+          "bytes": 313893,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0267.ogg",
+          "sha256": "ebd0183676f8ecc21f22345574a2448f93e027144e96e45f105eaed327e0bba4",
+          "bytes": 572152,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0268.ogg",
+          "sha256": "ccff002b1d7794e7693bb67d0f581c3cb28a3b4fbe205af40be74568e9278ce9",
+          "bytes": 389975,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0269.ogg",
+          "sha256": "010e05ac88f9b42240c7eb72b0e7722d29bd979d6f671b86495cc67142cd6ee1",
+          "bytes": 528849,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0270.ogg",
+          "sha256": "88588fd72280fe3e61fe3432eb2b852894f50e838ba5b269f89f47cf652236ab",
+          "bytes": 377770,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0271.ogg",
+          "sha256": "40a67972be9694d7940b2f0c54dcfa21e4139d05282584fe13dc9a008a59f1e3",
+          "bytes": 332037,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0272.ogg",
+          "sha256": "e7cd434f07ab008f907ff5053806c8c91dacafdc1a954eb1088ced822bb525f8",
+          "bytes": 495679,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0273.ogg",
+          "sha256": "a39bb615f3d6a549269b32d9525d5577c12be14e836eab4bfd0dc7321983ee4f",
+          "bytes": 632676,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0274.ogg",
+          "sha256": "222697faf6ca15b82a0ec6abcbe6710009d863b8e65cb285a643e536cee69941",
+          "bytes": 493799,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0275.ogg",
+          "sha256": "a9dbbdc122790c7d709cb0744c6c0c58a3247f879537044749d02c95145c7645",
+          "bytes": 584755,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0276.ogg",
+          "sha256": "e3f1286e9935d79bb29fd264996f3b7589b945cf016f19f4695d2b6af15d0b84",
+          "bytes": 473098,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0277.ogg",
+          "sha256": "9d25e34290bafee9c3d831c1e79f9f7218401e7d5674ec7d2beee63896706c52",
+          "bytes": 476036,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0279.ogg",
+          "sha256": "1ed8289eb85bd862ff601397bbdd173b80c1fe05407604f29573933947e6a108",
+          "bytes": 460393,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0280.ogg",
+          "sha256": "f80c50aa3de1c3b6ce225231387a3f326f4bb2b0b8e4b36abd162837883404c4",
+          "bytes": 435242,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0281.ogg",
+          "sha256": "10f3b28cc4878724b9aa47c9411a175a252430fb3f5a9d8a8420f1dfa9e436b9",
+          "bytes": 458026,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0284.ogg",
+          "sha256": "7a74221bd6174c8297b1efc48b1dbcef956442fc67790d097bdd7264a40c0732",
+          "bytes": 561762,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0285.ogg",
+          "sha256": "88c7b34a64f33470aeb334b62111fd69b9f691dc677e882dc211ab13fedfea31",
+          "bytes": 337948,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0306.ogg",
+          "sha256": "9be4904d97a061c8b9eb8674650462d81ce1f9842f115a7b09686bf988fbde31",
+          "bytes": 389021,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0307.ogg",
+          "sha256": "802d292d26e036255c4e86fb3c2859c17ba1ae95d2430db34af45fb9d5f5d861",
+          "bytes": 272299,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0310.ogg",
+          "sha256": "fb96c5d219dea48cdd33e4ffa44143cde215a3d872aef0ba0d3bfb5e9b69ea05",
+          "bytes": 424673,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0311.ogg",
+          "sha256": "327614082cce6922f5d1565fd37eaa9a4fd0e1fdae402e7a0130e1f45ac4a1bb",
+          "bytes": 563513,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0312.ogg",
+          "sha256": "cf9fa1273efedd701eaececc2ed839183d8a77433fbe76e3c2a7d366c94f6e9f",
+          "bytes": 283851,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0313.ogg",
+          "sha256": "025ac06e2a75e2643c0e4ae37d6d209db68b4a5c16bf5f729a3e4fbb7360aa7d",
+          "bytes": 396578,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0314.ogg",
+          "sha256": "3b0b7d285018df08f0966984f39ab8c92c3af2271027a805cd0e158037bb841d",
+          "bytes": 566323,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0316.ogg",
+          "sha256": "cf125f0775aa5def727bdf9c364758441ed58c90599bf0b9a2a7f587e1e72aa0",
+          "bytes": 375730,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0318.ogg",
+          "sha256": "c63e0dec07de9648e174f02a2bb312bbd0fb991d2cc981b9c4a74cc34acb501f",
+          "bytes": 369657,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0319.ogg",
+          "sha256": "beb36305b2d1fc46305aa4c5938ac463b6fd24b4eb9c97743c88f0f37a011318",
+          "bytes": 393924,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0322.ogg",
+          "sha256": "d7d59def5184c37da36842bb738f2af03325397bded26c6ebe5dc442bd630017",
+          "bytes": 604761,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0323.ogg",
+          "sha256": "15bda9ef0e11311cd0b113203da9868d1573902795aa0c75ec687045e1dedd4f",
+          "bytes": 634198,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0324.ogg",
+          "sha256": "7195601dcf5ccd7b7f983e855d0171604e23d5eda8219c7f80ef2659bdf6cf26",
+          "bytes": 456336,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0326.ogg",
+          "sha256": "a9b2facf66150b68a28f5c954d344670f5889424ac59ccc0bbb5d1fc1377b13d",
+          "bytes": 424874,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0328.ogg",
+          "sha256": "809cc59a95cfdce563598120574a87e7445582a2d50284a7884186b685fbb0dd",
+          "bytes": 557224,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0329.ogg",
+          "sha256": "f7823da3e8523b960b7f5ae95ff10281da22915d9dc84d6175d44f2f9f8d5d56",
+          "bytes": 491172,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0330.ogg",
+          "sha256": "eef0d9cdbd6694de885a29d854b59a20e64b0515f09a52fd42b9f70fcffd33a4",
+          "bytes": 517380,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0331.ogg",
+          "sha256": "c0369d3b0be9efed5ce598223b30161e4d24e34e837006980125b5a0d7c4c854",
+          "bytes": 511822,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0332.ogg",
+          "sha256": "b194e58838c83c697207e1c2f1dee6b215acc67ce7941865f111cfbcf839f840",
+          "bytes": 498401,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0333.ogg",
+          "sha256": "528efb536aa5680f039bb42ba03bc4401990ced353c978d9ca70330d38f8f6bb",
+          "bytes": 335447,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0334.ogg",
+          "sha256": "338df23735251ddea45bed4482d10855636e3f45c0a5c6bae5ffa983993a0540",
+          "bytes": 295883,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0336.ogg",
+          "sha256": "3c380446ad4a1fbcc01d4ed0fa4028d1e19bb5734787ab11d623951abe148a65",
+          "bytes": 483556,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0343.ogg",
+          "sha256": "2903c7b4125cddc1fda3eb277aeddb8fb14efa9e938315ea9482e6d027c030e0",
+          "bytes": 430023,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0344.ogg",
+          "sha256": "3070e94e1a6ad27310f7b46f138f524cea38d1618d812276e6932e7c2c4d849a",
+          "bytes": 521873,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0345.ogg",
+          "sha256": "c694b93f1c8a4f6c459b85711843af5294cd5ad2cd5d0cdf1d6aad5b21f6ce3f",
+          "bytes": 606652,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0346.ogg",
+          "sha256": "2a950ca3bd901484b23edbd0f8ac5c20a686658609432571ea116d1d04ee375c",
+          "bytes": 701430,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0347.ogg",
+          "sha256": "fd93932b077f2e89e20fadb57d72a33fbaf33c77830386fb3363a3338c09a510",
+          "bytes": 551525,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0348.ogg",
+          "sha256": "ca0eb69a3b695d489688799a11d5b482aa1368371316703a65333a0b3d8af3a7",
+          "bytes": 388600,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0349.ogg",
+          "sha256": "8a47b080e0741de7f02878548aa03f12a8e57f4fa06aca3a74d1b73b10aa74c2",
+          "bytes": 340696,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0351.ogg",
+          "sha256": "cd01584219f6eaae98f7a1a19e0e731eb4f89c10e2aeabff44646f5144caa18c",
+          "bytes": 461362,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0353.ogg",
+          "sha256": "4957a5a718f3ea3a2c293e4fc4e9e3111bc4077a4d7cba5b151af05b99720614",
+          "bytes": 427432,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0354.ogg",
+          "sha256": "648ea94d17a9a426b901f1569e21fd9c51c472a13dac48ce7b6583099268bd13",
+          "bytes": 328841,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0356.ogg",
+          "sha256": "42a46e4ffe5b45274d293bf6deae0a5bba7a3380900f4461956d273c92f6e1c4",
+          "bytes": 542989,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0360.ogg",
+          "sha256": "2416cd7a135b06b1e911723f087f80d54e76882b5d77e07f808ee1fad90300c4",
+          "bytes": 346516,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0361.ogg",
+          "sha256": "79f007ce0a18dfb351ccf1bc2fc064ce7322cb855cded06ddadc5a5da0c1b3f1",
+          "bytes": 553432,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0362.ogg",
+          "sha256": "d53d51722daaa5e650b032377eb41db25f891d1cf15cb14b0fa6af3d1f4d901e",
+          "bytes": 493418,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0363.ogg",
+          "sha256": "9afc78d9d2516ded2beefe7274cd5e09f5309293f3331675e057ce79a570cf38",
+          "bytes": 546061,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0364.ogg",
+          "sha256": "dddbf25c0db2ba838b048c3a2e60ab6b8521b0de2f7d14dc3a12fd9d0653fe0b",
+          "bytes": 534133,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0365.ogg",
+          "sha256": "24db9f2ebffd7fe549683f5e3872f22de078d25bbf6e99763d5ba7e8cc8b90c4",
+          "bytes": 578184,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0366.ogg",
+          "sha256": "31263c589cf838facb731ec411f7021f3d714e97d19431410341e0d3c74798b1",
+          "bytes": 381143,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0367.ogg",
+          "sha256": "dc8fe2978c939e3515a4f7e5c2d0173d2bb5526472efc81815905ad8da7c6462",
+          "bytes": 299556,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0368.ogg",
+          "sha256": "c149f8684fce21b81472ae4b0187519d9261b4263d5d7003ffb494a6b36563ca",
+          "bytes": 387929,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0369.ogg",
+          "sha256": "26b824e3a49f2907cab50b1e81e8fc0f5e30460d1586d50d927c1c0a86a75e5d",
+          "bytes": 303495,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0370.ogg",
+          "sha256": "85d97a7e2b132c58cd617b9a51c36e346a060fd5ab25ecbabb787c41b980a6c2",
+          "bytes": 498959,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0371.ogg",
+          "sha256": "76c0028da49eb3d590502a4b5610e77d399cf06234096ca50b8c2fff62eba8db",
+          "bytes": 451365,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0373.ogg",
+          "sha256": "5615d5bc4248fe609b5727d6237aecd04f1d14a561728d786056a6638d52db2f",
+          "bytes": 421986,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0374.ogg",
+          "sha256": "9835ef09feb9fe7bccb495dd7806787493b8faa4fef22707848bc07ab0beda81",
+          "bytes": 438967,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0385.ogg",
+          "sha256": "cee27ee6b6370686ed4679cb4b6c21aed7caec819930b8f1c20ed6f2474b1af5",
+          "bytes": 517027,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0386.ogg",
+          "sha256": "c159b48a9474f2e820ca44794ac339d57dd444f94e85fc56e5a2f14dd637fde7",
+          "bytes": 287450,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0395.ogg",
+          "sha256": "b863e2f142f4b07874fa73c48d23c09644cfb6c554a305aef36dffe2a4d8f41d",
+          "bytes": 540921,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0396.ogg",
+          "sha256": "41f2249b5c34d1a4fb2c656d40aa805821fce3b02165f306fd021b6f1ecf2da0",
+          "bytes": 523582,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0399.ogg",
+          "sha256": "48de80bf818ea556d5afa4b205b125ff9b325bf35915dbb42a63f0b29fc4b817",
+          "bytes": 321503,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0401.ogg",
+          "sha256": "57da2a2ee3570138f157cb6b1808527f723b14f4a265cb84f9237cb07f6f36a6",
+          "bytes": 263008,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0402.ogg",
+          "sha256": "0c67f6b079f8bb740db531836f101d6ea5e34c245fde7d5b26e878527bb858f6",
+          "bytes": 271913,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0405.ogg",
+          "sha256": "9058c0c595a71be0f0f3b1bb3a09a5ce0d415b7981f10a3b372f5f97d0d99851",
+          "bytes": 409716,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0406.ogg",
+          "sha256": "8e9bea6889255d04e2ad5416efe02405b318c29b9d94fabae1a8b05b11a7399d",
+          "bytes": 613947,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0407.ogg",
+          "sha256": "6db00980a8cf362022356015c4c83c1c51b953ab6e4b211957efee00b79d64d4",
+          "bytes": 396847,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0408.ogg",
+          "sha256": "467c16b3b69b4a513d210c8c528b09c4f25c763698cacac13f3f2d6bb31b4bec",
+          "bytes": 286293,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0409.ogg",
+          "sha256": "046e414037d9341decb7d6c3e9a4680c0430a31d56d4d167109ec5f689881612",
+          "bytes": 668996,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0410.ogg",
+          "sha256": "5165f2fa46f6aa83dba716787f095ada375c18f024323be0bb4641abe258bf11",
+          "bytes": 455314,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0411.ogg",
+          "sha256": "78f93788528ef93e4c0df60e6dfa7841fd46a0cca16015aa26a42e264a74b312",
+          "bytes": 499700,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0415.ogg",
+          "sha256": "5b808e78c45201d601c48e4f90912db913fce96285fedfb158fd481df7161819",
+          "bytes": 389898,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0418.ogg",
+          "sha256": "83066998876e2fd2cc7d9c7e06057e85054879f0c419f6c01b746bcdf5ec3f80",
+          "bytes": 401766,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0419.ogg",
+          "sha256": "dda292dfe01f5a09f8646dddb84bc7fe34b7d985e28e117f7fc6e8ffcb91157f",
+          "bytes": 555961,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0423.ogg",
+          "sha256": "d0c611fa43668aa5ada621dacaf93cd418bb401f3fd2a2f73ed7fdccc8e3fee3",
+          "bytes": 445522,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0424.ogg",
+          "sha256": "aa4b4fee0b418c961416f5fc12e67f72ee9b1622c3b3f89f8602901beff7c756",
+          "bytes": 481585,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0425.ogg",
+          "sha256": "0300b9dffa879825fda1429dcc5306ac52c517b236664fc55d138c9be0b1dde8",
+          "bytes": 661429,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0426.ogg",
+          "sha256": "8bc808c479b235ebcd070b7e4aa274d2813a197498f6e5d1346b895a41df2da3",
+          "bytes": 630674,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0427.ogg",
+          "sha256": "ddf6713553faabfa62d731ed8a6cf9c71e3701d10cf23af3b88da5d9be74628e",
+          "bytes": 678137,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0428.ogg",
+          "sha256": "585d2c956b3ec137284ce3c46e0ca8bf2ec61f90492888410182555ec603f028",
+          "bytes": 623445,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0430.ogg",
+          "sha256": "a10757b5c38be45342697af171b63bade8ce9da7b036d164fc2acbd231eb8038",
+          "bytes": 442052,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0431.ogg",
+          "sha256": "25d7f6ea1b764211d88789e5ee437a54f183fb47d54870de8e9af0a6d289dbbd",
+          "bytes": 401319,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0432.ogg",
+          "sha256": "1e580ef892f39c2709febec1a73d37c76d39cce4491e8b01d1b333f86054ddd3",
+          "bytes": 430465,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0436.ogg",
+          "sha256": "e4188908e5a69f8ae9eb7124a34449e80132193b15ff9783714c730ffe1aa558",
+          "bytes": 513464,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0438.ogg",
+          "sha256": "321d46bf1baf533247ce22d7ff8576505c483ec6ede8a73e8b15d609f81e23d5",
+          "bytes": 327322,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0441.ogg",
+          "sha256": "3e283870e73076d5a7637b2ee31f71686cd4028e714cbe0f2609adc4d862da81",
+          "bytes": 564610,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/haru0442.ogg",
+          "sha256": "416612885ffdd3722d409c8a1afa61e593c1b12906baf66479ff9f37c56aceda",
+          "bytes": 612216,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/reng0002.ogg",
+          "sha256": "f9826ef9c9b54fac7ec6422814c44c241f7aa743b8b61c8c3a6260eeaf193b4a",
+          "bytes": 634194,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/reng0005.ogg",
+          "sha256": "fcf6c3ebb8079a33f081736360ff9f705d66dccc220038e73b55a0c34a6ef679",
+          "bytes": 312986,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/voice/reng0016.ogg",
+          "sha256": "a126fefd15ed44cb0858386927fc2aaec9fdbca9296ff2c328d5705384b68fc8",
+          "bytes": 287866,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/音楽/hシーン曲.ogg",
+          "sha256": "fe2b3b878190604761037f81d735a788f063efe1b622d7cbfbe2cab4e1586340",
+          "bytes": 1668383,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/音楽/しっとり曲.ogg",
+          "sha256": "62c35bddcc7c167cc99f3efea13760cf74ba83f4db16bb87417348ce35a4b132",
+          "bytes": 1545467,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/音楽/はるさんの曲.ogg",
+          "sha256": "17a205b24ac70afda78e644fbf78fce1ccde2e28719cabbe4c78ce9ebb2cd676",
+          "bytes": 1741003,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/音楽/タイトル曲.ogg",
+          "sha256": "e33f699e77ce679f813197a872633b4736b7bc97f938acb8e75e57994f644ded",
+          "bytes": 2619408,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/音楽/怖い曲.ogg",
+          "sha256": "69e7d469789ffa5e2e3b069ceb4379cda53c34ad87dc6580f45b9fc90166e880",
+          "bytes": 1498778,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/音楽/旅館の曲.ogg",
+          "sha256": "b722333a05ae23ebbd56091ab6041b462820034f69f161d5fe0a37818a750444",
+          "bytes": 1584351,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/images/音楽/蓮華の曲.ogg",
+          "sha256": "20dded2edf35dcf362931887a451c793e67dcd8e530124a4b00e61d530edb436",
+          "bytes": 1064150,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/system/sys_onclick.wav",
+          "sha256": "cf8371aa6e3a0bbd8d89f81513324fe9ca71746c69107e3f269c4df2f6015111",
+          "bytes": 352300,
+          "contentType": "audio/wav"
+        }
+      ]
+    },
+    "legacy-acdb13048e0f27deca44a5ea": {
+      "pilot": "renpy-v562-2",
+      "title": "樱之诗 · 2",
+      "gameZip": {
+        "sha256": "d2f5d40ced003d1ef9f1261b07e7874dd83dc1ce87990ae994bf76ab532020a3",
+        "bytes": 31465462,
+        "origBytes": 95780379,
+        "contentType": "application/zip"
+      },
+      "externalized": []
+    },
+    "legacy-ad49d61a350643ebf45d85b5": {
+      "pilot": "renpy-v44184-3",
+      "title": "万华镜系列 · 万华镜6 demo0.92",
+      "gameZip": {
+        "sha256": "c213aa8ec29451290166f93ef0946e023d59508c16ffef70ec47d5f807123e50",
+        "bytes": 14389363,
+        "origBytes": 45086887,
+        "contentType": "application/zip"
+      },
+      "externalized": [
+        {
+          "path": "game/images/movie/姫変身.ogg",
+          "sha256": "7601cf7954663c4fb84b0b9e106f9a2c52a9bf8c3c5b5e01bf6143782e1582d3",
+          "bytes": 691340,
+          "contentType": "audio/ogg"
+        }
+      ]
+    },
+    "legacy-b6cc5da681fc717131109dfb": {
+      "pilot": "renpy-v562-1",
+      "title": "樱之诗 · 1",
+      "gameZip": {
+        "sha256": "d1f53ad9589d08ec28aabb955b42f165a767bb190179eb40379b692848743307",
+        "bytes": 19121012,
+        "origBytes": 52377302,
+        "contentType": "application/zip"
+      },
+      "externalized": []
+    },
+    "legacy-c193d7dd6680727121b1f9d6": {
+      "pilot": "renpy-v44184-2",
+      "title": "万华镜系列 · 万华镜6 demo0.91",
+      "gameZip": {
+        "sha256": "ab34371d848d7e7950f61ff8c201bfdc064b3c7f738a1d8b8b1b49c5e889e4fe",
+        "bytes": 14048768,
+        "origBytes": 44755298,
+        "contentType": "application/zip"
+      },
+      "externalized": [
+        {
+          "path": "game/images/movie/姫変身.ogg",
+          "sha256": "7601cf7954663c4fb84b0b9e106f9a2c52a9bf8c3c5b5e01bf6143782e1582d3",
+          "bytes": 691340,
+          "contentType": "audio/ogg"
+        }
+      ]
+    },
+    "legacy-ece0d0fae22a134abcbf8b22": {
+      "pilot": "renpy-v7738-1",
+      "title": "君与彼女与彼女之恋",
+      "gameZip": {
+        "sha256": "900034e26e921191bf0fb8db148188e1146e94b98740ad14687f1ca17268a518",
+        "bytes": 36279627,
+        "origBytes": 173820907,
+        "contentType": "application/zip"
+      },
+      "externalized": [
+        {
+          "path": "game/bgm/ttb01.ogg",
+          "sha256": "57afaf32417c6f03bb7c13ed9e8d35efe99ed5b0486dea26a5b1f8d80aba172a",
+          "bytes": 1251416,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/ttb02.ogg",
+          "sha256": "a19117f796f757ff92da0254de6428e914d8b7823d20796ce972c435c0f586c4",
+          "bytes": 649575,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/ttb03.ogg",
+          "sha256": "3674ac44a6093583d81d830fdfb57b2b5687ce0730f751e13ca7469e08bf5cb2",
+          "bytes": 1707644,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/ttb04.ogg",
+          "sha256": "826f4484efd95117e19bf104ad30178e93a89b958d0b53f34a460e71f0c57ca5",
+          "bytes": 1127192,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/ttb05.ogg",
+          "sha256": "0d0efd53e662db2bbe6201a4ff0e7d750725b52a9da993200d221e13c9e7eaab",
+          "bytes": 927000,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/ttb06.ogg",
+          "sha256": "3ee978d14b6f8ad59f346199002458857e83633486e3c98f9b1d8580a475274f",
+          "bytes": 1206512,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/ttb07.ogg",
+          "sha256": "d8f1838a65e3ef84f20f26d110e2139b5274cd23dae1d8b10e15b40b98e1fe51",
+          "bytes": 1379624,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/ttb08.ogg",
+          "sha256": "5d38c8afd27b8412551f371a78a9f3fa25030947f5e134fae0215234b41b6c69",
+          "bytes": 1660930,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/ttb09.ogg",
+          "sha256": "77311179ed0f20ed7896389b649eb2ee53fa55b347a0175f5c7d7472e3c435bc",
+          "bytes": 2007890,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/ttb10.ogg",
+          "sha256": "e1ff9b2c575c13e862939c7763892f5cc28bfe645d04cd7eadc9ca5428fc2db7",
+          "bytes": 1158058,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/ttb11.ogg",
+          "sha256": "5f9c509a3e48e8b8f85209363ebdfa73dd339a4cb8407753aaffc8ad62cc1413",
+          "bytes": 1980338,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/ttb12.ogg",
+          "sha256": "b09ec2b050c93416eda9f89ccdd130c3e0b5218164ced217e86df1ae86c103c6",
+          "bytes": 1823053,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/ttb13.ogg",
+          "sha256": "8372db63ac822bb700fc8a9d01f7a3143b59899282ba5a91fe3a36e85d0d43b0",
+          "bytes": 1096608,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/ttb14.ogg",
+          "sha256": "f0ee8fd9fcb9429919ceb2c29517c649815e73aeda0b2d34b63706065ab094ca",
+          "bytes": 2110860,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/ttb15.ogg",
+          "sha256": "494d6196d61fd5908eb535604ea8f39420e7a4f3e8e22935c35f59e219a17417",
+          "bytes": 1977480,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/ttb16.ogg",
+          "sha256": "d1e521587891263ccb5415e776c585191dbe96bbe0a67ede76c8cc531b906ceb",
+          "bytes": 930700,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/ttb17.ogg",
+          "sha256": "81169879506815458cf6d0eeafd86256e20221a51e59f72c13535b66410ff384",
+          "bytes": 1912129,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/ttb18.ogg",
+          "sha256": "0a7baa2112a9915b9e9bb04879dbcace9976d2e97a28ced8806863d0871a62d9",
+          "bytes": 1965603,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/ttb19.ogg",
+          "sha256": "90286a02d0c6d31a806b839ae21a92e9e00f5d1cf61a4ddf89c2937d15d4b7de",
+          "bytes": 1885382,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/ttb20.ogg",
+          "sha256": "0d0257176003416837c616367ce440599017e27061c6fa529484d6c98d0f71c2",
+          "bytes": 1611701,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/ttb21.ogg",
+          "sha256": "edecf6c404f1fc35b0f7da849560997a9f6c73aa246d523026f9a0679ea343f0",
+          "bytes": 734175,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/ttb22.ogg",
+          "sha256": "7467bb1035e98a534be2fb7b6e954935672d8905aa206c723f52f5a76054cce3",
+          "bytes": 1896571,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/ttb23.ogg",
+          "sha256": "224e3d084a80fb14600837438f7a232d285a1ad5870fd4f65a6c71b1e3500deb",
+          "bytes": 2163327,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/ttb23_ic.ogg",
+          "sha256": "3fa9a935ea9570acf25bce8aad6de47a5063f8c2ebbe4fca4d9c26067f71daa4",
+          "bytes": 1626094,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/ttb24.ogg",
+          "sha256": "ae31e8d5e7a900a03940cd2db598d3848318b390b46d046c2ece85a7d86c9ee0",
+          "bytes": 1203533,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/ttb25.ogg",
+          "sha256": "1be714f40454c02870d41f69f65794593dfb9d0d9310561d7ed57f6b57e2dae8",
+          "bytes": 1463616,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/ttb26.ogg",
+          "sha256": "2db352eb17c79ed11d00ccc0f979b07b5875811be02e9f1766eedd452115d575",
+          "bytes": 2389937,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/ttb27.ogg",
+          "sha256": "d9de4859a0f3745a9010f18f6c632290e0c5882e7c01147ab596ff9977dfcd9c",
+          "bytes": 4485078,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/ttb27_ef.ogg",
+          "sha256": "52ca2875d10bd69fe22909b57949cf99a125d15e5df31e7fddaf03f73fd64ee7",
+          "bytes": 4610390,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/tts_ed1.ogg",
+          "sha256": "fb4ba35551db00143c71c6676084831e77a14685248d785fe3cb6d0cd3b50681",
+          "bytes": 2894640,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/tts_ed1_inst.ogg",
+          "sha256": "e9c2016a042c7940d0ea9d356fad26b0c712581ce94fbd6c9fa61ffbf20e800f",
+          "bytes": 2802705,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/tts_ed1_loop.ogg",
+          "sha256": "cce7cca99360531be6e19b1288398e6ae25e504591494033d7dee64b0371668e",
+          "bytes": 3306705,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/tts_ed1_short.ogg",
+          "sha256": "dddb6dcb0790eaa9d5b93aa2ea907c3dd58ae148742a33f2c4bf25b339cb70f9",
+          "bytes": 1437038,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/tts_ed2.ogg",
+          "sha256": "c8572e9923406f0c92e41293814142e76ae58122934770a23297dec0dfbc797e",
+          "bytes": 3564929,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/tts_ed2_inst.ogg",
+          "sha256": "ec97419a77db1993b019a6530bfe6540eada58b9dfbef9a490fc689899ec476d",
+          "bytes": 3604593,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/tts_ed2_loop.ogg",
+          "sha256": "674ced16de1dd0c8bbdd8a965b84c24b51f05b53756f2fbf6ec2c3da71e11143",
+          "bytes": 4445125,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/tts_ed2_short.ogg",
+          "sha256": "881b0477561998b6cb3cb7721aa9b1af49e368650c3a8fb9c89dc9af65a2e4d8",
+          "bytes": 2656740,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/tts_in.ogg",
+          "sha256": "ba20aaf07eb997546dccec5dd0d9b561899e37861bdb8ea6c254f4d08389897c",
+          "bytes": 2747422,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/tts_in_inst.ogg",
+          "sha256": "ecf7cf8d09d9a45567b45f03710788df3395f9af4610a0ed4bad7b1de734113f",
+          "bytes": 2767539,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/tts_in_loop.ogg",
+          "sha256": "9790acab527a491db1929ee953bd0f79c29243c6b7f606d69d1b95671b79cac6",
+          "bytes": 3627225,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/tts_in_short.ogg",
+          "sha256": "d17069ebdeef5cc00f6237b32297d543ff9841e58fb069e47e114b295d28c32e",
+          "bytes": 1609678,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/tts_op.ogg",
+          "sha256": "535f766193226bf871177eca706f356890f29583b82f43e1ec89886e1e8cf901",
+          "bytes": 3692409,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/tts_op_inst.ogg",
+          "sha256": "649d348441e0083a5589ca81779e65d563f9bf71e80373b4812b62cc6b39d153",
+          "bytes": 3815290,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/tts_op_loop.ogg",
+          "sha256": "ef80459392e312fe47d1c4d2a99490e2305cc6a037172251dce76d01e6291037",
+          "bytes": 4582551,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/tts_op_short.ogg",
+          "sha256": "b0397cf5f9fbd0ad80b30de626cb813fef076351e59ec174f1562480d004c8d1",
+          "bytes": 1267577,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/bgm/tts_op_solo.ogg",
+          "sha256": "555db9e8eb363c11362b511b7423d17b5a77cb5e87f1b3c02135d24a405a1d0b",
+          "bytes": 3696056,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/se/1cf80677e2d398818f95efd69b82a84e9b9d56cd.ogg",
+          "sha256": "cea4199238d249056271e816bf4f9f3981b45103d9e83510136ff6f053547226",
+          "bytes": 893255,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/se/1cfba7d180bb09c3ec1db5f853421b94ee94f54c.ogg",
+          "sha256": "abb1d2fd81ad9560cee72747d992b03862ef1a2372fcebeca52f30fe551c41a7",
+          "bytes": 388151,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/se/3c8ea98751419cd1c2244c49448e530c31425daa.ogg",
+          "sha256": "fb99080c79414fc67995d7bd2fee72a5fbf9b967c25dd8d8dbc9df981a3ab455",
+          "bytes": 2684151,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/se/58ee24d5c7c77c47b10dd7959c7de9b547f83766.ogg",
+          "sha256": "b3fa3f740b36d7121bac1a7d6c3bce73ef71380eec5ec5e753f18fdfe14f1426",
+          "bytes": 524449,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/se/5d6b62593f0ad23801afe0b25fb273074e9f4c6f.ogg",
+          "sha256": "08255b34f75e8402fc91a3b4a74e2555e10b9a57dfcd01f0926bfd9368572c64",
+          "bytes": 574231,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/se/6846cce56288d31783239c9f7f79865d404636d2.ogg",
+          "sha256": "615c3d5359e0769d2136e498526f5be13336f477575582e431e5dc0551ffb7ef",
+          "bytes": 388430,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/se/701b343089e89b27c454ba655d5b7ae8f4fff266.ogg",
+          "sha256": "911abe3c210e36fd83cd8d54e2529bb8608c20b398ab1f4d889b9973f752f8c8",
+          "bytes": 1380811,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/se/72f2830f9a3e66b4d2a2cbed55bb086c6bf55bae.ogg",
+          "sha256": "aecbe68d76ed149e0a884a8f2effcbd801d20420f02bc0b7a10185aed266facf",
+          "bytes": 1384911,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/se/8768b8844d598d6a623e5d775cd5aeffc997d98a.ogg",
+          "sha256": "1471efc4ccc769ac7be053e5cfa1ac1722c68cbbee4cdf793bb241b9f23e483b",
+          "bytes": 288729,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/se/9d0e386baf39bc2e9b13a75952c6f57adc0e8397.ogg",
+          "sha256": "8f7c12a6b7551847ece0a307c57be6f3ba56f064fabf1b5f2ad648a6d63eaf07",
+          "bytes": 4211197,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/se/9e7e47172af82bf72bb4981b62b91cc946538edc.ogg",
+          "sha256": "be9d6482fdc3be41a2e6cf89e35fdd2c058115a99abbf6eb19af724b2f8f4fed",
+          "bytes": 305120,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/se/a640c71513a42be6fadab009e7b265e9bcc065d1.ogg",
+          "sha256": "8e989682bc4e190facd55cc6587a6a12b1728acddb7a1616ff081cc993824b37",
+          "bytes": 980488,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/se/b0d8ede8b28c192a67576352de1f5afe7e481e39.ogg",
+          "sha256": "e5a2d3d52f2fe55d611a33f3458ac65686046b1085be07ee432560da7328f18f",
+          "bytes": 309565,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/se/c3fe631ca056d02d959f943d62af58913158afd7.ogg",
+          "sha256": "a2c30dcd4c2d77453c398947df18146f38f6364b756fcb6b7fb37f4598a1bc24",
+          "bytes": 358023,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/se/d9b6c997b28c649b323c3cc0e9a3d5a941fe72ea.ogg",
+          "sha256": "50fcee7db5117c82b4fae90aad3f3016b35b47f3d674447ff743811130d448ee",
+          "bytes": 270653,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/se/da1b6bab1641514d3186d745307635c09fea9510.ogg",
+          "sha256": "c3e1579b1e455f654b6bb2c8c01b19a5e95eac7e2de1f12e732475da52c0c9fb",
+          "bytes": 840888,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/se/e0fbb467a883d487616e1589402a157c66baf116.ogg",
+          "sha256": "baf8633455ceecceb5bb7bf0e61d4a204984454d9d4558d40d710a2f938e8dce",
+          "bytes": 1493981,
+          "contentType": "audio/ogg"
+        },
+        {
+          "path": "game/se/e80d000068b4c72e98bc1c0f58690ab88c53ef12.ogg",
+          "sha256": "3458d5dc41e7890b47f52d467f7b8944f7b37f93fd84adc81a6f23d69df83e2d",
+          "bytes": 621589,
+          "contentType": "audio/ogg"
+        }
+      ]
+    },
+    "legacy-fe2406e269b2dc19be3a75ba": {
+      "pilot": "renpy-v44184-1",
+      "title": "万华镜系列 · 万华镜6 demo",
+      "gameZip": {
+        "sha256": "c44738cc251239508ac754d1ec7caf24796cf2f90a4e7feda6d8ba651981ad05",
+        "bytes": 14047733,
+        "origBytes": 45918655,
+        "contentType": "application/zip"
+      },
+      "externalized": [
+        {
+          "path": "game/images/movie/姫変身.ogg",
+          "sha256": "7601cf7954663c4fb84b0b9e106f9a2c52a9bf8c3c5b5e01bf6143782e1582d3",
+          "bytes": 691340,
+          "contentType": "audio/ogg"
+        }
+      ]
+    }
+  }
+}

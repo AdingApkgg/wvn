@@ -2,7 +2,7 @@
 import crypto from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import source from './renpy-plan-a-source.json' with {type:'json'};
-import approved from './renpy-plan-a-track-2-receipt.json' with {type:'json'};
+import approved from './renpy-plan-a-stable-receipt.json' with {type:'json'};
 import {casOrigin,validatePackManifest,MAX_MANIFEST_BYTES} from '../player-kit/packages/player/runtime/player/pack-manifest.mjs';
 
 export const names=['renpy-pre.js','renpy.js','renpy.wasm','renpy.data'];

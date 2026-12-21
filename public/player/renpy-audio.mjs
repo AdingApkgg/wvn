@@ -2,7 +2,7 @@
 // 补齐 video/webm 能力探测，并以 texSubImage2D 复用纹理避免逐帧重分配 GPU 显存。
 const supportedReleases=new Set([
  'renpy-5b572ebfa6248cac249cab61f698c967cac82b7d225da7515971b383d0f0a3cf',
- 'renpy-522620bcf2d9f049d14f91fb17392e01b95e3e27f634422e0de5f92f02d0667d',
+ 'renpy-b3b7d44e8352a8bcdb36adba5c307f3e7995e7ec7012b023fbe0809277554e96',
 ]);
 const marker='// WVN: video statistics are optional for file-backed queues.';
 const edits=[

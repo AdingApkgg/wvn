@@ -2,8 +2,8 @@
   "namespace": "b2/web-visual-novel/snapshot-20261028",
   "inventorySha256": "fbdfcc49da7b16325482f82657cf7720454c43a03e67fed462386ba824daca01",
   "sourceReleaseId": "renpy-5b572ebfa6248cac249cab61f698c967cac82b7d225da7515971b383d0f0a3cf",
-  "targetReleaseId": "renpy-522620bcf2d9f049d14f91fb17392e01b95e3e27f634422e0de5f92f02d0667d",
-  "receiptSha256": "7575a7270f4f6085c822b4b9663148ff8787df82d1256c8dfc890c8a6c78301a",
+  "targetReleaseId": "renpy-b3b7d44e8352a8bcdb36adba5c307f3e7995e7ec7012b023fbe0809277554e96",
+  "receiptSha256": "2e00051f5dd6f3b17eb570fe70dc94dbe4e6b6f107772b6e44295ddf9a59479f",
   "versions": {
     "legacy-163db5b7a02c581d83d546aa": {
       "pilot": "renpy-v8038-1",

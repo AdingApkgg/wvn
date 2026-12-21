@@ -1,6 +1,8 @@
 # Ren’Py 预编译发行切换与还原
 
-这条命令只适用于 Track 2 已审阅的那一批。范围由 [来源清单](../scripts/renpy-plan-a-source.json) 和 [目标回执](../scripts/renpy-plan-a-track-2-receipt.json) 一起确定。来源包含 15 个已发布的版本、对应的 pilot、资源命名空间、库存、原始 Pack 清单及 game.zip 摘要。其中 14 个换精简包和引擎，`renpy-v3144-1` 仅换引擎。新增、缺少、禁用、重复或冲突的版本会中止计划。
+这条命令只适用于 Track 2 已审阅的那一批。范围由 [来源清单](../scripts/renpy-plan-a-source.json) 和 [目标回执](../scripts/renpy-plan-a-stable-receipt.json) 一起确定。来源包含 15 个已发布的版本、对应的 pilot、资源命名空间、库存、原始 Pack 清单及 game.zip 摘要。其中 14 个换精简包和引擎，`renpy-v3144-1` 仅换引擎。新增、缺少、禁用、重复或冲突的版本会中止计划。
+
+[原始回执](../scripts/renpy-plan-a-track-2-receipt.json) 仅用于追溯。当前目标使用固定编译序列生成的引擎。只有 `renpy.js` 和 `renpy.data` 的摘要变化，作品精简包和外置媒体清单沿用原值。切换前须分别核对四个引擎文件的实际长度和 SHA-256，不能将旧回执改标为新发行。
 
 ## 在隔离库预检
 
@@ -8,7 +10,7 @@
 
 ```sh
 node scripts/switch-renpy-engine-release.mjs \
-  --receipt scripts/renpy-plan-a-track-2-receipt.json --dry-run
+  --receipt scripts/renpy-plan-a-stable-receipt.json --dry-run
 ```
 
 加 `--cas-dir /path/to/verified-cas` 可从本地的 `<sha256>.bin` 逐个核验。加 `--verify-cdn` 会真实请求资源节点，只有获得授权时才能使用。这两个选项互斥。前者禁止与 `--apply` 同用。未指定校验来源时，`verifiedBodies` 为 0。只有逐个读完 4 个引擎文件、12 个精简 ZIP 和 366 个去重媒体，才能报告 382 个对象已核验。长度或 SHA-256 不匹配、截断、非 200、重定向、超时、429 或 503 均立即失败，不重试。每个摘要只读一次。

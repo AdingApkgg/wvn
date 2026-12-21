@@ -5,7 +5,7 @@ export {snapshotDigest};
 export function validateSnapshot(raw,key){return verify(raw,key.pilotId)}
 // 预编译只改变加载布局。仅固定发行对及原目录的兼容标识共用历史，权限仍按实际发行版核对。
 const sourceRelease='renpy-5b572ebfa6248cac249cab61f698c967cac82b7d225da7515971b383d0f0a3cf';
-const compiledRelease='renpy-522620bcf2d9f049d14f91fb17392e01b95e3e27f634422e0de5f92f02d0667d';
+const compiledRelease='renpy-b3b7d44e8352a8bcdb36adba5c307f3e7995e7ec7012b023fbe0809277554e96';
 const compatiblePilots=new Map([
   ['legacy-163db5b7a02c581d83d546aa','renpy-v8038-1'],
   ['legacy-2bc9744f4a39fda45c162027','renpy-v1286-1'],
