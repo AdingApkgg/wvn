@@ -11,7 +11,7 @@ export default defineConfig({
     launchOptions: {
       ...(certificate
         ? previewChromiumOptions(certificate)
-        : { args: ["--no-sandbox", "--disable-dev-shm-usage"] }),
+        : { chromiumSandbox: true, args: ["--disable-dev-shm-usage"] }),
       executablePath: process.env.CHROMIUM_PATH ?? "/usr/bin/chromium",
       ...((process.env.WG_TEST_PROXY || process.env.HTTPS_PROXY) ? { proxy: { server: (process.env.WG_TEST_PROXY || process.env.HTTPS_PROXY)!, bypass: ["localhost,127.0.0.1,[::1]", process.env.WG_CONTENT_TEST_URL ? new URL(process.env.WG_CONTENT_TEST_URL).hostname : ''].filter(Boolean).join(',') } } : {}),
     },

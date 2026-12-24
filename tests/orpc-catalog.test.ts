@@ -4,7 +4,7 @@ import { catalogContract, publicWorkSchema, resourceManifestSchema, resourceReso
 import { createResourceApp } from '../src/resources/http.ts';
 import type { ResourceRepository } from '../src/resources/repository.ts';
 
-const resource = { key: 'f751227e-98b2-4f49-8318-5c8fa6d56fde', sha256: 'a'.repeat(64), bytes: 12, contentType: 'image/png', url: 'https://wvn-s3-zi0.saop.cc/' + 'a'.repeat(64) + '.bin' };
+const resource = { key: 'f751227e-98b2-4f49-8318-5c8fa6d56fde', sha256: 'a'.repeat(64), bytes: 12, contentType: 'image/png', url: 'https://cdn.galgame.ing/' + 'a'.repeat(64) + '.bin' };
 test('catalog contracts retain permission classification and resource manifest scope', () => {
   const work = { id: 'v1', title: '故事', originalTitle: '物語', aliases: [], evidence: '', revision: 1, defaultVersionId: null, url: '/1/', versions: [], coverStatus: 'restricted', classification: { reason: '', source: '', reviewedAt: '', revision: 1, pageSuitability: 'sfw' } };
   assert.deepEqual(publicWorkSchema.parse(work), work);
@@ -17,7 +17,7 @@ test('catalog contracts retain permission classification and resource manifest s
 });
 test('resource resolve contract preserves cached body, error protocol and bounded input', async () => {
   let calls = 0;
-  const repository = { resolve: async (keys: string[]) => { calls++; return { resources: keys.length ? [resource] : [], missing: [] }; } } as unknown as ResourceRepository;
+  const repository = { resolve: async (keys: string[]) => { calls++; return { resources: keys.length ? [{...resource,url:'https://wvn-s3-zi0.saop.cc/'+resource.sha256+'.bin'}] : [], missing: [] }; } } as unknown as ResourceRepository;
   const app = createResourceApp(repository);
   const post = (body: string) => app.request('/api/resources/resolve', { method: 'POST', headers: { 'content-type': 'application/json' }, body });
   const response = await post(JSON.stringify({ keys: [resource.key] }));

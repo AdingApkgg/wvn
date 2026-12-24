@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import fs from 'node:fs';
+import {convertedPilots} from '../public/ons/converted-registry.mjs';
 import {createCasResolver} from '../public/player/cas-resources.mjs';
 import {prepareWebgalResolver,installWebgalProbeFallback} from '../public/player/webgal-artemis.mjs';
 import {webgalImportMetadata} from '../ops/b2/webgal-import-guard.mjs';
@@ -29,7 +30,20 @@ test('import adds distinct versions without changing the original catalog or sav
  assert.equal(ids.size,15);assert.equal(works.size,8);
  assert.equal(hash(catalog.versions.filter(v=>!ids.has(v.id))),plan.baseline.catalogVersionsSha256);
  assert.equal(hash(catalog.works.filter(w=>!works.has(w.id))),plan.baseline.catalogWorksSha256);
- assert.equal(hash(bindings.filter(b=>!ids.has(b.versionId))),plan.baseline.engineBindingsSha256);
+ // 旧快照只覆盖导入前的 79 个绑定，后续转换的 ONS 另行逐项核验。
+ const converted=new Map(convertedPilots.map(p=>[p.versionId,p]));
+ const original=bindings.filter(b=>!ids.has(b.versionId)&&!converted.has(b.versionId));
+ assert.equal(original.length,79);
+ assert.equal(hash(original),plan.baseline.engineBindingsSha256);
+ assert.equal(converted.size,29);
+ assert.equal(bindings.length,123);
+ assert.deepEqual(new Set(bindings.map(b=>b.versionId)),new Set([...catalog.versions.map(v=>v.id),...converted.keys()]));
+ for(const [id,p] of converted){
+  const b=bindings.find(b=>b.versionId===id);
+  assert.equal(b.playerId,p.id);
+  assert.equal(b.releaseId,p.registeredEngineRelease.id);
+  assert.equal(b.saveCompatibilityId,`legacy:${id}:${p.engine}`);
+ }
  assert.deepEqual(plan.unavailable.map(v=>v.slug),['Saint-Necromancer']);assert(!plan.entries.some(e=>e.slug==='Saint-Necromancer'));
 });
 function fixture(text='image/a.png,'+'a'.repeat(40)+'\nimage/a,'+'a'.repeat(40)){

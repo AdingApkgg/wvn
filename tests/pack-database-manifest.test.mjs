@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {prepareDatabasePackManifest} from '../scripts/lib/pack-database-manifest.mjs';
+import {validatePackPointer,casOrigin} from '../public/player/pack-manifest.mjs';
+const sha=s=>createHash('sha256').update(s).digest('hex');
+const pilot='tyrano-test',versionId='legacy-'+ '1'.repeat(24),inventorySha256='2'.repeat(64),h=sha('x');
+const doc={schema:1,format:'wvn-pack-manifest-v1',pilot,versionId,inventorySha256,resourceOrigin:casOrigin,pageBytes:524288,smallFileMaxBytes:262144,mimeTable:['image/png'],packs:[{id:'stream-0',kind:'stream',sha256:h,bytes:1,url:`${casOrigin}/${h}.bin`,pageBytes:524288,pageHashes:[h]}],entries:[['image.png',0,1,h,1,0,0]],engineResources:{id:h,files:[]}};
+const body=JSON.stringify(doc),expected={pilot,versionId,inventorySha256,manifestSha256:sha(body),manifestBytes:Buffer.byteLength(body),pageBytes:524288,smallFileMaxBytes:262144,packCount:1,entryCount:1};
+test('database manifest keeps exact bytes and all original integrity metadata',()=>{const row=prepareDatabasePackManifest(body,expected);assert.equal(row.body,body);assert.equal(row.sha256,sha(body));assert.equal(row.bytes,Buffer.byteLength(body))});
+test('database manifest rejects changed bytes, binding identity and count mismatch',()=>{assert.throws(()=>prepareDatabasePackManifest(body+' ',expected),/size|digest/i);for(const patch of [{inventorySha256:'3'.repeat(64)},{packCount:2},{entryCount:2}])assert.throws(()=>prepareDatabasePackManifest(body,{...expected,...patch}),/mismatch/i)});
+const pointer={schema:1,delivery:'cas-pack',pilot,versionId,inventorySha256,resourceOrigin:casOrigin,packManifest:{sha256:sha(body),bytes:body.length,url:`/api/player/${pilot}/pack-manifest/${sha(body)}`,pageBytes:524288,smallFileMaxBytes:262144,packCount:1,entryCount:1},engineResources:{id:h,files:[]}};
+test('database manifest pointer accepts only exact same-origin version-bound endpoint',()=>{assert.equal(validatePackPointer(pointer,{id:pilot,versionId}),pointer);for(const url of ['//evil.test/a','https://evil.test/a',`/api/player/other/pack-manifest/${sha(body)}`,pointer.packManifest.url+'?x=1'])assert.throws(()=>validatePackPointer({...pointer,packManifest:{...pointer.packManifest,url}},{id:pilot,versionId}),/metadata/i)});

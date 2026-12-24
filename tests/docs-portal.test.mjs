@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises"
 import { frameworks, commands } from "../docs/portal/examples.mjs"
 import { catalogOptions } from "../player-kit/connect/starter/config.mjs"
 
-// 先运行 npm run build，下面核对实际交付的静态文件。
+// 先运行 bun run build，下面核对实际交付的静态文件。
 const dir = new URL("../build/client/docs/", import.meta.url)
 const html = await readFile(new URL("index.html", dir), "utf8")
 const metadata = async path => JSON.parse(await readFile(new URL("../" + path, import.meta.url)))

@@ -40,7 +40,7 @@ export function createContentFetch(next:Fetcher,store:Store,options:Options):Fet
   if(bypass)return next(request);
   if(path.startsWith('/assets/')||path==='/health'||path==='/favicon.ico'||request.method==='GET'&&/^\/api\/me\/share-claims\//.test(path))return next(request);
   const version=/^\/api\/versions\/([^/]+)\/(?:resources|resource)$/.exec(path);
-  const player=/^\/api\/player\/([^/]+)\/resources$/.exec(path)??/^\/__(?:ons|player)\/(?:runtime|manifest|data|resource)\/([^/]+)(?:\/|$)/.exec(path);
+  const player=/^\/api\/player\/([^/]+)\/(?:resources|pack-manifest\/[a-f0-9]{64})$/.exec(path)??/^\/__(?:ons|player)\/(?:runtime|manifest|data|resource)\/([^/]+)(?:\/|$)/.exec(path);
   const playerVersion=player?players.find(p=>p.id===player[1])?.versionId:undefined;
   const accessPromise=cachedContentAccess(request)??(options.access??getContentAccess)(request);
   cacheContentAccess(request,accessPromise);
@@ -77,11 +77,15 @@ export function createContentFetch(next:Fetcher,store:Store,options:Options):Fet
   const vary=headers.get('Vary');if(!vary?.split(',').some(v=>v.trim().toLowerCase()==='cookie'))headers.set('Vary',[vary,'Cookie'].filter(Boolean).join(', '));
   const result=new Response(response.body,{status:response.status,statusText:response.statusText,headers});
   if(request.method==='HEAD'||!response.ok||!response.headers.get('Content-Type')?.includes('application/json'))return result;
-  const projects=['/api/catalog','/api/account-catalog','/api/me/library','/api/me/save-shares','/api/public/work-stats'];
+  const projects=['/api/catalog','/api/account-catalog','/api/me/library','/api/me/library-organization','/api/me/save-shares','/api/public/work-stats'];
   const libraryRoute=/^\/api\/me\/library(?:\/[^/]+)?$/.test(path);
   if(!projects.includes(path)&&!workRoute&&!shareRead&&!libraryRoute)return result;
   const value=await result.clone().json();
   const all=await store.list();const byId=new Map(all.map(w=>[w.id,w]));
+  if(path==='/api/me/library-organization'&&!restrictedAllowed(access)){
+   const redact=(row:any)=>({...row,note:'',noteHidden:true});
+   return replace(result,Array.isArray(value)?value.map(redact):{...value,entries:Array.isArray(value.entries)?value.entries.map(redact):[]});
+  }
   if(shareRead){
    const safeShare=async(share:any)=>{
     const raw=byId.get(share.work?.id),work=raw?projectWork(raw,access):null,version=work?.versions.find(v=>v.id===share.version?.id);

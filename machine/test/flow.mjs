@@ -219,6 +219,11 @@ async function run() {
       { claimId, ...next() },
       "UNAUTHENTICATED",
     );
+  const checkGrants =
+    process.env.WVN_QA_DESTRUCTIVE_FIXTURE === "synthetic-only" &&
+    !process.env.WVN_QA_EXPECT_STOP
+      ? await (await import("./dashboard-grants.mjs")).checkDashboardGrants(pool, base)
+      : null;
   await start("worker.mjs");
   assert.equal(
     (await complete(call, denied.jobId, "failed")).error,
@@ -230,6 +235,7 @@ async function run() {
   assert.equal((await call("wvn_convert_work", conversion)).jobId, jobId);
   await limited.call("wvn_get_job", { id: jobId }, "NOT_FOUND");
   const { result } = await complete(call, jobId);
+  await checkGrants?.();
   assert(result.created > 0 && result.files > 0 && result.packs > 0);
   console.log("conversion", result.files, result.packs, result.created);
   const second = await complete(

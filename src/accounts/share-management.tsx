@@ -1,3 +1,4 @@
+import { NativeSelect } from "../components/ui/native-select";
 import { useEffect, useRef, useState } from "react";
 import { useContentAccess } from "../content/client";
 import type { useAccount } from "./client";
@@ -93,12 +94,12 @@ export function ShareManagement({
           刷新分享列表
         </Button>
         {!items.length && (
-          <p className="text-sm text-muted-foreground">还没有发布存档。</p>
+          <p className="text-sm text-kumo-subtle">还没有发布存档。</p>
         )}
         {items.map((s) => (
           <div className="account-pending space-y-2" key={s.id}>
             <h3>{s.title}</h3>
-            <p className="text-sm text-muted-foreground">
+            <p className="text-sm text-kumo-subtle">
               {s.mode === "public" ? "公开分享" : "链接分享"} ·{" "}
               {(
                 {
@@ -114,14 +115,14 @@ export function ShareManagement({
               {SHARE_PROGRESS[s.progress]}
               {s.spoiler && " · 含剧透说明"}
             </p>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-kumo-subtle">
               {!canEdit || s.contentRedacted ? "受限文字已隐藏，版本归属保持不变。" : s.metadataBasis === "published"
                 ? "版本信息已按发布时保存。"
                 : "旧分享未保存发布时版本信息，当前显示目录信息。"}
             </p>
             <div className="flex gap-2 flex-wrap">
               {s.mode === "public" && s.state === "active" && (
-                <Button variant="link" asChild>
+                <Button variant="ghost" data-link="" asChild>
                   <a href={`/s/${s.id}`}>查看公开详情</a>
                 </Button>
               )}
@@ -147,7 +148,7 @@ export function ShareManagement({
                 </>
               )}
             </div>
-            {!canEdit && <p className="text-xs text-muted-foreground">受限文案已隐藏；开启显示后可编辑原说明，撤回操作仍可使用。</p>}
+            {!canEdit && <p className="text-xs text-kumo-subtle">受限文案已隐藏；开启显示后可编辑原说明，撤回操作仍可使用。</p>}
           </div>
         ))}
         {next && (
@@ -192,7 +193,7 @@ export function ShareManagement({
             if (!open) setEdit(null);
           }}
         >
-          <AlertDialogContent className="max-h-[90dvh] overflow-y-auto">
+          <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>编辑分享说明</AlertDialogTitle>
               <AlertDialogDescription>
@@ -214,7 +215,7 @@ export function ShareManagement({
               onChange={(e) => setDescription(e.target.value)}
             />
             <Label htmlFor="edit-share-progress">进度类型</Label>
-            <select
+            <NativeSelect
               id="edit-share-progress"
               value={progress}
               onChange={(e) => setProgress(e.target.value as ShareProgress)}
@@ -224,7 +225,7 @@ export function ShareManagement({
                   {label}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
             <Label
               className="flex items-center gap-2"
               htmlFor="edit-share-spoiler"

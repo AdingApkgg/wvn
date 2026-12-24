@@ -9,6 +9,7 @@ export function registerTrustedCatalog(app:Hono,store:Store,render:(req:Request)
   registerJsonRoute(app,catalogContract.publicWork,async c=>{const id=parseWorkSlug(c.req.param('id')!),work=id?(await store.get(id)):null;return work?.versions.length?c.json(work):c.notFound()});
   app.on(['GET','HEAD'],'*',async c=>{
     let path:string;try{path=decodeURIComponent(new URL(c.req.url).pathname)}catch{return c.notFound()}
+    if(/^\/(rankings|messages|community)(?:\/|\.data|\/_\.data)?$/.test(path))return render(c.req.raw);
     const versions=(await Promise.all((await store.list()).flatMap(w=>w.versions).map(async v=>(await store.raw(v.id))!))).sort((a,b)=>b.legacyPath.length-a.legacyPath.length);
     const legacy=versions.find(v=>path===v.legacyPath.slice(0,-1)||path.startsWith(v.legacyPath));
     if(legacy){

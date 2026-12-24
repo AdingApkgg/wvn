@@ -38,11 +38,11 @@ export function mountShares(service: AccountService) {
     if (row.mode !== "public") throw new AccountError(404, "SHARE_UNAVAILABLE");
     return c.json((await sharing.inspect(c.req.param("id")!)));
   });
-  registerJsonRoute(app, shareContract.shareInspect, async (c) => {
+  registerJsonRoute(app, shareContract.shareInspect, async (c, requestInput) => {
     (await sharing.limit("inspect:" + peer(c), 120, 600_000));
     (await sharing.limit("inspect-global", 3000, 600_000));
     await sharing.catalog.refresh();
-    const body = await c.req.json();
+    const body = requestInput.body;
     return c.json((await sharing.inspect(c.req.param("id")!, body.secret)));
   });
   registerJsonRoute(app, shareContract.sharesOwn, async (c) => {
@@ -50,14 +50,14 @@ export function mountShares(service: AccountService) {
     await sharing.catalog.refresh().catch(() => {});
     return c.json((await sharing.listOwn(session.user.id, c.req.query("cursor"))));
   });
-  registerJsonRoute(app, shareContract.shareCreate, async (c) => {
+  registerJsonRoute(app, shareContract.shareCreate, async (c, requestInput) => {
     const { session } = await player(c, true);
     await sharing.catalog.refresh(true);
-    return c.json(await sharing.create(session.user.id, await c.req.json()), 201);
+    return c.json(await sharing.create(session.user.id, requestInput.body), 201);
   }, { invalidCode: "SHARE_TEXT_INVALID" });
-  registerJsonRoute(app, shareContract.shareEdit, async (c) => {
+  registerJsonRoute(app, shareContract.shareEdit, async (c, requestInput) => {
     const { session } = await player(c, true),
-      b = await c.req.json();
+      b = requestInput.body;
     await sharing.catalog.refresh(true);
     (await sharing.edit(session.user.id, c.req.param("id")!, b.revision, b));
     return c.json({ ok: true });
@@ -67,7 +67,7 @@ export function mountShares(service: AccountService) {
     (await sharing.revoke(session.user.id, c.req.param("id")!));
     return c.json({ ok: true });
   });
-  registerJsonRoute(app, shareContract.shareClaim, async (c) => {
+  registerJsonRoute(app, shareContract.shareClaim, async (c, requestInput) => {
     const { session } = await withLock(async () => (await player(c)));
     const release = budget.acquire(session.user.id, peer(c));
     try {
@@ -80,7 +80,7 @@ export function mountShares(service: AccountService) {
             if (current.session.user.id !== session.user.id)
               throw new AccountError(409, "IDENTITY_CHANGED");
           },
-          await c.req.json(),
+          requestInput.body,
           withLock,
         ),
       );
@@ -92,27 +92,34 @@ export function mountShares(service: AccountService) {
     const { session } = await player(c);
     return c.json(await claims.status(session.user.id, c.req.param("request")!));
   });
-  registerJsonRoute(app, shareContract.shareReport, async (c) => {
+  registerJsonRoute(app, shareContract.shareReport, async (c, requestInput) => {
     const { session } = await player(c);
-    const b = await c.req.json();
+    const b = requestInput.body;
     await sharing.catalog.refresh();
     (await sharing.report(session.user.id, b.shareId, b.secret, b.reason));
     return c.json({ ok: true });
   });
   app.post("/api/me/share-downloads", async (c) => {
     const { session } = await withLock(async () => (await player(c))),
-      input = await c.req.json();
+      input = await c.req.json<Record<string, unknown>>();
+    if (!input || typeof input !== "object" || Array.isArray(input) ||
+        typeof input.shareId !== "string" ||
+        (input.name !== undefined && typeof input.name !== "string") ||
+        (input.secret != null && typeof input.secret !== "string"))
+      throw new AccountError(400, "SHARE_INVALID");
+    const shareId = input.shareId;
+    const secret = input.secret ?? undefined;
     await sharing.catalog.refresh(true);
     const release = budget.acquire(session.user.id, peer(c));
     let owner = "",
       lease = "";
     try {
       const view = await withLock(async () => {
-        const source = (await sharing.authorize(input.shareId, input.secret));
+        const source = (await sharing.authorize(shareId, secret));
         owner = String(source.owner);
         const files = JSON.parse(String(source.files)) as SaveFile[];
         lease = (await sharing.leaseDownload(owner, files));
-        return (await sharing.inspect(input.shareId, input.secret));
+        return (await sharing.inspect(shareId, secret));
       });
       const selected =
         input.name === undefined
@@ -128,7 +135,7 @@ export function mountShares(service: AccountService) {
             c.req.raw.signal.aborted
           )
             throw new AccountError(409, "IDENTITY_CHANGED");
-          (await sharing.authorize(input.shareId, input.secret));
+          (await sharing.authorize(shareId, secret));
         });
       };
       async function* files() {

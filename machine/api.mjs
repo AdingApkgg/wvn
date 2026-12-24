@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:https";
 import { bases, errorCode, fail, need, parse, route } from "./contract.mjs";
-import { authorize, one, poolFor, sha, transaction } from "./db.mjs";
+import { authorize as authenticate, one, poolFor, sha, transaction } from "./db.mjs";
 import { partnerReader } from "./partner.mjs";
 import { publishing } from "./publishing.mjs";
 import { secret, settings } from "./settings.mjs";
@@ -76,6 +76,12 @@ async function publicFile(db, req, res, path) {
 const env = await settings(),
   pool = poolFor(process.env.WVN_MACHINE_PG);
 const reader = await partnerReader(env);
+// 独立监听器没有主站管理员实时鉴权，不能作为站内令牌的备用入口。
+async function authorize(db, auth) {
+  const user = await authenticate(db, auth);
+  need(user.accountId === null, "FORBIDDEN", 403);
+  return user;
+}
 async function execute(op, p, secret) {
   const auth = { secret, role: op.role, scope: op.scope };
   if (op.role === "partner") {

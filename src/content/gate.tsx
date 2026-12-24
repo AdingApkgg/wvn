@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import { Shield } from "lucide-react";
+import { ShieldIcon } from "@phosphor-icons/react";
 import { Button } from "../components/ui/button";
 import { useContentAccess } from "./client";
 import { safeReturnPath } from "./policy";
@@ -23,7 +23,7 @@ export function ContentGate({ code, returnTo, action }: { code: string; returnTo
   const label = !access.authenticated ? "登录并查看规则" :
     access.eligibility === "qualified" ? "前往浏览设置" : "查看规则与测试";
   return <section className="content-gate" aria-labelledby="content-gate-heading">
-    <Shield size={26} aria-hidden="true" />
+    <ShieldIcon size={26} aria-hidden="true" />
     <h1 id="content-gate-heading">此内容暂不可见</h1>
     <p>{descriptions[code] ?? "这部分内容目前受限，请查看浏览设置中的下一步说明。"}</p>
     <div className="content-actions">

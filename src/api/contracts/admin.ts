@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { publishingContract } from "./publishing.ts";
 import { endpoint } from "../endpoint.ts";
 import { metadataSchema } from "../../metadata.ts";
 
@@ -38,7 +39,17 @@ const shareVersion=z.object({id:s,title:s,number:n,engine:s,url:s,engineReleaseI
 export const moderationShareSchema=z.object({id:s,mode:z.enum(['public','link']),state:s,metadataRevision:revision,createdAt:n,expiresAt:n.nullable(),workId:s,versionId:s,work:shareWork.nullable(),version:shareVersion.nullable(),catalogStatus:z.enum(['visible','hidden','unavailable']),publication:z.object({work:shareWork,version:shareVersion}).nullable(),publicSource:z.object({id:s,title:s}).nullable(),author:s,files:z.array(z.object({name:s,bytes:n,sha256:s})),bytes:n,pending:shareText.nullable(),approved:shareText.nullable(),reports:z.array(z.object({id:s,reason:s,created:n}))});
 const adminRole=z.object({admin:z.boolean(),adminProtected:z.boolean(),adminRevision:revision});
 export const dashboardUserSchema=adminRole.extend({id:s,uid:s,name:s,published:z.boolean(),joinedAt:s,eligibility:s});
+const cdnLine=z.object({id:s.min(1).max(40),storeId:s.min(1).max(40),kind:z.enum(['direct','cdn']),name:s.min(1).max(36),enabled:z.boolean(),template:s.max(512),match:s.max(180)}).strict();
+const storageId=s.min(1).max(40);
+const storageSource=z.object({id:storageId,name:s.min(1).max(36),provider:z.enum(['b2','oss','s3','custom']),bucket:s.min(3).max(63),region:s.max(63),endpoint:s.max(250),objectPath:s.min(1).max(230)}).strict();
+const storageCredential=z.union([z.object({id:storageId,clear:z.literal(true)}).strict(),z.object({id:storageId,keyId:s.regex(/^[!-~]{1,256}$/),secret:s.regex(/^[!-~]{1,512}$/)}).strict()]);
+const cdnSettings=z.object({revision,stores:z.array(storageSource).min(1).max(16),defaultId:s.min(1).max(40),lines:z.array(cdnLine).min(1).max(16)}).strict();
+const cdnView=cdnSettings.extend({credentialedIds:z.array(storageId),canEncrypt:z.boolean()});
 export const dashboardContract={
+ ...publishingContract,
+ dashCdnProbe:endpoint('POST','/api/dash/cdn/probe',z.object({body:z.object({id:storageId,revision,sha256:s.regex(/^[a-f0-9]{64}$/)}).strict()}),z.object({status:n,bytes:n.nullable(),elapsedMs:n})),
+ dashCdn:endpoint('GET','/api/dash/cdn',empty,cdnView),
+ dashSetCdn:endpoint('POST','/api/dash/cdn',z.object({body:cdnSettings.extend({credentials:z.array(storageCredential).max(16).optional()})}),cdnView),
  dashOverview:endpoint('GET','/api/dash/overview',empty,z.object({users:n,pendingShares:n,works:n.nullable(),versions:n.nullable(),catalogAvailable:z.boolean(),contentEnabled:z.boolean()})),
  dashUsers:endpoint('GET','/api/dash/users',z.object({query:z.object({q:s.max(100).optional(),page:z.coerce.number().int().min(1).max(10000).optional()}).optional()}),z.object({items:z.array(dashboardUserSchema),next:n.nullable()})),
  dashAudit:endpoint('GET','/api/dash/audit',empty,z.array(z.object({id:z.union([s,n]),actor:s,action:s,target:s,reason:s,status:n.nullable(),created_at:s}))),
@@ -46,7 +57,12 @@ export const dashboardContract={
  dashAdminChange:endpoint('POST','/api/dash/users/{uid}/admin',z.object({params:z.object({uid:id}),body:z.object({action:z.enum(['grant','revoke']),revision,reason}).strict()}),adminRole),
 };
 const file=z.object({path:s,sha256:s});
-const engineSummary=z.object({schema:n,versions:n,emscriptenVersions:n,toolchains:z.array(z.object({id:s,version:s,emsdkCommit:s})),releases:z.array(z.object({id:s,kind:z.enum(['ONS','Artemis','RenPy','Tyrano']),mode:z.enum(['factory','global','javascript']),files:z.array(file),sourceCapability:z.literal('imported-prebuilt'),versions:n})),bindings:z.array(z.object({playerId:s,versionId:s,releaseId:s,legacyEngine:s,saveCompatibilityId:s})),status:z.object({schema:n,at:s,jobs:z.array(z.object({id:s,recipe:s,state:s,at:s.optional(),sdk:z.object({id:s,version:s,status:s}).nullable(),releaseId:s.nullable(),compatibility:s.nullable(),errorCode:s.nullable()}))})});
+const releaseFields={id:s,files:z.array(file),versions:n};
+const releaseSummary=z.discriminatedUnion("sourceCapability",[
+ z.object({...releaseFields,sourceCapability:z.literal("imported-prebuilt"),kind:z.enum(["ONS","Artemis","RenPy","Tyrano"]),mode:z.enum(["factory","global","javascript"])}),
+ z.object({...releaseFields,sourceCapability:z.literal("source-build"),kind:z.literal("ONS"),mode:z.literal("factory"),files:z.array(file).length(2)}),
+]);
+const engineSummary=z.object({schema:n,versions:n,emscriptenVersions:n,toolchains:z.array(z.object({id:s,version:s,emsdkCommit:s})),releases:z.array(releaseSummary),bindings:z.array(z.object({playerId:s,versionId:s,releaseId:s,legacyEngine:s,saveCompatibilityId:s})),status:z.object({schema:n,at:s,jobs:z.array(z.object({id:s,recipe:s,state:s,at:s.optional(),sdk:z.object({id:s,version:s,status:s}).nullable(),releaseId:s.nullable(),compatibility:s.nullable(),errorCode:s.nullable()}))})});
 export function managementContract(prefix='/api/manage') {return {
  manageLogin:endpoint('POST',prefix+'/login',login,ok),
  manageEngines:endpoint('GET',prefix+'/engines',empty,engineSummary),

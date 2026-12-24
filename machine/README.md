@@ -9,17 +9,21 @@
 
 `public` 只读主站的[签名目录](https://wg.saop.cc/assets/wvn-player/catalog/v1/catalog.json)，固定[公钥](../player-kit/catalog-public.jwk)和允许的资源节点，成功结果缓存 60 秒。`staging` 使用本测试库的目录、密钥和资源，实时读取。发布操作没有生产目标参数。测试库初始目录为空，不能借此改写主站。
 
+## 从后台复制提示词
+
+[管理员协作发布](dashboard.md)使用站内管理员身份，按登记源和操作签发个人令牌。支持仅验收、验收后发布和单独回退。站内网关与独立 operator 服务使用不同的令牌，发布目标均为隔离目录。
+
 ## 先跑隔离验收
 
-在 Linux 测试机使用非 root 用户、Node.js 24+、npm、OpenSSL、PostgreSQL 服务端及其命令行工具。保持仓库内 `machine/` 和 `player-kit/` 的相对位置。
+在 Linux 测试机使用非 root 用户、Bun 1.4.5+、OpenSSL、PostgreSQL 服务端及其命令行工具。保持仓库内 `machine/` 和 `player-kit/` 的相对位置。
 
 ```bash
 cd machine
-npm ci --ignore-scripts
-npm test
-npm run test:isolated
-WVN_TEST_MCP=http npm run test:isolated
-npm run --silent openapi > /tmp/wvn-machine.openapi.json
+bun install --frozen-lockfile --ignore-scripts
+bun run test
+bun run test:isolated
+WVN_TEST_MCP=http bun run test:isolated
+bun run --silent openapi > /tmp/wvn-machine.openapi.json
 ```
 
 [隔离测试](test/isolated.sh) 会起临时 PostgreSQL Unix socket、独立 TLS 证书、API、执行器及多个真实 MCP 客户端。默认端口 39493，可用 `WVN_TEST_PORT` 修改。测试覆盖同一作品两版共存与逐版回退、令牌隔离与撤销、认领冲突、重复提交、内容损坏、模拟 429 和 503 后停止并回退。它只使用合成数据，浏览器验收另见下文。
@@ -40,7 +44,7 @@ export WVN_TLS_KEY="$HOME/qa-tls/tls.key"
 export NODE_EXTRA_CA_CERTS="$HOME/qa-tls/ca.pem"
 export WVN_MACHINE_VERIFIER="$PWD/verifiers/tyrano-v49795.mjs"
 createdb -h /var/run/postgresql wvn_machine_qa
-node operator.mjs init
+bun operator.mjs init
 ```
 
 - 只接受 `wvn_machine_*` 专库。初始化创建独立 schema、空签名目录和一对 P-256 密钥。根目录权限 0700，私钥和令牌 0600。不复用主站或对象存储密钥。
@@ -52,21 +56,21 @@ node operator.mjs init
 权限按令牌拆分。下面是演练用的管理员全流程权限，日常可将同一操作者的转换和发布拆成两把不同权限的令牌。不同管理员使用不同 `subject`。同一 subject 共享任务归属、认领和幂等范围，不能给不同操作者共用。
 
 ```bash
-node operator.mjs issue partner partner-demo catalog:read 86400 "$WVN_MACHINE_ROOT/partner.key"
-node operator.mjs issue admin admin-demo release:read,release:stage,release:convert,release:validate,release:publish,release:rollback 3600 "$WVN_MACHINE_ROOT/admin.key"
+bun operator.mjs issue partner partner-demo catalog:read 86400 "$WVN_MACHINE_ROOT/partner.key"
+bun operator.mjs issue admin admin-demo release:read,release:stage,release:convert,release:validate,release:publish,release:rollback 3600 "$WVN_MACHINE_ROOT/admin.key"
 # 需要撤销时使用签发返回的 UUID
-# node operator.mjs revoke <uuid>
+# bun operator.mjs revoke <uuid>
 ```
 
 控制台只打印标识，令牌写入新文件，数据库保存摘要。有效期以秒计，最长 30 天。只给对应客户端分发它自己的令牌。签发、撤销、源登记只能由本机操作员执行。服务端逐次鉴权，队列执行和最终切换再次检查，撤销后已有连接也无法继续提交。
 
-在两个进程中分别带上前面的环境，运行 `npm run api` 和 `npm run worker`。首次只做目录查询可仅起 API。将以下两个条目分别放入对应角色的 MCP 客户端，按实际路径修改。**合作站不应配置管理员条目。**
+在两个进程中分别带上前面的环境，运行 `bun run api` 和 `bun run worker`。首次只做目录查询可仅起 API。将以下两个条目分别放入对应角色的 MCP 客户端，按实际路径修改。**合作站不应配置管理员条目。**
 
 ```json
 {
   "mcpServers": {
     "wvn-catalog": {
-      "command": "node",
+      "command": "bun",
       "args": ["/srv/wvn/machine/mcp.mjs", "partner"],
       "env": {
         "WVN_MACHINE_ORIGIN": "https://127.0.0.1:39491",
@@ -75,7 +79,7 @@ node operator.mjs issue admin admin-demo release:read,release:stage,release:conv
       }
     },
     "wvn-admin": {
-      "command": "node",
+      "command": "bun",
       "args": ["/srv/wvn/machine/mcp.mjs", "admin"],
       "env": {
         "WVN_MACHINE_ORIGIN": "https://127.0.0.1:39491",
@@ -151,7 +155,7 @@ console.log((await response.json()).items)
 操作员先把已获分发许可、可由对应 Web 引擎运行的文件放到 `$WVN_MACHINE_ROOT/inputs/<workId>/game/`，引擎文件放到同级 `engine/`。同级 `source.json` 结构见 [合成输入生成器](test/fixture.mjs) 和 [四类引擎绑定测试](test/checks.test.mjs)。需包含 `publicDistribution: true`、workId、entry、saveCompatibilityId、engineResources 和逐文件的 path、bytes、sha256、contentType，按需填写 externalIds、editionLabel、startupPaths、sharedEngine、lazyload。登记只接受本地操作员核定的原始 JSON 字节摘要。
 
 ```bash
-node operator.mjs register v49795 "$APPROVED_SOURCE_JSON_SHA256"
+bun operator.mjs register v49795 "$APPROVED_SOURCE_JSON_SHA256"
 ```
 
 转换从已展开且适配过的作品目录开始。执行器核 SHA-256，将小文件组成 Pack，大文件独立复用，生成页摘要、清单和签名目录。相同对象核对后复用，已有同名对象若损坏则拒绝覆盖。此服务不抓取游戏、不移植任意 EXE、不写 B2/OSS。
@@ -194,11 +198,11 @@ cd machine
 export WVN_TEST_WORK=v49795 WVN_TEST_MCP=http WVN_TEST_SITES=yes
 export WVN_TEST_SITE_RUNTIME=bun
 export WVN_MACHINE_ASSETS=https://assets.qa.invalid WVN_QA_CHECK_PUBLIC=no
-node operator.mjs init
-node test/prepare-sites.mjs
-node test/flow.mjs
+bun operator.mjs init
+bun test/prepare-sites.mjs
+bun test/flow.mjs
 ```
 
-默认通过 Bun 1.4.5+ 创建、构建和运行网站，使用已安装的 Node.js 24.13+ 运行 MCP 和 Playwright 驱动。只在检查旧工具链时将 `WVN_TEST_SITE_RUNTIME` 设为 `node`，建站和测试要使用同一设置。
+默认通过 Bun 1.4.5+ 创建、构建和运行网站，用同一套 Bun 运行 MCP 和 Playwright 驱动。只在检查旧工具链时将 `WVN_TEST_SITE_RUNTIME` 设为 `node`，建站和测试要使用同一设置。
 
 [测试流程](test/partner-sites.mjs) 在测试发布后使用合作站 MCP 查出的版本 ID。四个站点依次独占 39507 端口。每站使用临时账号和独立 SQLite，真实点击原生保存与读取，退出后重启网站服务，换新的 Chromium 持久配置重新登录，核对槽位、对白、背景音乐和云端请求。只允许站点和测试目录请求，Pack/CAS 由浏览器测试工具从已校验的本地对象应答。报告在 `sandbox/evidence/<framework>/`。流程检查测试目录回退，保留原始失败。验证失败的站点会使整个流程失败。

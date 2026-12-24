@@ -7,7 +7,10 @@ import {players} from '../../public/player/registry.mjs';
 const digest=z.string().regex(/^[a-f0-9]{64}$/);
 const path=z.string().regex(/^(?!\.)(?!.*(?:\/\.|\\|[?#:%]))[A-Za-z0-9_./-]+$/);
 const file=z.object({path,sha256:digest}).strict();
-const release=z.object({id:z.string(),kind:z.enum(['ONS','Artemis','RenPy','Tyrano']),mode:z.enum(['factory','global','javascript']),files:z.array(file).min(1),sourceCapability:z.literal('imported-prebuilt'),sourceCommit:z.null(),sdk:z.null()}).strict();
+const release=z.union([
+ z.object({id:z.string(),kind:z.enum(['ONS','Artemis','RenPy','Tyrano']),mode:z.enum(['factory','global','javascript']),files:z.array(file).min(1),sourceCapability:z.literal('imported-prebuilt'),sourceCommit:z.null(),sdk:z.null()}).strict(),
+ z.object({id:z.string(),kind:z.literal('ONS'),mode:z.literal('factory'),files:z.array(file).length(2),sourceCapability:z.literal('source-build'),sourceCommit:z.string().regex(/^[a-f0-9]{40}$/),sdk:z.string().regex(/^emsdk-\d+\.\d+\.\d+-linux-x64$/)}).strict(),
+]);
 const binding=z.object({playerId:z.string(),versionId:z.string(),releaseId:z.string(),legacyEngine:digest,saveCompatibilityId:z.string()}).strict();
 const toolchain=z.object({id:z.string().regex(/^[a-z0-9.-]+$/),version:z.string().regex(/^\d+\.\d+\.\d+$/),emsdkCommit:z.string().regex(/^[a-f0-9]{40}$/),releaseCommit:z.string().regex(/^[a-f0-9]{40}$/),files:z.array(file).min(1),platform:z.literal('linux-x64')}).strict();
 const schema=z.object({schema:z.literal(1),releases:z.array(release),bindings:z.array(binding),toolchains:z.array(toolchain)}).strict();
@@ -25,7 +28,9 @@ export function validateEngineRegistry(input:unknown):EngineRegistry{
   const b=value.bindings.find(b=>b.versionId===p.versionId),r=b&&releases.get(b.releaseId);
   if(!b||!r||b.playerId!==p.id||b.legacyEngine!==p.engine||b.saveCompatibilityId!==`legacy:${p.versionId}:${p.engine}`)throw Error('Legacy save identity differs');
   const kind='runtimeKind' in p?p.runtimeKind:'ONS';if(r.kind!==kind)throw Error('Mixed engine family');
-  const expected=kind==='ONS'?{'onsyuri.js':'334ee32249dce6c8d6cdf7e0c6b68e704129c58efa949336c8fad14742a882c1','onsyuri.wasm':p.engine}:(p as typeof players[number]&{engineFiles:Record<string,string>}).engineFiles;
+  if(p.converted&&r.sourceCapability!=='source-build'||!p.converted&&r.sourceCapability!=='imported-prebuilt')throw Error('Engine provenance differs');
+  const expected=kind==='ONS'&&!p.converted?{'onsyuri.js':'334ee32249dce6c8d6cdf7e0c6b68e704129c58efa949336c8fad14742a882c1','onsyuri.wasm':p.engine}:p.engineFiles;
+  if(!expected)throw Error('Missing registered engine artifacts');
   if(r.files.length!==Object.keys(expected).length||r.files.some(f=>expected[f.path]!==f.sha256))throw Error('Mixed or incomplete engine artifacts');
  }
  return value;

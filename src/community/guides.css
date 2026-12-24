@@ -1,0 +1,30 @@
+.guide-panel { container-type:inline-size; }
+.guide-panel progress { flex:1; max-width:180px; height:10px; accent-color:var(--primary) }
+.guide-panel .guide-choice button {
+  text-align:start; border-radius:15px; padding:13px 18px; width:100%; min-height:48px;
+  background:var(--background); border:1px solid var(--border); white-space:pre-wrap;
+}
+.guide-panel .guide-choice button:enabled {color:var(--primary)}
+.guide-panel .guide-prompt {font-size:1.14rem; white-space:pre-wrap; font-weight:550}
+.guide-panel .guide-field {border-block-start:1px solid var(--border);padding-top:12px}
+.guide-field>span {flex:1 1 160px}
+.guide-canvas {overflow:auto;max-height:min(65dvh,580px);background:var(--c-high);border-radius:16px}
+.guide-canvas svg {display:block;max-width:none;margin-inline:auto;font-size:13px}
+.guide-canvas text {fill:currentColor}
+.guide-map-key {list-style:none;display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr))}
+.guide-map-key li,.guide-option {padding:14px;border-radius:16px;background:var(--background)}
+.guide-map-key p {font-size:.9rem}
+.guide-node {border:1px solid var(--border);border-radius:20px;padding:16px}
+.guide-node legend {padding-inline:7px;color:var(--primary)}
+.guide-option label {flex:1 1 185px}
+.guide-option :is(input,select) {margin-top:4px}
+.guide-diff {padding:14px;border-radius:16px;background:var(--background);white-space:pre-wrap;display:grid;gap:10px}
+.guide-diff :is(ins,del) {display:block;padding:6px 10px;text-decoration:none;border-inline-start:3px solid}
+.guide-diff del {border-color:var(--destructive);background:color-mix(in srgb,var(--destructive) 10%,transparent)}
+.guide-diff ins {border-color:var(--primary);background:color-mix(in srgb,var(--primary) 10%,transparent)}
+@container (max-width:520px) {
+  .guide-panel .guide-option,.guide-panel .guide-node {padding:10px}
+  .guide-panel .guide-field>span {flex-basis:100%;order:3}
+  .guide-panel .guide-field>button {margin-inline-start:auto}
+  .guide-panel .community-row>select {flex-basis:100%}
+}

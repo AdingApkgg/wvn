@@ -18,6 +18,7 @@ export type RoomsOptions = {
   authenticate(c: Context): Promise<RoomActor | null>;
   isSessionActive(actor: RoomActor): Promise<boolean>;
   isPublishedVersion(id: string): Promise<boolean>;
+  authorizeVersion?(actor:RoomActor,id:string):Promise<boolean>;
   redisPrefix?: string; turnUrls?: string[]; turnSecret?: string; webTransportUrl?: string;
   sessionCheckMs?: number;
 };
@@ -52,6 +53,15 @@ export function mountRooms(app: Hono, options: RoomsOptions) {
   async function active(actor: RoomActor) {
     if (!actor || !await options.isSessionActive(actor)) throw new RoomError(401, 'unauthorized');
   }
+  async function roomAccess(actor:RoomActor,id:string){
+    const row=await options.db.prepare("SELECT version_id FROM rooms WHERE id=$1").get(identifier(id));
+    if(!row||!await options.isPublishedVersion(row.version_id)||
+      (options.authorizeVersion&&!await options.authorizeVersion(actor,row.version_id)))throw new RoomError(404,"room_not_found");
+  }
+  async function live(actor:RoomActor,id:string){
+    await active(actor);
+    await roomAccess(actor,id);
+  }
   const wrap = (fn: (c: Context, actor: RoomActor) => Promise<unknown>, status = 200) => async (c: Context) => {
     try {
       if (stopped) throw new RoomError(503, 'realtime_unavailable');
@@ -60,6 +70,10 @@ export function mountRooms(app: Hono, options: RoomsOptions) {
       if (!actor) throw new RoomError(401, 'unauthorized');
       await active(actor);
       await limit('http:' + actor.sessionId, 160, 10_000);
+      const roomId=c.req.param("id");
+      if (roomId && !/\/(leave|close)$/.test(c.req.path)) {
+        await roomAccess(actor,roomId);
+      }
       return c.json(await fn(c, actor), status as 200);
     } catch (error) {
       const known = error instanceof RoomError ? error : new RoomError(503, 'realtime_unavailable');
@@ -69,7 +83,7 @@ export function mountRooms(app: Hono, options: RoomsOptions) {
   async function body(c: Context) {
     if (Number(c.req.header('content-length') ?? 0) > MAX_FRAME) throw new RoomError(413, 'frame_too_large');
     // Hono 的 body-limit 同时覆盖无 Content-Length 的流式请求。
-    const value = await c.req.json().catch(() => { throw new RoomError(400, 'invalid_json'); });
+    const value = await c.req.json<Record<string, unknown>>().catch(() => { throw new RoomError(400, 'invalid_json'); });
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new RoomError(400, 'invalid_json');
     return value;
   }
@@ -79,14 +93,26 @@ export function mountRooms(app: Hono, options: RoomsOptions) {
   const sizeLimit = bodyLimit({ maxSize: MAX_FRAME, onError: c => c.json({ error: 'frame_too_large' }, 413) });
   app.use(base, sizeLimit);
   app.use(base + '/*', sizeLimit);
-  app.post(base, wrap(async (c, actor) => store.create(actor, (await body(c)).versionId), 201));
+  app.post(base, wrap(async (c, actor) => {
+    const id=identifier((await body(c)).versionId);
+    if (options.authorizeVersion&&!await options.authorizeVersion(actor,id)) throw new RoomError(404,"version_not_found");
+    return store.create(actor,id);
+  }, 201));
   app.get(base + '/:id', wrap((c, actor) => store.snapshot(c.req.param('id')!, actor)));
-  app.post(base + '/:id/join', wrap((c, actor) => changed(c.req.param('id')!, store.join(c.req.param('id')!, actor))));
+  app.post(base + '/:id/join', wrap(async (c, actor) => {
+    const id=identifier(c.req.param('id'));
+    const value=c.req.raw.body ? await body(c) : {};
+    return changed(id,store.join(id,actor,value.versionId));
+  }));
   app.post(base + '/:id/leave', wrap((c, actor) => changed(c.req.param('id')!, store.leave(c.req.param('id')!, actor))));
   app.post(base + '/:id/close', wrap((c, actor) => changed(c.req.param('id')!, store.close(c.req.param('id')!, actor))));
   app.post(base + '/:id/kick', wrap(async (c, actor) => changed(c.req.param('id')!, store.kick(c.req.param('id')!, actor, (await body(c)).userId))));
   app.get(base + '/:id/sync', wrap((c, actor) => store.sync(c.req.param('id')!, actor, Number(c.req.query('after') ?? 0))));
   app.post(base + '/:id/events', wrap(async (c, actor) => changed(c.req.param('id')!, store.send(c.req.param('id')!, actor, await body(c)))));
+  app.post(base + '/:id/decision', wrap(async (c, actor) => {
+    const id = identifier(c.req.param('id'));
+    return changed(id, store.decide(id, actor, await body(c)));
+  }));
   app.post(base + '/:id/ticket', wrap(async (c, actor) => {
     const id = identifier(c.req.param('id'));
     await store.member(id, actor);
@@ -124,7 +150,7 @@ export function mountRooms(app: Hono, options: RoomsOptions) {
     if (!connection.ready || !connection.actor || !connection.roomId || connection.flushing || connection.ws.readyState !== WebSocket.OPEN) return;
     connection.flushing = true;
     try {
-      await active(connection.actor);
+      await live(connection.actor,connection.roomId);
       const result = await store.sync(connection.roomId, connection.actor, connection.cursor, false);
       for (const value of result.events) send(connection, { type: 'event', event: value });
       connection.cursor = result.cursor;
@@ -143,7 +169,7 @@ export function mountRooms(app: Hono, options: RoomsOptions) {
       const stored = await redis(['GETDEL', prefix + 'ticket:' + hash(input.ticket)]);
       if (!stored) throw new RoomError(401, 'unauthorized');
       const ticket = JSON.parse(String(stored));
-      await active(ticket.actor);
+      await live(ticket.actor,ticket.roomId);
       await store.member(ticket.roomId, ticket.actor);
       connection.actor = ticket.actor; connection.roomId = ticket.roomId;
       await presence(connection);
@@ -154,7 +180,7 @@ export function mountRooms(app: Hono, options: RoomsOptions) {
       if (sync.head > sync.cursor) setImmediate(() => void flush(connection));
       return;
     }
-    await active(connection.actor);
+    await live(connection.actor,connection.roomId!);
     await store.member(connection.roomId!, connection.actor);
     await limit('socket:' + connection.actor.sessionId, 80, 10_000);
     if (input.type === 'sync') {

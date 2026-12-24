@@ -4,14 +4,10 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-test("Oxc executes TSX, parameter properties, JSON, aliases and extensionless imports in a child process", () => {
+test("Bun executes TSX, parameter properties, JSON, aliases and extensionless imports in a child process", () => {
   const result = spawnSync(
     process.execPath,
-    [
-      "--import",
-      "@oxc-node/core/register",
-      "tests/fixtures/runtime-loader/entry.ts",
-    ],
+    ["tests/fixtures/runtime-loader/entry.ts"],
     {
       cwd: root,
       env: { ...process.env, WVN_RUNNER_CHILD: "1" },

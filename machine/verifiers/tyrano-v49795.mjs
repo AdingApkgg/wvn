@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 // 这条路线只覆盖已经校准的《情人节小剧场》。换作品必须重新选取剧情点。
 import { story } from "./tyrano-story.mjs";
 import assert from "node:assert/strict";

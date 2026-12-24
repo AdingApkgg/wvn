@@ -1,3 +1,4 @@
+import { importSsrModule } from './helpers/ssr-import.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { postgresFixture } from './helpers/postgres.ts';
@@ -9,10 +10,8 @@ test('source listener and separately loaded SSR runtime share one PostgreSQL sto
   process.env.WG_DATABASE_SCHEMA = pg.schema;
   const stores = new Set<ReturnType<typeof import('../src/server/runtime.ts').getStore>>();
   try {
-    const aUrl = new URL('../src/server/runtime.ts?listener', import.meta.url);
-    const bUrl = new URL('../src/server/runtime.ts?ssr', import.meta.url);
-    const a = await import(aUrl.href) as typeof import('../src/server/runtime.ts');
-    const b = await import(bUrl.href) as typeof import('../src/server/runtime.ts');
+    const a = await import('../src/server/runtime.ts');
+    const b = await importSsrModule(new URL('../src/server/runtime.ts', import.meta.url)) as typeof a;
     assert.notEqual(a, b, 'exercise separate module instances like source and the SSR bundle');
     const listener = a.getStore(), ssr = b.getStore();
     stores.add(listener); stores.add(ssr);

@@ -5,6 +5,10 @@ import {test}from'node:test';import assert from'node:assert/strict';import{Hono}
  try{const app=new Hono();registerTrustedCatalog(app,store,async req=>new Response('TRUSTED '+new URL(req.url).pathname));
  for(const path of ['/','/_root.data','/b315601/','/b315601/1/','/b315601.data','/b315601/1.data'])assert.equal((await app.request('https://localhost'+path)).status,200,path);
  assert.equal((await(await app.request('https://localhost/api/catalog')).json()).length,1);
+ for(const base of ['/rankings','/messages','/community']){
+  for(const suffix of ['','/','.data','/_.data'])assert.equal(await(await app.request('https://localhost'+base+suffix)).text(),'TRUSTED '+base+suffix);
+  assert.equal((await app.request('https://localhost'+base+'/private')).status,404);
+ }
  for(const path of ['/old-game/','/old-game/index.html','/old-game%2Findex.html']){const r=await app.request('https://localhost'+path);assert.equal(r.status,302,path);assert.equal(r.headers.get('location'),'/b315601/1/')}
  for(const path of ['/old-game/engine.js','/old-game/index.html.','/old-game/index.html%20','/manage','/api/manage/catalog','/state/catalog.db','/random/1/'])assert.equal((await app.request('https://localhost'+path)).status,404,path);
  }finally{(await store.close())}

@@ -1,21 +1,26 @@
-import * as React from "react";
-import { cn } from "cn";
-import { Label as LabelPrimitive } from "radix-ui";
+import { Label as KumoLabel } from "@cloudflare/kumo/components/label";
+import { Children, createContext, useContext, useId, type ComponentProps } from "react";
 
-function Label({
-  className,
-  ...props
-}: React.ComponentProps<typeof LabelPrimitive.Root>) {
-  return (
-    <LabelPrimitive.Root
-      data-slot="label"
-      className={cn(
-        "flex items-center gap-2 text-sm leading-none font-medium select-none group-data-[disabled=true]:pointer-events-none group-data-[disabled=true]:opacity-50 peer-disabled:cursor-not-allowed peer-disabled:opacity-50",
-        className,
-      )}
-      {...props}
-    />
-  );
+const FieldName = createContext<string | undefined>(undefined);
+
+// 显式关联与嵌套表单共用可见文案，避免再维护一份容易不同步的 aria-label。
+export function useFieldName(props: { id?: string; "aria-label"?: string; "aria-labelledby"?: string }) {
+  const nested = useContext(FieldName);
+  if (props["aria-label"] || props["aria-labelledby"]) return props["aria-labelledby"];
+  return nested ?? (props.id ? props.id + "-label" : undefined);
 }
 
-export { Label };
+export function Label({ htmlFor, className, children }: ComponentProps<typeof KumoLabel>) {
+  const id = useId();
+  if (htmlFor) {
+    return <KumoLabel className={className} htmlFor={htmlFor}><span id={htmlFor + "-label"}>{children}</span></KumoLabel>;
+  }
+  const nodes = Children.toArray(children);
+  const split = nodes.findIndex(child => typeof child !== "string" && typeof child !== "number");
+  if (split <= 0) return <KumoLabel className={className}>{children}</KumoLabel>;
+  return <FieldName.Provider value={id}>
+    <label className={className}>
+      <span id={id}>{nodes.slice(0, split)}</span>{nodes.slice(split)}
+    </label>
+  </FieldName.Provider>;
+}

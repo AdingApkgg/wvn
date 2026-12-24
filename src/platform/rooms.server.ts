@@ -36,11 +36,20 @@ export async function mountAccountRooms(service: AccountService, catalog: Store,
       async authenticate(c) {
         try {
           const player = await service.player(c);
+          if(c.req.header("x-wg-binding")!==player.binding)return null;
           return { userId: player.session.user.id, sessionId: player.session.session.id, displayName: player.session.user.name,
             authVersion: Number(player.binding.slice(player.binding.lastIndexOf(':') + 1)) };
         } catch { return null; }
       },
       isSessionActive,
+      authorizeVersion:service.config.contentGate ? async (actor,version)=>{
+        type Access=Awaited<ReturnType<typeof service.content.getAccess>>;
+        const visible=(service.config as {visibleCatalog?:(request:Request,access:Access)=>Promise<{versions:{id:string}[]}[]>}).visibleCatalog;
+        if(!visible)return false;
+        const access=await service.content.getAccess(actor.userId,actor.sessionId);
+        const items=await visible(new Request(service.config.origin+"/api/rooms"),access);
+        return items.some(w=>w.versions.some(v=>v.id===version));
+      }:undefined,
       async isPublishedVersion(id) { return (await catalog.raw(id))?.status === 'published'; },
       redisPrefix: env.WG_ROOMS_REDIS_PREFIX ?? 'wvn:rooms:' + cacheIdentity + ':',
       turnUrls, turnSecret: env.WG_TURN_SECRET, webTransportUrl: env.WG_WEBTRANSPORT_URL,

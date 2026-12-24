@@ -39,6 +39,30 @@ test("窗口复查资格后保留同账号书架草稿",async({page})=>{
   await expect(row.getByLabel("私人笔记")).toHaveValue("仍需保存的草稿");
 });
 
+test("社区资格与服务端快照冲突时停止循环，手动重试才恢复",async({page})=>{
+  await qualifiedShelf(page);
+  await page.goto("/community?tab=lists&edit=new");
+  const draft=page.getByLabel("书单名称");
+  await draft.fill("复查前的书单");
+  const previous=(await api(page,"/api/me/content")).data;
+  expect(previous.canViewRestricted).toBe(true);
+  // 接口滞后时仍返回先前的资格，路由已仅允许公共浏览。
+  expect((await api(page,"/api/me/content/mode",{mode:"public"},"PATCH")).status).toBe(200);
+  let calls=0;
+  await page.route("**/api/me/content",route=>++calls>8?route.abort():route.fulfill({json:previous}));
+  await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
+  const retry=page.locator("main").getByRole("button",{name:"重试",exact:true});
+  await expect(retry).toBeVisible();
+  await expect(draft).not.toBeVisible();
+  await page.waitForLoadState("networkidle");
+  expect(calls).toBeGreaterThan(0);
+  expect(calls).toBeLessThanOrEqual(6);
+  await page.unroute("**/api/me/content");
+  await retry.click();
+  await expect(draft).toBeVisible();
+  await expect(draft).toHaveValue("");
+});
+
 test("取消阅读离开确认不会推进服务端记录",async({page})=>{
   const row=await qualifiedShelf(page),before=(await api(page,"/api/me/library")).data;
   await row.getByRole("button",{name:"开始阅读",exact:true}).click();
@@ -85,11 +109,11 @@ test("统一确认支持键盘取消并返回触发控件",async({page})=>{
   await dialog.getByRole("button",{name:"取消",exact:true}).click();await expect(trigger).toBeFocused();
 });
 
-test("四个任务导航与分享页共用一个页头", async ({ page }) => {
+test("七个主导航入口与分享页共用一个页头", async ({ page }) => {
   await page.goto("/s/ui-ux-missing");
   await expect(page.locator("header.site-header")).toHaveCount(1);
   const navigation = page.getByRole("navigation", { name: "主要导航" });
-  for (const name of ["发现", "书架", "存档", "设置"]) await expect(navigation.getByRole("link", { name, exact: true })).toBeVisible();
+  for (const name of ["发现", "排行榜", "书架", "社区", "消息", "存档", "设置"]) await expect(navigation.getByRole("link", { name, exact: true })).toBeVisible();
   await expect(navigation.getByRole("link", { name: "存档", exact: true })).toHaveAttribute("aria-current", "page");
 });
 
@@ -182,7 +206,7 @@ test("目录在各断点保持自适应布局、触控尺寸和完整搜索条�
     await page.setViewportSize({width,height:900});await page.goto("/?q=ATRI&engine=Artemis");
     await expect(page.getByRole("searchbox")).toBeVisible();
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-    for(const box of await page.getByRole("navigation",{name:"主要导航"}).getByRole("link").evaluateAll(nodes=>nodes.map(node=>{const r=node.getBoundingClientRect();return {width:r.width,height:r.height}}))) {expect(box.width).toBeGreaterThanOrEqual(44);expect(box.height).toBeGreaterThanOrEqual(44);}
+    for(const box of await page.getByRole("navigation",{name:"主要导航"}).getByRole("link").evaluateAll(nodes=>nodes.map(node=>{const r=node.getBoundingClientRect();return {width:r.width,height:r.height}}))) {expect(box.width).toBeGreaterThanOrEqual(48);expect(box.height).toBeGreaterThanOrEqual(48);}
     await page.screenshot({path:info.outputPath(`catalog-${width}.png`)});
   }
   await page.getByRole("link",{name:"移除引擎筛选：Artemis"}).click();
@@ -191,18 +215,56 @@ test("目录在各断点保持自适应布局、触控尺寸和完整搜索条�
 
 test("普通文字、主要操作和导航达到文字对比度目标",async({page})=>{
   await page.goto("/");
-  const contrasts=await page.evaluate(()=>{
-    function rgba(value:string){const values=value.match(/[\d.]+/g)?.map(Number)??[];return [values[0]??0,values[1]??0,values[2]??0,values[3]??1];}
-    function over(fg:number[],bg:number[]){return [0,1,2].map(i=>fg[i]*fg[3]+bg[i]*(1-fg[3])).concat(1);}
-    function luminance(rgb:number[]){const v=rgb.slice(0,3).map(x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4});return v[0]*.2126+v[1]*.7152+v[2]*.0722;}
-    return [...document.querySelectorAll('.catalog-description,.primary-navigation a,.search-row button,.content-mode-entry')].map(element=>{
-      const layers:number[][]=[];for(let node:Element|null=element;node;node=node.parentElement)layers.push(rgba(getComputedStyle(node).backgroundColor));
-      const bg=layers.reverse().reduce((bg,layer)=>over(layer,bg),[255,255,255,1]);
-      const text=over(rgba(getComputedStyle(element).color),bg),a=luminance(text),b=luminance(bg);
-      return {label:element.textContent,ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
-    });
-  });
-  expect(contrasts.length).toBeGreaterThan(5);for(const item of contrasts)expect(item.ratio,item.label??"").toBeGreaterThanOrEqual(4.5);
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+    await expect(page.locator("html")).toHaveAttribute("data-mode", colorScheme);
+    const search = page.locator(".search-row button").first();
+    for (const hover of [false, true]) {
+      if (hover) await search.hover();
+      else await page.mouse.move(1, 1);
+      const contrasts = await page.evaluate(() => {
+        // 使用浏览器转换到 sRGB。数字正则会把 oklab 的亮度值当作红色通道。
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 1;
+        const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+        function paint(color: string) {
+          if (!CSS.supports("color", color)) throw Error("无法测量颜色 " + color);
+          ctx.fillStyle = color;
+          ctx.fillRect(0, 0, 1, 1);
+        }
+        function luminance() {
+          const rgb = ctx.getImageData(0, 0, 1, 1).data;
+          const linear = (channel: number) => {
+            const v = channel / 255;
+            return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+          };
+          return 0.2126 * linear(rgb[0]) + 0.7152 * linear(rgb[1]) + 0.0722 * linear(rgb[2]);
+        }
+        return [...document.querySelectorAll(".catalog-description,.primary-navigation a,.search-row button,.content-mode-entry")].map(el => {
+          const layers: string[] = [];
+          for (let node: Element | null = el; node; node = node.parentElement)
+            layers.unshift(getComputedStyle(node).backgroundColor);
+          const track = el.querySelector(".selection-track");
+          if (track) layers.push(getComputedStyle(track).backgroundColor);
+          const style = getComputedStyle(el);
+          const background = ["", ...["start","end"].map(end =>
+            style.getPropertyValue("--kumo-button-emphasis-gradient-" + end).trim()).filter(Boolean)];
+          const ratios = background.map(stop => {
+            paint("white");
+            layers.forEach(paint);
+            if (stop) paint(stop);
+            const bg = luminance();
+            paint(style.color);
+            const fg = luminance();
+            return (Math.max(fg,bg) + 0.05) / (Math.min(fg,bg) + 0.05);
+          });
+          return { label: el.textContent, ratio: Math.min(...ratios) };
+        });
+      });
+      expect(contrasts.length).toBeGreaterThan(5);
+      for (const item of contrasts) expect(item.ratio, colorScheme + (hover ? " hover " : " ") + item.label).toBeGreaterThanOrEqual(4.5);
+    }
+  }
 });
 
 test("登录后回到原作品，加入书架仍由用户主动执行",async({page})=>{

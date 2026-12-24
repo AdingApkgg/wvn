@@ -235,8 +235,6 @@ test("two independent PostgreSQL writers converge on one snapshot/mode publicati
     const results = await Promise.all(
       ["writer-a", "writer-b"].map((requestId) =>
         run(process.execPath, [
-          "--import",
-          "@oxc-node/core/register",
           "--input-type=module",
           "-e",
           code,

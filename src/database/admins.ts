@@ -7,4 +7,15 @@ CREATE TABLE wg_admin_roles(
   updated_by text NOT NULL,
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+`},{id:'cdn-settings-v1',sql:`
+CREATE TABLE wg_cdn_settings (
+  id smallint PRIMARY KEY CHECK(id=1),
+  document jsonb NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE wg_cdn_credentials (
+  storage_id text PRIMARY KEY,
+  ciphertext text NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
 `}];

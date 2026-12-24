@@ -1,16 +1,25 @@
 // 只用内存里的空库和临时 QA 快照。传输改为同进程的流，不启动 HTTP 服务。
 import {Readable} from 'node:stream';
-import {registerHooks} from 'node:module';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createCloudSession} from '../player-kit/packages/player/src/cloud.mjs';
-import {snapshotDigest} from '../player-kit/packages/player/src/saves.mjs';
-registerHooks({resolve(spec,ctx,next){
+import * as saves from '../player-kit/packages/player/src/saves.mjs';
+const {snapshotDigest}=saves;
+// 两种运行时都解析到仓库中的真实 SDK，不依赖已发布的 npm 包。
+let hooks;
+if (globalThis.Bun) {
+ const {mock}=await import('bun:test');
+ mock.module('@web-visual-novel/player/saves',()=>saves);
+} else {
+ const {registerHooks}=await import('node:module');
+ hooks=registerHooks({resolve(spec,ctx,next){
  if(spec==='@web-visual-novel/player/saves')return {url:new URL('../player-kit/packages/player/src/saves.mjs',import.meta.url).href,shortCircuit:true};
  return next(spec,ctx);
-}});
+ }});
+}
 const {createCloudHandler,saveKeyFor}=await import('../player-kit/connect/src/server.mjs');
 const {httpCloud}=await import('../player-kit/connect/src/cloud.mjs');
+hooks?.deregister();
 import source from '../scripts/renpy-plan-a-source.json' with {type:'json'};
 const versions=Object.entries(source.versions).map(([versionId,{pilot}])=>({
  entry:{id:pilot,versionId,runtimeKind:'RenPy'},engineReleaseId:source.sourceReleaseId,
@@ -32,8 +41,9 @@ const internalFetch=async (url,opts)=>{
  requests++;await api.handle(req,res);
  return new Response(res.data,{status:res.statusCode});
 };
-test('检查引擎切换、两版分别写入与回退的存档可见性',async t=>{
- t.mock.method(globalThis,'fetch',internalFetch);
+test('检查引擎切换、两版分别写入与回退的存档可见性',async ()=>{
+ const originalFetch=globalThis.fetch;
+ globalThis.fetch=internalFetch;
  try{
   for(const r of versions){
    assert.equal(r.engineReleaseId,source.sourceReleaseId);
@@ -67,5 +77,5 @@ test('检查引擎切换、两版分别写入与回退的存档可见性',async 
    await read(after,2);
   }
   assert.ok(requests>=versions.length*12);
- }finally{api.close()}
+ }finally{globalThis.fetch=originalFetch;api.close()}
 });

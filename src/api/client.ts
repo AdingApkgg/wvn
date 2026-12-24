@@ -1,3 +1,6 @@
+import {communityContract} from "./contracts/community.ts";
+import {guidesContract} from "./contracts/guides.ts";
+import {forumContract} from "./contracts/forum.ts";
 import {statisticsContract} from './contracts/statistics.ts';
 import { createContractClient, type ApiClientOptions } from './client-base.ts';
 import { accountContract } from './contracts/account.ts';
@@ -5,9 +8,14 @@ import { savesContract } from './contracts/saves.ts';
 import { shareContract } from './contracts/shares.ts';
 import { adminContract } from './contracts/admin.ts';
 import { catalogContract } from './contracts/catalog.ts';
+import { chatContract } from './contracts/chat.ts';
 import { sessionContract } from './contracts/session.ts';
+import { accountInsightsContract } from './contracts/account-insights.ts';
+import { readerEnhancementContract } from './contracts/reader-enhancements.ts';
+import { profileEnhancementContract } from './contracts/profile-enhancements.ts';
+import { notificationContract } from './contracts/notifications.ts';
 export { createContractClient, ApiResponseError } from './client-base.ts';
 export type { ApiCallContext, ApiClientOptions } from './client-base.ts';
-export const apiContract = { ...statisticsContract, ...catalogContract, ...sessionContract, ...accountContract, ...savesContract, ...shareContract, ...adminContract };
+export const apiContract = { ...communityContract, ...guidesContract, ...forumContract, ...notificationContract, ...readerEnhancementContract, ...profileEnhancementContract, ...accountInsightsContract, ...statisticsContract, ...catalogContract, ...sessionContract, ...accountContract, ...savesContract, ...shareContract, ...adminContract, ...chatContract };
 export function createApiClient(options: ApiClientOptions = {}) { return createContractClient(apiContract, options); }
 export type ApiClient = ReturnType<typeof createApiClient>;

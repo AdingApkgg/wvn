@@ -34,9 +34,9 @@ export function mountRecovery(
     return c.json({ accountId: session.user.id, codes });
   });
   app.post("/api/recovery/start", async (c) => {
-    const body = await c.req.json();
-    const accountId = typeof body.accountId === "string" ? body.accountId : "";
-    const code = typeof body.code === "string" ? body.code : "";
+    const body = await c.req.json<Record<string, unknown> | null>();
+    const accountId = typeof body?.accountId === "string" ? body.accountId : "";
+    const code = typeof body?.code === "string" ? body.code : "";
     (await limit("recovery:global", 100));
     (await limit("recovery:" + accountId, 5));
     const token =
@@ -87,9 +87,9 @@ export function mountRecovery(
     } catch {
       throw new AccountError(401, "RECOVERY_EXPIRED");
     }
-    const body = await c.req.json();
     let result;
     try {
+      const body = await c.req.json<{ response: Parameters<typeof verifyRegistrationResponse>[0]["response"] }>();
       result = await verifyRegistrationResponse({
         response: body.response,
         expectedChallenge: state.challenge!,
@@ -109,7 +109,7 @@ export function mountRecovery(
       counter: info.credential.counter,
       deviceType: info.credentialDeviceType,
       backedUp: info.credentialBackedUp,
-      transports: body.response.response.transports ?? [],
+      transports: info.credential.transports ?? [],
     }));
     deleteCookie(c, COOKIE, {
       secure: true,

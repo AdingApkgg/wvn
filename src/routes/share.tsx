@@ -147,7 +147,7 @@ function SharePage({account}:{account:ReaderAccount}) {
                 {view.version.title}
               </p>
               {view.version.engineReleaseId&&<p className="text-sm">新版独立档案 · <code title={view.version.engineReleaseId}>{view.version.engineReleaseId.slice(0,20)}</code></p>}
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-kumo-subtle">
                 {view.contentRedacted ? "受限文字已隐藏，版本归属保持不变。" : view.metadataBasis === "published"
                   ? "版本信息已按发布时保存。"
                   : "旧分享未保存发布时版本信息，当前显示目录信息。"}
@@ -170,7 +170,7 @@ function SharePage({account}:{account:ReaderAccount}) {
                 <Badge variant="outline">文件完整性已校验</Badge>
                 <Badge variant="outline">游戏兼容性由作者标注</Badge>
               </div>
-              <p className="text-sm text-muted-foreground">
+              <p className="text-sm text-kumo-subtle">
                 {view.author} ·{" "}
                 {new Date(view.createdAt).toLocaleString("zh-CN")} ·{" "}
                 {(view.bytes / 1024).toFixed(1)} KiB
@@ -204,7 +204,7 @@ function SharePage({account}:{account:ReaderAccount}) {
                       {f.name} · {f.bytes} 字节{" "}
                       {account.me && (
                         <Button
-                          variant="link"
+                          variant="ghost" data-link=""
                           size="sm"
                           disabled={busy}
                           onClick={() => action(() => download(f.name))}
@@ -215,7 +215,7 @@ function SharePage({account}:{account:ReaderAccount}) {
                     </li>
                   ))}
                 </ul></details>
-                <p className="text-sm text-muted-foreground">
+                <p className="text-sm text-kumo-subtle">
                   SHA256
                   校验只证明文件完整；实际读档取决于对应游戏版本。领取不会改变当前备份或游戏内存档。
                 </p>
@@ -300,7 +300,7 @@ function SharePage({account}:{account:ReaderAccount}) {
                     >
                       下载完整存档包
                     </Button>
-                    <Button variant="link" asChild>
+                    <Button variant="ghost" data-link="" asChild>
                       <a href="/account?tab=saves">查看我的备份</a>
                     </Button>
                   </div>

@@ -1,6 +1,6 @@
 import { X509Certificate, createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { getCACertificates, setDefaultCACertificates } from "node:tls";
+import * as tls from "node:tls";
 
 // Test-process trust only: no certificate/key replacement or OS trust-store changes.
 // Chromium's per-context ignoreHTTPSErrors can loop on parallel self-signed TLS
@@ -17,12 +17,12 @@ export function previewChromiumOptions(certificatePath) {
   const spki = createHash("sha256")
     .update(certificate.publicKey.export({ type: "spki", format: "der" }))
     .digest("base64");
-  // Playwright's APIRequestContext runs in Node and needs the same explicit trust.
-  setDefaultCACertificates([...getCACertificates("default"), pem]);
+  // Bun 启动前由测试任务提供 NODE_EXTRA_CA_CERTS。兼容 Node 客户端的进程内 CA 列表。
+  if (!process.versions.bun) tls.setDefaultCACertificates([...tls.getCACertificates("default"), pem]);
   return {
     executablePath: "/usr/bin/chromium",
+    chromiumSandbox: true,
     args: [
-      "--no-sandbox",
       "--disable-dev-shm-usage",
       `--ignore-certificate-errors-spki-list=${spki}`,
     ],

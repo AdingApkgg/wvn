@@ -40,15 +40,18 @@ jobs:
         with:
           node-version: 24.19.0
           package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
       - name: Verify both npm archives against Git and build static docs
         id: verify
         run: |
           set -euo pipefail
           python3 .github/scripts/github-packages.py bundle --originals
           (cd bundle && sha256sum -c SHA256SUMS)
-          npm ci --ignore-scripts --no-audit --no-fund
-          npm run build
-          node --test tests/docs-portal.test.mjs
+          bun install --frozen-lockfile --ignore-scripts
+          bun run build
+          bun test ./tests/docs-portal.test.mjs
           echo "connect=$(jq -er .version player-kit/connect/package.json)" >> "$GITHUB_OUTPUT"
           echo "player=$(jq -er .version player-kit/packages/player/package.json)" >> "$GITHUB_OUTPUT"
           echo "digest=$(sha256sum bundle/SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"

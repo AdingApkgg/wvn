@@ -81,7 +81,7 @@ export function ShareAdminPanel({ apiPrefix = "/api/share-admin", binding }: { a
     <main className="container share-shell">
       <p className="eyebrow">{brand.shortName} PRIVATE MODERATION</p>
       <h1>分享审核</h1>
-      <p className="text-muted-foreground">
+      <p className="text-kumo-subtle">
         独立管理权限 · 批准发布不代表实机兼容性验证
       </p>
       {!logged && binding ? (
@@ -149,7 +149,7 @@ export function ShareAdminPanel({ apiPrefix = "/api/share-admin", binding }: { a
                       ? `版本 ${item.version.number} · ${item.version.title} · ${item.version.engine}`
                       : "版本信息暂不可读取"}
                   </p>
-                  <p className="break-all text-muted-foreground">
+                  <p className="break-all text-kumo-subtle">
                     版本标识：{item.versionId}
                   </p>
                   {item.catalogStatus !== "visible" && (
@@ -184,7 +184,7 @@ export function ShareAdminPanel({ apiPrefix = "/api/share-admin", binding }: { a
                       <p className="break-all">{item.publication.version.id}</p>
                     </>
                   ) : (
-                    <p className="text-muted-foreground">
+                    <p className="text-kumo-subtle">
                       旧分享未保存发布时版本信息，上方为当前目录信息。
                     </p>
                   )}
@@ -208,7 +208,7 @@ export function ShareAdminPanel({ apiPrefix = "/api/share-admin", binding }: { a
                   <h3 className="font-medium">
                     固定快照文件 · {item.files.length} 个 · {item.bytes} 字节
                   </h3>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-xs text-kumo-subtle">
                     仅展示文件清单；SHA256 校验不代表游戏兼容性或文件隐私审核。
                   </p>
                   <ul className="space-y-3 text-sm">
@@ -219,7 +219,7 @@ export function ShareAdminPanel({ apiPrefix = "/api/share-admin", binding }: { a
                       >
                         <p className="break-all">{file.name}</p>
                         <p>{file.bytes} 字节</p>
-                        <p className="text-xs text-muted-foreground">SHA256</p>
+                        <p className="text-xs text-kumo-subtle">SHA256</p>
                         <code className="block break-all text-xs">
                           {file.sha256}
                         </code>

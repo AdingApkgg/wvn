@@ -1,3 +1,7 @@
+import {deployedOssTicket} from './src/player/oss-ticket.server.ts';
+import {readPlayerLines} from './src/accounts/cdn-settings.server.ts';
+import {registerSameOriginResourceCache} from './src/player/cache-http.server.ts';
+import { createSitePublishing } from "./src/accounts/publishing.server.ts";
 import { mountDashboard } from "./src/accounts/dashboard.server.ts";
 import {CasManifestService,createCasManifestApp,RENPY_RELEASE} from './src/player/cas-manifest.server.ts';
 import { mountPublicPlatform } from './src/platform/public.server.ts';
@@ -25,12 +29,13 @@ import {registerOtherPlayers,isPlayerResourcePath} from './src/player/http.serve
 import { registerOnsPilot, registerOnsModules } from './src/ons/http.server.ts';
 import { registerRemotePlayerResources,previewResourceProjections } from './src/player/remote.server.ts';
 import { isIP } from 'node:net';
-import { RemoteBlobStore } from './src/accounts/blob-remote.server.ts';
+import { configuredBlobBackend } from './src/accounts/blob-backend.server.ts';
 import {configureResourceTimeout} from './src/server/resource-timeout.ts';
 import type {IncomingMessage,ServerResponse} from 'node:http';
 import {configureContentAccess,contentGateEnabled} from './src/content/access.server.ts';
 import {createContentFetch} from './src/content/http.server.ts';
 import {registerPreviewManifests} from './src/content/preview-manifests.server.ts';
+import {projectWork} from './src/content/policy.ts';
 function required(name: string) {
   const value = process.env[name];
   if (!value) throw new Error(`${name} is required`);
@@ -40,6 +45,11 @@ const origin = required("WG_ACCOUNT_ORIGIN");
 const engineCandidate=configuredCandidate(),engineRuntime=configuredCloudRuntime();
 if(engineCandidate&&engineRuntime)throw Error("Select one engine preview policy");
 const service = await createAccountService({
+  visibleCatalog:async(_request,access)=>(await getStore().list()).flatMap(work=>{
+    const safe=projectWork(work,access);if(!safe)return [];
+    const versions=safe.versions.filter(v=>!v.contentRestricted).map(v=>({id:v.id,title:v.title,number:v.number,engine:v.engine,url:v.url}));
+    return versions.length?[{id:safe.id,title:safe.title,url:safe.url,versions}]:[];
+  }),
   origin,
   engineCloud:engineRuntime?.bindings.map(b=>({versionId:b.versionId,releaseId:engineRuntime.release.id})),
   isolated:process.env.WG_ALL_ENGINES==='1',
@@ -55,12 +65,17 @@ const service = await createAccountService({
   databaseSchema: process.env.WG_ACCOUNT_DATABASE_SCHEMA,
   deletionLedger: required("WG_ACCOUNT_DELETION_LEDGER"),
   blobRoot: required("WG_ACCOUNT_BLOBS"),
-  blobBackend: process.env.WG_BLOB_UPSTREAM ? new RemoteBlobStore(process.env.WG_BLOB_UPSTREAM, readFileSync(required("WG_BLOB_TOKEN_FILE"), "utf8").trim()) : undefined,
+  blobBackend: configuredBlobBackend(),
   secret: readFileSync(required("WG_ACCOUNT_SECRET_FILE"), "utf8").trim(),
 });
+const ticket=deployedOssTicket(origin,service.db);
+if(ticket)service.app.all('/__wvn_cache/oss-hk/*', c=>ticket(c.req.raw));
+registerSameOriginResourceCache(service.app,{origin,cacheOrigin:process.env.WG_RESOURCE_CACHE_ORIGIN,getLines:()=>readPlayerLines(service.db)});
 const platform = await mountPublicPlatform(service.app, getStore());
 if(process.env.WG_PREVIEW_CAS_MANIFEST_ORIGIN)registerPreviewManifests(service.app,{origin:process.env.WG_PREVIEW_CAS_MANIFEST_ORIGIN,deployment:process.env.WG_DEPLOYMENT_MODE??'preview',manifestDirectory:process.env.WG_PREVIEW_CAS_MANIFEST_DIRECTORY});
-mountDashboard(service, {store:getStore(), sources:JSON.parse(readFileSync(process.env.WG_INVENTORY_FILE ?? "data/sources.json", "utf8"))});
+const publishing = process.env.WG_PUBLISHING_DATABASE_URL
+  ? await createSitePublishing(service, process.env.WG_PUBLISHING_DATABASE_URL) : undefined;
+mountDashboard(service, {store:getStore(), sources:JSON.parse(readFileSync(process.env.WG_INVENTORY_FILE ?? "data/sources.json", "utf8"))}, publishing);
 const rooms = await mountAccountRooms(service, getStore());
 const moderation = service.sharing
   ? createShareAdminApp(service, required("WG_SHARE_ADMIN_ORIGIN"))
@@ -160,9 +175,17 @@ const serverOptions = plainHttp ? undefined : {
   key: readFileSync(required("WG_ACCOUNT_TLS_KEY")),
   cert: readFileSync(required("WG_ACCOUNT_TLS_CERT")),
 };
+const partner = process.env.WVN_PARTNER_DIR
+  ? await (await import("./machine/site-partner.mjs")).sitePartner(process.env.WVN_PARTNER_DIR)
+  : null;
 const server = serve(
   {
-    fetch: contentFetch,
+    fetch: req => {
+      const path=new URL(req.url).pathname;
+      if(partner && (path==="/mcp/partner"||path.startsWith("/partner-api/v1/")))return partner(req);
+      if (publishing && (path === "/mcp/admin" || path.startsWith("/api/publishing/v1/"))) return publishing.fetch(req);
+      return contentFetch(req);
+    },
     hostname: bind,
     port,
     createServer,
@@ -192,6 +215,7 @@ async function stop() {
   if (stopping) return; stopping = true;
   await rooms?.close();
   await Promise.all([server, ...(adminServer ? [adminServer] : [])].map(listener => new Promise<void>((resolve, reject) => listener.close(error => error ? reject(error) : resolve()))));
+  await publishing?.close();
   await platform.close(); await service.close(); await getStore().close();
 }
 process.once("SIGTERM", () => { stop().catch(() => { process.exitCode = 1; }); });

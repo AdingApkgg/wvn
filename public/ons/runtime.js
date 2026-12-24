@@ -2,6 +2,13 @@
 /* Upstream engine: https://github.com/YuriSizuku/OnscripterYuri (GPL-2.0). */
 var g_onsyuri_module = {}, g_onsyuri_index = {}, g_onsyuri_filemap = {};
 var g_screen_width = 800, g_screen_height = 600;
+function prepare_ons_canvas(canvas) {
+  // Static ONS frames must survive presentation until the next native redraw.
+  // The engine still registers and owns this same native WebGL context.
+  const context = canvas.getContext("webgl", { alpha: false, antialias: false, depth: true, preserveDrawingBuffer: true });
+  if (!context || context.isContextLost() || !context.getContextAttributes()?.preserveDrawingBuffer) throw Error("ONS WebGL drawing buffer unavailable");
+  return context;
+}
 function scale_full(canvas, ratio) {
   ratio = ratio > 0 ? ratio : 4 / 3;
   const w = innerWidth, h = innerHeight;
@@ -37,6 +44,7 @@ addEventListener("resize", () => scale_full(document.getElementById("canvas"), g
     const send = message => port.postMessage({ ...message, pilot, nonce });
     const status = message => { document.getElementById("status").textContent = message; send({ type: "status", message }); };
     const {installContentVisibility}=await import(origin+'/player/content-visibility.mjs');
+    const {requestNativeMenu,requestReadingAdvance}=await import(origin+'/player/adapters.mjs');
     const contentVisibility=installContentVisibility(window);
     let cas, resourcePort, validateSnapshot, limits, createEmscriptenDriver, captureFilesystem, createLoadingReporter, observeStartupRequests, createResourceReporter, createOnsResourceClient;
     try { if(init.resourceBroker){const {createResourcePort}=await import(origin+'/player/resource-port.mjs');resourcePort=createResourcePort(port,{pilot,nonce})}({ validateSnapshot, limits } = await import(origin + "/ons/protocol.mjs")); ({ createEmscriptenDriver, captureFilesystem } = await import(origin + "/player/emscripten.mjs")); ({createLoadingReporter,observeStartupRequests}=await import(origin+"/ons/loading.mjs")); ({createResourceReporter,readResourceBytes}=await import(origin+"/ons/resource-loading.mjs")); if(init.resourceManifest)({createOnsResourceClient}=await import(origin+"/ons/cache-client.mjs")); }
@@ -68,10 +76,11 @@ addEventListener("resize", () => scale_full(document.getElementById("canvas"), g
         if (!data.ok) status("本机保存失败，请从 WVN 工具栏导出当前存档");
         if (queued) { const id = queued; queued = null; captureSave(id); }
       } else if (data.type === "snapshot" && /^[a-f0-9-]{36}$/.test(data.requestId)) captureSave(data.requestId);
-      else if (data.type === "menu" && started) {
-        const canvas = document.getElementById("canvas"); canvas.focus();
-        const key = down => canvas.dispatchEvent(new KeyboardEvent(down ? "keydown" : "keyup", { bubbles: true, cancelable: true, key: "Escape", code: "Escape", keyCode: 27, which: 27 }));
-        key(true); setTimeout(() => key(false), 60);
+      else if (data.type === "reading-advance" && started) {
+        requestReadingAdvance(window,"ONS",document.getElementById("canvas"));
+      } else if (data.type === "menu" && started) {
+        const canvas = document.getElementById("canvas");
+        void requestNativeMenu(window,"ONS",canvas).catch(error=>status("菜单打开失败："+error.message));
       }
     };
     try {
@@ -150,6 +159,7 @@ addEventListener("resize", () => scale_full(document.getElementById("canvas"), g
         },
       };
       const driver = createEmscriptenDriver({kind:"ONS",progress:event=>loading.engine(event),status:state=>{if(state==="failed")loading.fail("引擎加载失败，请取消后重试");else if(["initializing","initialized"].includes(state))loading.phase("initializing");}});
+      prepare_ons_canvas(g_onsyuri_module.canvas);
       g_onsyuri_module = await driver.startFactory(onsyuri, g_onsyuri_module);
       started = true;
       g_onsyuri_module.callMain(["--root", "/game", "--font", "/game/default.ttf", "--save-dir", "/save"]);

@@ -1,3 +1,6 @@
+import {probeStoredObject} from './storage-probe.server.ts';
+import {readStorageConnection,readCdnSettings,saveCdnSettings} from './cdn-settings.server.ts';
+import { mountPublishingDashboard, type SitePublishing } from './publishing.server.ts';
 import { mountApiReference } from "../api/reference.server.ts";
 import {mountInternalStatistics} from './dashboard-statistics.server.ts';
 import { dashboardContract } from '../api/contracts/admin.ts';
@@ -9,7 +12,7 @@ import { registerShareAdminRoutes } from './share-admin.server.ts';
 import { validUid } from './profiles.server.ts';
 import { AccountError } from './errors.server.ts';
 
-export function mountDashboard(service: AccountService, catalog?: {store: Store; sources: unknown}) {
+export function mountDashboard(service: AccountService, catalog?: {store: Store; sources: unknown}, publishing?: SitePublishing) {
   const { app, db, player, admins } = service;
   const actor = new WeakMap<Request,string>();
   const guard: Parameters<typeof app.use>[1] = async (c,next) => {
@@ -28,7 +31,8 @@ export function mountDashboard(service: AccountService, catalog?: {store: Store;
   for (const path of ['/api/dash/*','/dash','/dash/*','/dash.data']) app.use(path,guard);
   app.use('/api/dash/*',async (c,next) => {
     if (['GET','HEAD'].includes(c.req.method) || /^\/api\/dash\/users\/[^/]+\/admin$/.test(c.req.path)) return next();
-    const body = await c.req.raw.clone().json().catch(() => null);
+    // 存储配置含只写密钥，审计只记操作者、路径和结果，不复制请求体。
+    const body = (c.req.path.startsWith('/api/dash/cdn') || c.req.path.startsWith('/api/dash/publishing/')) ? null : await c.req.raw.clone().json().catch(() => null);
     const classification = c.req.path === '/api/dash/manage/content-classification';
     const rawReason = classification ? body?.payload?.reason : body?.reason;
     const reason = typeof rawReason === 'string' ? rawReason.slice(0,1000) : '';
@@ -47,6 +51,28 @@ export function mountDashboard(service: AccountService, catalog?: {store: Store;
     }
     await db.prepare('UPDATE wg_dashboard_audit SET status=$1,target=$2 WHERE id=$3').run(c.res.status,target,row!.id);
   });
+  let nextProbe=0;
+  registerJsonRoute(app,dashboardContract.dashCdnProbe,async (c,input)=> {
+    const {id,revision,sha256}=input.body;
+    const connection=await readStorageConnection(db,id,revision);
+    if(!await admins.isAdmin(actor.get(c.req.raw)!))throw new AccountError(403,'ADMIN_REQUIRED');
+    if(Date.now()<nextProbe)throw new AccountError(429,'PROBE_COOLDOWN');
+    nextProbe=Date.now()+10000;
+    try{
+      const result=await probeStoredObject(connection,sha256);
+      if([429,503].includes(result.status))nextProbe=Date.now()+300000;
+      return c.json(result);
+    }catch(e){
+      if(e instanceof AccountError&&e.code==='STORAGE_PROBE_FAILED')nextProbe=Date.now()+300000;
+      throw e;
+    }
+  });
+  registerJsonRoute(app,dashboardContract.dashCdn,async c=>c.json(await readCdnSettings(db)));
+  registerJsonRoute(app,dashboardContract.dashSetCdn,async (c, requestInput) =>{
+    const id=actor.get(c.req.raw)!;
+    return c.json(await saveCdnSettings(db,requestInput.body,()=>admins.isAdmin(id)));
+  });
+  mountPublishingDashboard(service,publishing);
   mountApiReference(app);
   mountInternalStatistics(service,catalog?.store);
   registerJsonRoute(app, dashboardContract.dashOverview,async c => {
@@ -72,15 +98,15 @@ export function mountDashboard(service: AccountService, catalog?: {store: Store;
     if (!row) throw new AccountError(404,'NOT_FOUND');
     return c.json({id:String(row.user_id),...await service.profiles.readOwn(String(row.user_id)),...await admins.describe(String(row.user_id))});
   });
-  registerJsonRoute(app, dashboardContract.dashAdminChange,async c => {
+  registerJsonRoute(app, dashboardContract.dashAdminChange,async (c, requestInput) => {
     const current=await player(c,true);
     const uid=c.req.param('uid')!;
     if(!validUid(uid))throw new AccountError(404,'NOT_FOUND');
-    const body=await c.req.json();
+    const body=requestInput.body;
     if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).sort().join(',')!=='action,reason,revision')throw new AccountError(400,'ADMIN_CHANGE_INVALID');
     const row=await db.prepare('SELECT user_id FROM wg_public_profiles WHERE uid=$1').get(uid);
     if(!row)throw new AccountError(404,'NOT_FOUND');
-    return c.json(await admins.change(current.session.user.id,String(row.user_id),body.action,body.revision,body.reason));
+    return c.json(await admins.change(current.session.user.id,String(row.user_id),body.action,body.revision,body.reason,publishing?.revokeAccount));
   }, {invalidCode:'ADMIN_CHANGE_INVALID'});
   if (catalog) registerManagementRoutes(app,catalog.store,catalog.sources,'/api/dash/manage');
   registerShareAdminRoutes(app,service,'/api/dash/shares');

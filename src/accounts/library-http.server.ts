@@ -8,9 +8,9 @@ export function mountLibrary({ app, player, library }: AccountService) {
     const { session } = await player(c);
     return c.json((await library.list(session.user.id)));
   });
-  registerJsonRoute(app, accountContract.libraryEdit, async (c) => {
+  registerJsonRoute(app, accountContract.libraryEdit, async (c, requestInput) => {
     const { session } = await player(c);
-    const body = await c.req.json();
+    const body = requestInput.body;
     if (!body || typeof body !== "object" || Array.isArray(body))
       throw new AccountError(400, "LIBRARY_INVALID");
     return c.json(
@@ -20,16 +20,16 @@ export function mountLibrary({ app, player, library }: AccountService) {
       })),
     );
   }, { invalidCode: "LIBRARY_INVALID" });
-  registerJsonRoute(app, accountContract.playStart, async (c) => {
+  registerJsonRoute(app, accountContract.playStart, async (c, requestInput) => {
     const { session } = await player(c);
-    const body = await c.req.json();
+    const body = requestInput.body;
     if (typeof body.versionId !== "string" || typeof body.eventId !== "string")
       throw new AccountError();
     return c.json((await library.start(session.user.id, body.versionId, body.eventId)));
   });
-  registerJsonRoute(app, accountContract.playHeartbeat, async (c) => {
+  registerJsonRoute(app, accountContract.playHeartbeat, async (c, requestInput) => {
     const { session } = await player(c);
-    const body = await c.req.json();
+    const body = requestInput.body;
     return c.json(
       (await library.heartbeat(
         session.user.id,

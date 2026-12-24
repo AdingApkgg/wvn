@@ -4,6 +4,14 @@ CREATE TABLE IF NOT EXISTS principals (
  id uuid PRIMARY KEY, subject text NOT NULL, audience text NOT NULL CHECK (audience IN ('partner','admin')),
  scopes text[] NOT NULL, secret_hash text NOT NULL UNIQUE, expires timestamptz NOT NULL, revoked timestamptz
 );
+-- 原有 operator 令牌的绑定字段为 NULL。站内管理员的令牌固定到签发时的登记源。
+ALTER TABLE principals
+ ADD COLUMN IF NOT EXISTS dashboard_account text,
+ ADD COLUMN IF NOT EXISTS dashboard_work text,
+ ADD COLUMN IF NOT EXISTS dashboard_version text,
+ ADD COLUMN IF NOT EXISTS dashboard_recipe text;
+CREATE INDEX IF NOT EXISTS dashboard_principals ON principals(dashboard_account)
+ WHERE dashboard_account IS NOT NULL;
 CREATE TABLE IF NOT EXISTS sources (
  work text PRIMARY KEY, recipe text NOT NULL, version text NOT NULL UNIQUE, title text NOT NULL,
  claim uuid UNIQUE, owner text, until_at timestamptz

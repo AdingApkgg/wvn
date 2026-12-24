@@ -11,6 +11,7 @@ export type SaveProfile = {
   generation: number;
 };
 export type SaveRevision = {
+  delivery?: "public-cas";
   id: string;
   parent: string | null;
   source: string | null;
@@ -58,7 +59,8 @@ export class SaveStore {
     return (await this.db.transaction(fn, { lock: 'wvn:account-write' }));
   }
   private async space(bytes = 0) {
-    if (await this.blobs.free() < 62 * GiB + bytes)
+    const available = await this.blobs.free();
+    if (available !== null && available < 62 * GiB + bytes)
       throw new AccountError(507, "SPACE_STOP");
   }
   private async profile(owner: string, id: string): Promise<SaveProfile> {

@@ -1,3 +1,4 @@
+import { Button } from "./ui/button";
 import { IntentLink as Link } from "./intent-link";
 
 import { Badge } from "./ui/badge";
@@ -121,5 +122,5 @@ export function WorkMetadataPanel({
 function Screenshot({image,title,number}:{image:WorkMetadata['screenshots'][number];title:string;number:number}){
   const {enabled}=useContentAccess();
   const [opened,setOpened]=useState(!enabled||!image.classification?.spoiler);
-  return <div>{!opened?<button type="button" className="rounded-md border p-4 text-sm" onClick={()=>setOpened(true)}>截图 {number} 可能涉及剧透 · 点击查看</button>:<><a href={image.url} target="_blank" rel="noreferrer"><img src={image.url} alt={`${title} · 截图 ${number}`} width={image.width} height={image.height} loading="lazy" decoding="async"/></a>{image.classification?.spoiler&&<button type="button" className="text-sm underline" onClick={()=>setOpened(false)}>收起截图 {number}</button>}</>}</div>;
+  return <div>{!opened?<Button variant="outline" type="button" onClick={()=>setOpened(true)}>截图 {number} 可能涉及剧透 · 点击查看</Button>:<><a href={image.url} target="_blank" rel="noreferrer"><img src={image.url} alt={`${title} · 截图 ${number}`} width={image.width} height={image.height} loading="lazy" decoding="async"/></a>{image.classification?.spoiler&&<Button variant="ghost" size="sm" type="button" onClick={()=>setOpened(false)}>收起截图 {number}</Button>}</>}</div>;
 }

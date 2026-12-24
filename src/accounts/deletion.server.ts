@@ -87,6 +87,15 @@ export async function deleteAccountRows(
   deletedAt: number,
 ) {
   await saves?.deleteOwner(userId, deletedAt);
+  // 旧备份恢复可能缺少后加表或外键，删除台账重放仍显式覆盖新增私人数据。
+  for(const [table,column] of [
+    ['wg_reader_memberships','owner'],['wg_reader_collections','owner'],['wg_reading_days','owner'],
+    ['wg_notifications','owner'],['wg_notification_baselines','owner'],['wg_notification_state','owner'],
+    ['wg_profile_preferences','user_id'],['wg_avatar_variants','owner'],['wg_avatar_versions','owner'],
+    ['wg_account_activity','user_id'],['wg_recovery_confirmations','user_id'],
+  ]){
+    if(await db.prepare('SELECT 1 FROM information_schema.tables WHERE table_schema=current_schema() AND table_name=$1').get(table))await db.prepare(`DELETE FROM ${table} WHERE ${column}=$1`).run(userId);
+  }
   if (await db.prepare("SELECT 1 FROM information_schema.tables WHERE table_schema=current_schema() AND table_name='rooms'").get()) {
     await db.prepare(`SELECT id FROM rooms r WHERE owner_user_id=$1 OR EXISTS
       (SELECT 1 FROM room_members m WHERE m.room_id=r.id AND m.user_id=$1) ORDER BY id FOR UPDATE`).all(userId);

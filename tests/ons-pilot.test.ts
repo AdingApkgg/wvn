@@ -1,7 +1,7 @@
 import { testStore } from "./helpers/catalog.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Hono } from "hono";
@@ -64,8 +64,13 @@ const snapshot = () => ({ schema: 1, pilot: "clannad", files: [{ path: "save1.da
     assert.equal((await app.request("http://localhost/player/native-input.mjs")).status,200);
     assert.equal((await app.request("http://localhost/player/native-input.d.mts")).status,404);
     const shellHtml = await runtime.text();
-    assert.notEqual(shellHtml.indexOf("/ons/video.mjs"), -1);
-    assert(shellHtml.indexOf("/ons/video.mjs") < shellHtml.indexOf("/ons/runtime.js"));
+    assert.ok(shellHtml.includes('<script type="module" src="/ons/video.mjs" crossorigin="anonymous"></script>'));
+    assert.ok(shellHtml.indexOf("/ons/video.mjs") < shellHtml.indexOf("/ons/runtime.js"));
+    const scripts = runtime.headers.get("content-security-policy")!.split("; ").find(v => v.startsWith("script-src "))!.split(" ");
+    for (const file of ["adapters.mjs", "webgal-registry.mjs"]) {
+      assert.ok(scripts.includes("http://localhost/player/" + file));
+      assert.equal((await app.request("http://localhost/player/" + file)).status, 200);
+    }
     for (const file of ["runtime.js", "video.mjs"]) {
       const bridge = await app.request("http://localhost/ons/" + file);
       assert.equal(bridge.status, 200);
@@ -73,6 +78,8 @@ const snapshot = () => ({ schema: 1, pilot: "clannad", files: [{ path: "save1.da
       assert.equal(bridge.headers.get("access-control-allow-origin"), "*");
     }
     assert.equal(readFileSync(new URL("../public/ons/video.mjs", import.meta.url), "utf8"), readFileSync(new URL("../player-kit/packages/player/runtime/ons/video.mjs", import.meta.url), "utf8"));
+    const converted = pilots.find(p => p.converted)!;
+    assert.equal((await app.request("http://localhost/__ons/runtime/" + converted.id)).status, 404);
     const manifest = await app.request("http://localhost/__ons/manifest/clannad");
     assert.equal(manifest.headers.get("access-control-allow-origin"), "*");
     assert.equal(manifest.headers.get("access-control-allow-credentials"), null);
@@ -84,7 +91,8 @@ const snapshot = () => ({ schema: 1, pilot: "clannad", files: [{ path: "save1.da
     for (const url of ["/__ons/data/clannad/private.dat", "/__ons/data/clannad/index.html", "/__ons/data/clannad/onsyuri.js", "/__ons/data/clannad/%252e%252e/private.dat", "/__ons/runtime/unknown"]) {
       assert.equal((await app.request("http://localhost" + url)).status, 404, url);
     }
-    assert.equal(pilots.length, 26);
+    assert.equal(pilots.filter(p => !p.converted).length, 26);
+    assert.equal(pilots.filter(p => p.converted).length, 29);
     assert.equal(pilots[0].engine, pilots[1].engine);
   } finally { rmSync(root, { recursive: true, force: true }); }
 }));
@@ -121,14 +129,23 @@ const snapshot = () => ({ schema: 1, pilot: "clannad", files: [{ path: "save1.da
 
 // Expansion coverage is derived independently from the catalog, not the registry.
 (test("every catalog ONS version has a stable distinct namespace and canonical route", async () => {
-  const { readFileSync } = await import("node:fs");
   const catalog = JSON.parse(readFileSync("data/catalog.json", "utf8"));
   const versions = catalog.versions.filter((v: { engine: string }) => v.engine === "ONS");
   assert.equal(versions.length, 26);
-  assert.equal(new Set(pilots.map(p => p.id)).size, 26);
+  const converted = pilots.filter(p => p.converted);
+  assert.equal(converted.length, 29);
+  for (const key of ["id", "versionId", "route", "directory"] as const)
+    assert.equal(new Set(pilots.map(p => p[key])).size, 55);
+  for (const p of converted) {
+    assert.equal(p.route, `/${p.workId.slice(1)}/${p.slot}/`);
+    assert.equal(p.directory, p.id);
+    assert.equal(p.legacySave, "/onsyuri_save/" + p.id);
+    assert.equal(validateSnapshot({ schema: 1, pilot: p.id, files: [] }, p.id).pilot, p.id);
+    assert.throws(() => validateSnapshot({ schema: 1, pilot: p.id, files: [] }, "clannad"));
+  }
   for (const v of versions) {
     const p = pilots.find(p => p.versionId === v.id);
-    assert.ok(p, v.id); assert.equal(p.workId, v.workId); assert.equal(p.slot, v.number);
+    assert.ok(p, v.id); assert.ok(!p.converted); assert.equal(p.workId, v.workId); assert.equal(p.slot, v.number);
     assert.equal(p.route, `/${v.workId.slice(1)}/${v.number}/`);
     assert.equal(p.directory, decodeURIComponent(v.legacyPath).replace(/^\/+|\/+$/g, ""));
     assert.equal(validateSnapshot({ schema: 1, pilot: p.id, files: [] }, p.id).pilot, p.id);

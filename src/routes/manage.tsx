@@ -14,16 +14,9 @@ import {
 import { Card, CardHeader, CardContent } from "../components/ui/card";
 import { Badge } from "../components/ui/badge";
 import { Alert, AlertDescription } from "../components/ui/alert";
-import {
-  Accordion,
-  AccordionItem,
-  AccordionTrigger,
-  AccordionContent,
-} from "../components/ui/accordion";
+import { DisclosureRoot, DisclosureTitle, DisclosurePanel } from "../components/ui/accordion";
 import {
   Tabs,
-  TabsList,
-  TabsTrigger,
   TabsContent,
 } from "../components/ui/tabs";
 import {
@@ -46,7 +39,8 @@ import {
 } from "../components/ui/alert-dialog";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
-import {useBlocker} from "react-router";
+import {Link, useBlocker} from "react-router";
+import { PaperPlaneTiltIcon } from "@phosphor-icons/react";
 import { metadataSourceLabel } from "../metadata-sources.ts";
 import { workSlug, providerLink } from "../identity.ts";
 import type { PublicWork, PublicVersion } from "../types.ts";
@@ -185,22 +179,18 @@ export function ManagePanel({ apiPrefix = "/api/manage", section, binding }: { a
               </CardContent>
             </Card>
           </div>
-          <Tabs defaultValue={section ?? "catalog"} className="admin-tabs">
-            <TabsList aria-label="管理内容">
-              <TabsTrigger value="catalog">作品与版本</TabsTrigger>
-              <TabsTrigger value="sources">来源与映射</TabsTrigger>
-              <TabsTrigger value="reports">验证报告</TabsTrigger>
-              <TabsTrigger value="engines">引擎与 SDK</TabsTrigger>
-              <TabsTrigger value="classification">内容分类</TabsTrigger>
-            </TabsList>
-            <TabsContent value="engines" forceMount className="data-[state=inactive]:hidden"><EngineManagement apiPrefix={apiPrefix}/></TabsContent>
-            <TabsContent value="classification" forceMount className="data-[state=inactive]:hidden"><ContentClassificationManagement api={api} catalog={items} onSaved={reload} /></TabsContent>
+          <Tabs label="管理内容" defaultValue={section ?? "catalog"} className="admin-tabs" items={[
+            {value:"catalog", label:"作品与版本"}, {value:"sources", label:"来源与映射"},
+            {value:"reports", label:"验证报告"}, {value:"engines", label:"引擎与 SDK"},
+            {value:"classification", label:"内容分类"},
+          ]}>
+            <TabsContent value="engines" forceMount><EngineManagement apiPrefix={apiPrefix}/></TabsContent>
+            <TabsContent value="classification" forceMount><ContentClassificationManagement api={api} catalog={items} onSaved={reload} /></TabsContent>
             <TabsContent
               value="catalog"
               forceMount
-              className="data-[state=inactive]:hidden"
             >
-              <div className="filters">
+              <div className="filters flex-wrap">
                 <Label className="field search">
                   查找作品
                   <Input
@@ -214,33 +204,39 @@ export function ManagePanel({ apiPrefix = "/api/manage", section, binding }: { a
                 >
                   刷新列表
                 </Button>
+                {binding && currentWork && (
+                  <Button variant="outline" asChild>
+                    <Link to={"/dash/publishing?work=" + encodeURIComponent(currentWork)}>
+                      <PaperPlaneTiltIcon size={16} aria-hidden="true" />
+                      用 AI 发布所选作品
+                    </Link>
+                  </Button>
+                )}
               </div>
               <p>
                 {items.length} 部作品 ·{" "}
                 {items.reduce((n, w) => n + w.versions.length, 0)} 条版本记录
               </p>
               <div className="admin-work-layout">
-              <nav className="admin-work-list" aria-label="选择编辑作品">{matches.map(work=><Button key={work.id} variant="outline" aria-pressed={work.id===currentWork} onClick={()=>{setSelectedWork(work.id);setCollapsedWork("")}}>{work.title}<span className="text-xs text-muted-foreground">{work.id}</span></Button>)}{!matches.length&&<p>没有匹配的作品。</p>}</nav>
-              <Accordion type="multiple" value={currentWork&&collapsedWork!==currentWork?[currentWork]:[]} onValueChange={values=>setCollapsedWork(values.length?"":currentWork)} className="work-editors admin-work-editors">
+              <nav className="admin-work-list" aria-label="选择编辑作品">{matches.map(work=><Button key={work.id} variant="outline" aria-pressed={work.id===currentWork} onClick={()=>{setSelectedWork(work.id);setCollapsedWork("")}}>{work.title}<span className="text-xs text-kumo-subtle">{work.id}</span></Button>)}{!matches.length&&<p>没有匹配的作品。</p>}</nav>
+              <div className="work-editors admin-work-editors">
                 {items.map((w) => (
-                    <AccordionItem
+                    <DisclosureRoot
                       key={w.id}
-                      value={w.id}
+                      open={w.id===currentWork && collapsedWork!==w.id}
+                      onOpenChange={open => setCollapsedWork(open ? "" : w.id)}
                       data-work-id={w.id}
                       className="work-editor"
                       hidden={w.id!==currentWork}
                     >
-                      <AccordionTrigger>
+                      <DisclosureTitle>
                         {w.title}{" "}
                         <span className="muted">
                           {w.id} · {w.versions.length} 个版本 · revision{" "}
                           {w.revision}
                         </span>
-                      </AccordionTrigger>
-                      <AccordionContent
-                        forceMount
-                        className="data-[state=closed]:hidden"
-                      >
+                      </DisclosureTitle>
+                      <DisclosurePanel>
                         <form
                           key={w.id}
                           className="edit-form"
@@ -380,16 +376,15 @@ export function ManagePanel({ apiPrefix = "/api/manage", section, binding }: { a
                             <Button disabled={busy}>分配下一个编号</Button>
                           </form>
                         </Disclosure>
-                      </AccordionContent>
-                    </AccordionItem>
+                      </DisclosurePanel>
+                    </DisclosureRoot>
                   ))}
-              </Accordion>
+              </div>
               </div>
             </TabsContent>
             <TabsContent
               value="sources"
               forceMount
-              className="data-[state=inactive]:hidden"
             >
               <AdminPanel title={"待确认映射 · " + pending.length}>
                 {!pending.length && <p>所有目录条目均已确认归属。</p>}
@@ -509,7 +504,6 @@ export function ManagePanel({ apiPrefix = "/api/manage", section, binding }: { a
             <TabsContent
               value="reports"
               forceMount
-              className="data-[state=inactive]:hidden"
             >
               <AdminPanel title="导入验证报告">
                 <p>
@@ -713,14 +707,12 @@ function Disclosure({
   children: ReactNode;
 }) {
   return (
-    <Accordion type="multiple">
-      <AccordionItem value="section">
-        <AccordionTrigger>{title}</AccordionTrigger>
-        <AccordionContent forceMount className="data-[state=closed]:hidden">
+    <DisclosureRoot>
+        <DisclosureTitle>{title}</DisclosureTitle>
+        <DisclosurePanel>
           {children}
-        </AccordionContent>
-      </AccordionItem>
-    </Accordion>
+        </DisclosurePanel>
+    </DisclosureRoot>
   );
 }
 

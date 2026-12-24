@@ -21,7 +21,7 @@ function stopFor(source,debug=false){
 function channel(playing,queued=null){let removed=0,disconnected=0;const video={src:'opening.mp4',parentElement:{removeChild(element){assert.equal(element,video);removed++;}}};return {value:{playing,queued,video_el:video,video_size:[1280,720],media_source:{disconnect(){disconnected++;}}},get removed(){return removed;},get disconnected(){return disconnected;}};}
 
 test('the captured engine reproduces the missing video statistics exception',()=>{
- const {stop}=stopFor(original),c=channel({file:'opening.ogv',started:null});assert.throws(()=>stop(c.value),/reading '1'/);assert.equal(c.removed,0);
+ const {stop}=stopFor(original),c=channel({file:'opening.ogv',started:null});assert.throws(()=>stop(c.value),/reading '1'|q\.draw_stats\[1\]/);assert.equal(c.removed,0);
 });
 test('file-backed playback without video statistics still stops and releases its media element',async()=>{
  const a=await adapted(),c=channel({file:'opening.ogv',started:null});

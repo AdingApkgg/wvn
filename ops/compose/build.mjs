@@ -24,7 +24,7 @@ const allowed = new Set([
   "NO_PROXY",
   "http_proxy",
   "https_proxy",
-  "NODE_IMAGE",
+  "BUN_IMAGE",
   "QA_BASE_IMAGE",
 ]);
 const targets = process.argv.slice(3);

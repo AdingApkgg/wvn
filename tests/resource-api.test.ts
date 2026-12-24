@@ -49,8 +49,11 @@ test('resource keys resolve to the fixed SHA256 URL with path-specific MIME and 
     const app = createResourceApp(repo);
     const response = await app.request('/api/resources/' + keys[1]);
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { key: keys[1], url: 'https://wvn-s3-zi0.saop.cc/' + sha + '.bin', sha256: sha, bytes: 11, contentType: 'text/plain' });
+    assert.deepEqual(await response.json(), { key: keys[1], url: 'https://cdn.galgame.ing/' + sha + '.bin', sha256: sha, bytes: 11, contentType: 'text/plain' });
     assert.equal((await repo.findByOriginalPath(namespace, '故事/0.png'))?.key, keys[0]);
+    const pathResponse=await app.request('/api/resources/by-path?namespace='+encodeURIComponent(namespace)+'&path='+encodeURIComponent('故事/0.png'));
+    assert.equal((await pathResponse.json()).url,'https://cdn.galgame.ing/'+sha+'.bin');
+    assert.equal((await repo.findByKey(keys[1]))?.url,'https://wvn-s3-zi0.saop.cc/'+sha+'.bin');
     assert.equal(await repo.findByOriginalPath(namespace, 'not-found'), undefined);
     assert.equal((await app.request('/api/resources/' + randomUUID())).status, 404);
     for (const invalid of ['no-key', sha, 'https%3A%2F%2Fevil.invalid', keys[0].toUpperCase()])
@@ -68,6 +71,7 @@ test('resource batch lookup caps input, deduplicates and reports explicit missin
     assert.equal(response.status, 200);
     const body = await response.json();
     assert.deepEqual(body.resources.map((r: { key: string }) => r.key), [keys[1], keys[0]]);
+    assert.deepEqual(body.resources.map((r:{url:string})=>r.url),Array(2).fill('https://cdn.galgame.ing/'+sha+'.bin'));
     assert.deepEqual(body.missing, [missing]);
     for (const body of [{ keys: Array(101).fill(keys[0]) }, { keys: ['http://127.0.0.1/private'] }, { keys: [] }, { keys: 'bad' }, { keys, url: 'https://evil.invalid' }])
       assert.equal((await post(body)).status, 400);
@@ -92,6 +96,7 @@ test('resource manifest is version-pinned, bounded and uses a namespace-bound ke
     const second = await (await app.request(base + '&limit=2&cursor=' + first.nextCursor)).json();
     assert.deepEqual(second.resources.map((r: { originalPath: string }) => r.originalPath), ['故事/2.png', '故事/3.png']);
     assert.equal(second.nextCursor, null);
+    for (const r of [...first.resources, ...second.resources]) assert.equal(r.url,'https://cdn.galgame.ing/'+r.sha256+'.bin');
     assert.equal((await app.request(base + '&limit=501')).status, 400);
     assert.equal((await app.request(base + '&limit=2&limit=3')).status, 400);
     assert.equal((await app.request(base.replace(version, 'b'.repeat(64)))).status, 404);

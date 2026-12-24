@@ -1,4 +1,4 @@
-import type { AnyContractProcedure } from '@orpc/contract';
+import type { AnyContractProcedure, InferSchemaOutput } from '@orpc/contract';
 import { implement } from '@orpc/server';
 import { OpenAPIHandler } from '@orpc/openapi/fetch';
 import type { Context, Hono } from 'hono';
@@ -11,20 +11,26 @@ export function configureJsonRouteAuth(app: Hono, authenticate: (context: Contex
   authentication.set(app, authenticate);
 }
 
-type LegacyHandler = (context: Context) => Response | Promise<Response>;
+// 业务层直接使用 oRPC 已验证的输入，避免重复解析原始请求。
+type RouteInput<C extends AnyContractProcedure> = InferSchemaOutput<C['~orpc']['inputSchema']>;
+type RouteHandler<C extends AnyContractProcedure> = (
+  context: Context, input: RouteInput<C>,
+) => Response | Promise<Response>;
 
 /** 在原 Hono 路由位置执行契约，保留安全中间件、锁、审计、Cookie 和业务错误。 */
 export function registerJsonRoute<C extends AnyContractProcedure>(
   app: Hono,
   contract: C,
-  handler: LegacyHandler,
+  handler: RouteHandler<C>,
   options: { invalidCode?: string; invalidResponse?: (context: Context) => Response } = {},
 ) {
   const route = contract['~orpc'].route;
   if (!route?.path || !route.method) throw new Error('JSON contract requires an explicit HTTP route');
-  const procedure = implement(contract).$context<RouteContext>().handler(async ({ context }) => {
+  const procedure = implement(contract).$context<RouteContext>().handler(async ({ context, input }) => {
     try {
-      const response = await handler(context.hono);
+      // 泛型 implement() 将 input 擦除成 unknown。仅在 oRPC 已执行输入 schema
+      // 的 handler 内恢复当前契约的输出类型。
+      const response = await handler(context.hono, input as RouteInput<C>);
       context.response = response;
       // 业务拒绝（包括带数据的 409）保留原协议，不作为成功输出解析。
       if (!response.ok) throw new Error('Business response');

@@ -4,7 +4,7 @@ import type { useAccount } from "./client";
 import { AccountClientError } from "./client";
 import type { CatalogItem } from "./library.server";
 import type { SaveProfile, SaveRevision, SaveHistory } from "./saves.server";
-import { draftsFor, saveDraft, removeDraft, type SaveDraft } from "./outbox";
+import { draftsFor, saveDraft, removeDraft, notifyBackupUpdate,notifyBackupUpload,type SaveDraft } from "./outbox";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
@@ -31,6 +31,7 @@ import {
 } from "../components/ui/alert-dialog";
 import { SharePublish } from "./share-publish";
 import { useContentAccess } from "../content/client";
+import {useSearchParams} from 'react-router';
 export function CloudBackups({
   account,
   catalog,
@@ -41,6 +42,7 @@ export function CloudBackups({
   run: (fn: () => Promise<void>) => Promise<void>;
 }) {
   const owner = account.me!.user.id;
+  const [searchParams]=useSearchParams();
   const content = useContentAccess();
   const showNames = !content.enabled || (!content.loading && !content.pendingPublic && content.access.canViewRestricted);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -64,12 +66,14 @@ export function CloudBackups({
       id: string;
     } | null>(null);
   const callOptions = { context: { owner } };
+  const requestedVersion=searchParams.get('backupVersion'),requestedEngine=searchParams.get('backupEngine')??'';
+  useEffect(()=>{if(requestedVersion&&catalog.some(w=>w.versions.some(v=>v.id===requestedVersion))){setVersion(requestedVersion);setRelease(requestedEngine)}},[requestedVersion,requestedEngine,catalog]);
   useEffect(() => { setShareRevision(null); }, [content.access, content.loading, content.pendingPublic]);
   useEffect(()=>{setFiles([]);if(fileInput.current)fileInput.current.value=""},[version,release,content.access.canViewRestricted,content.pendingPublic]);
   async function downloadFile(revision:SaveRevision,file:SaveRevision["files"][number],index:number) {
     if(!profile)return;
     const check=account.guard(),scope=displayScope.current;
-    const blob=await account.readFile(`/api/me/save-profiles/${profile.id}/revisions/${revision.id}/files?name=${encodeURIComponent(file.name)}`,owner,file.bytes);
+    const blob=await account.readFile(`/api/me/save-profiles/${profile.id}/revisions/${revision.id}/files?name=${encodeURIComponent(file.name)}`,owner,file.bytes,revision.delivery==='public-cas'?file.sha256:undefined);
     check();if(scope!==displayScope.current)throw new AccountClientError("IDENTITY_CHANGED");
     const url=URL.createObjectURL(blob),anchor=document.createElement("a");anchor.href=url;anchor.download=showNames?file.name:`backup-file-${index+1}`;anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
@@ -91,6 +95,7 @@ export function CloudBackups({
     setHistory(historyItems(page));
     setNextCursor(page?.next ?? null);
     await reloadDrafts();
+    notifyBackupUpdate();
   }
   useEffect(() => {
     let live = true;
@@ -137,6 +142,7 @@ export function CloudBackups({
   async function upload(draft: SaveDraft) {
     if (!account.isOwner(owner))
       throw new AccountClientError("IDENTITY_CHANGED");
+    notifyBackupUpload(owner,draft.key,true);
     try {
       const upload = await account.api.saveUploadReserve({ params: { id: draft.profile }, body: {
         captureId: draft.captureId,
@@ -174,6 +180,8 @@ export function CloudBackups({
       );
       await reloadDrafts();
       throw error;
+    } finally {
+      notifyBackupUpload(owner,draft.key,false);
     }
   }
   async function capture() {
@@ -241,7 +249,7 @@ export function CloudBackups({
     }
   }
   if (enabled===null) return <p role={message?"alert":"status"}>{message||"正在确认云端备份…"}</p>;
-  if (!enabled) return <p className="text-muted-foreground">当前环境未启用云端备份。本机副本可在各作品的阅读器中下载。</p>;
+  if (!enabled) return <p className="text-kumo-subtle">当前环境未启用云端备份。本机副本可在各作品的阅读器中下载。</p>;
   const pending = drafts.filter((d) => d.version === version && (d.engineReleaseId??"")===release);
   const profileGroups = new Map<string, { title: string; profiles: SaveProfile[] }>();
   for (const saved of savedProfiles) {
@@ -264,7 +272,7 @@ export function CloudBackups({
         {!profilesLoaded?<p role="status">正在读取备份目录…</p>:savedProfiles.length>0?<section className="backup-directory" aria-label="已有备份档案">{[...profileGroups].map(([key,group])=><div className="backup-group" key={key}><h3>{group.title}</h3><div className="backup-profile-list">{group.profiles.map(saved=>{
           const work=catalog.find(work=>work.versions.some(version=>version.id===saved.versionId)),item=work?.versions.find(version=>version.id===saved.versionId);
           return <Button key={saved.id} variant="outline" disabled={busy} aria-pressed={version===saved.versionId&&release===(saved.engineReleaseId??"")} onClick={()=>{setVersion(saved.versionId);setRelease(saved.engineReleaseId??"");setFiles([]);setMessage("")}}><span>{work?.title??"已保存作品"}{item?` · 版本 ${item.number}`:""}</span><small>{saved.head?"已有云端备份":"等待首次上传"} · {saved.engineReleaseId?"独立引擎档案":"原引擎档案"}</small></Button>;
-        })}</div></div>)}</section>:<p className="text-sm text-muted-foreground">还没有云端备份。可以在阅读器中备份到云端，或在这里上传游戏导出的文件。</p>}
+        })}</div></div>)}</section>:<p className="text-sm text-kumo-subtle">还没有云端备份。可以在阅读器中备份到云端，或在这里上传游戏导出的文件。</p>}
         <SaveStorageNotice/>
         <Label htmlFor="backup-version">选择其他作品或上传文件</Label>
         <NativeSelect
@@ -289,7 +297,7 @@ export function CloudBackups({
             )),
           )}
         </NativeSelect>
-        {version && runtimeProfiles.some(p=>p.versionId===version) && <div className="space-y-2"><Label htmlFor="account-engine-profile">引擎存档档案</Label><NativeSelect id="account-engine-profile" value={release} disabled={busy} onChange={e=>{setRelease(e.target.value);setFiles([]);setMessage('')}}><NativeSelectOption value="">原引擎档案</NativeSelectOption>{runtimeProfiles.filter(p=>p.versionId===version).map(p=><NativeSelectOption key={p.id} value={p.engineReleaseId}>新版独立档案 · {p.engineReleaseId?.slice(0,20)}</NativeSelectOption>)}</NativeSelect>{release&&<p className="text-sm text-muted-foreground">此档案属于新引擎 {release}。原引擎档案与历史保留。</p>}</div>}
+        {version && runtimeProfiles.some(p=>p.versionId===version) && <div className="space-y-2"><Label htmlFor="account-engine-profile">引擎存档档案</Label><NativeSelect id="account-engine-profile" value={release} disabled={busy} onChange={e=>{setRelease(e.target.value);setFiles([]);setMessage('')}}><NativeSelectOption value="">原引擎档案</NativeSelectOption>{runtimeProfiles.filter(p=>p.versionId===version).map(p=><NativeSelectOption key={p.id} value={p.engineReleaseId}>新版独立档案 · {p.engineReleaseId?.slice(0,20)}</NativeSelectOption>)}</NativeSelect>{release&&<p className="text-sm text-kumo-subtle">此档案属于新引擎 {release}。原引擎档案与历史保留。</p>}</div>}
         {version && (
           <>
             <details className="backup-upload space-y-3">
@@ -303,7 +311,7 @@ export function CloudBackups({
                 disabled={busy || pending.length > 0}
                 onChange={(e) => setFiles([...(e.target.files ?? [])])}
               />
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-kumo-subtle">
                 每文件最多 32 MiB，一次最多 64 MiB / 512 个文件。云端总额度 512
                 MiB。
               </p>
@@ -326,7 +334,7 @@ export function CloudBackups({
                   {draft.files.map((file, index) => (
                     <Button
                       key={file.name}
-                      variant="link"
+                      variant="ghost" data-link=""
                       onClick={() => {
                         if (!account.isOwner(owner)) return;
                         const url = URL.createObjectURL(file.blob);
@@ -445,7 +453,7 @@ export function CloudBackups({
           </>
         )}
         {message && (
-          <p role="status" className="text-sm text-muted-foreground">
+          <p role="status" className="text-sm text-kumo-subtle">
             {message}
           </p>
         )}

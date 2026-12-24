@@ -4,6 +4,7 @@ import type {CatalogItem} from './library.server.ts';
 import {AccountError} from './errors.server.ts';
 
 export const READ_WINDOW_MS=30*60*1000;
+export const WORK_STATS_BATCH_SIZE=100;
 export type WorkCounts={reads:number;likes:number;favorites:number};
 const derive=(secret:string,value:string)=>createHmac('sha256',secret).update(value).digest('base64url');
 export function issueReadVisitor(secret:string){const id=randomBytes(24).toString('base64url');return id+'.'+derive(secret,'wvn-reading-cookie:'+id)}
@@ -30,7 +31,7 @@ export class WorkStatsStore{
  }
  private work(id:string){const w=this.works.get(id);if(!w)throw new AccountError(404,'WORK_NOT_FOUND');return w}
  async counts(ids:string[]):Promise<Record<string,WorkCounts>>{
-  if(!Array.isArray(ids)||ids.length<1||ids.length>100||new Set(ids).size!==ids.length)throw new AccountError(400,'STATS_INVALID');
+  if(!Array.isArray(ids)||ids.length<1||ids.length>WORK_STATS_BATCH_SIZE||new Set(ids).size!==ids.length)throw new AccountError(400,'STATS_INVALID');
   const result:Record<string,WorkCounts>={};
   const q=this.db.prepare("SELECT COALESCE((SELECT reads FROM wg_work_counts WHERE work_id=$1),0) AS reads,(SELECT count(*) FROM wg_work_reactions WHERE work_id=$2 AND kind='like') AS likes,(SELECT count(*) FROM wg_work_reactions WHERE work_id=$3 AND kind='favorite') AS favorites");
   for(const id of ids){this.work(id);const x=(await q.get(id,id,id))!;result[id]={reads:Number(x.reads),likes:Number(x.likes),favorites:Number(x.favorites)}}return result;

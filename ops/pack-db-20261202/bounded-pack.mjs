@@ -1,0 +1,26 @@
+import fs from 'node:fs/promises';import path from 'node:path';import {createHash} from 'node:crypto';import assert from 'node:assert/strict';
+import {classifyAndOrderEntries} from '../../scripts/migration/pack-cas.mjs';
+import {validatePackManifest,casOrigin,DEFAULT_PAGE_BYTES,DEFAULT_SMALL_FILE_MAX_BYTES,DEFAULT_BOOT_PACK_MAX_BYTES,DEFAULT_STREAM_PACK_MAX_BYTES} from '../../public/player/pack-manifest.mjs';
+const sha=b=>createHash('sha256').update(b).digest('hex');
+async function unchanged(file){const st=await fs.lstat(file.source,{bigint:true});assert(!st.isSymbolicLink()&&st.isFile(),'Untrusted source type');assert(String(st.ino)===file.ino&&String(st.mtimeNs)===file.mtimeNs&&Number(st.size)===file.bytes,'Source changed since complete hash audit')}
+async function immutable(file,data){try{await fs.writeFile(file,data,{flag:'wx',mode:0o600})}catch(error){if(error.code!=='EEXIST')throw error;assert.equal(sha(await fs.readFile(file)),sha(data),'Existing immutable output mismatch')}}
+// 离线工具：只保留当前成品包的正文，大文件沿用已完整核验的原CAS，不复制正文。
+export async function convertVerifiedEntry({entry,metadata,files,output,minFreeBytes=0}){
+ const pageBytes=DEFAULT_PAGE_BYTES,byPath=new Map(files.map(f=>[f.path,f])),lazy=new Map(metadata.ons?.files?.map(f=>[f.path,f.lazyload])??[]);
+ assert.equal(metadata.pilot,entry.id);assert.equal(files.length,metadata.resources.length);
+ const items=[];for(const row of metadata.resources){const proof=byPath.get(row.path);assert(proof&&proof.sha256===row.sha256&&proof.bytes===row.bytes,'Source proof mismatch');await unchanged(proof);items.push({...row,proof,lazyload:lazy.get(row.path)??true})}
+ const {bootSmall,streamSmall}=classifyAndOrderEntries(items);const packs=[],placements=new Map();let peakBufferedBytes=0,packedEntries=0;
+ await fs.mkdir(path.join(output,'objects'),{recursive:true});await fs.mkdir(path.join(output,'manifests'),{recursive:true});
+ async function group(rows,kind,limit){let buffers=[],size=0,kindIndex=0;const dedup=new Map();
+  async function flush(){if(!buffers.length)return;const disk=await fs.statfs(output);assert(disk.bavail*disk.bsize>=size+minFreeBytes,'Offline output disk reserve reached');const bytes=Buffer.concat(buffers,size),digest=sha(bytes),pageHashes=[];peakBufferedBytes=Math.max(peakBufferedBytes,size*2);for(let at=0;at<size;at+=pageBytes)pageHashes.push(sha(bytes.subarray(at,at+pageBytes)));const descriptor={id:kind+'-'+kindIndex++,kind,sha256:digest,bytes:size,url:casOrigin+'/'+digest+'.bin',pageBytes,pageHashes};await immutable(path.join(output,'objects',digest+'.bin'),bytes);packs.push(descriptor);buffers=[];size=0}
+  for(const row of rows){const prior=dedup.get(row.sha256);if(prior){placements.set(row.path,prior);continue}if(size&&size+row.bytes>limit)await flush();await unchanged(row.proof);const data=await fs.readFile(row.proof.source);await unchanged(row.proof);assert.equal(sha(data),row.sha256,'Source digest mismatch');assert.equal(data.length,row.bytes);const place={packIndex:packs.length,offset:size};placements.set(row.path,place);dedup.set(row.sha256,place);buffers.push(data);size+=data.length}await flush();
+ }
+ await group(bootSmall,'boot',DEFAULT_BOOT_PACK_MAX_BYTES);await group(streamSmall,'stream',DEFAULT_STREAM_PACK_MAX_BYTES);assert(packs.length,'No small resources to pack');
+ const mimeTable=[],mimeIndex=new Map();const entries=items.map(row=>{if(!mimeIndex.has(row.contentType)){mimeIndex.set(row.contentType,mimeTable.length);mimeTable.push(row.contentType)}const tuple=[row.path,mimeIndex.get(row.contentType),row.bytes,row.sha256,row.lazyload?1:0],place=placements.get(row.path);if(place){packedEntries++;tuple.push(place.packIndex,place.offset)}return tuple});
+ const document={schema:1,format:'wvn-pack-manifest-v1',pilot:entry.id,versionId:metadata.versionId,inventorySha256:metadata.inventorySha256,resourceOrigin:casOrigin,pageBytes,smallFileMaxBytes:DEFAULT_SMALL_FILE_MAX_BYTES,mimeTable,packs,entries,engineResources:metadata.engineResources,...((entry.runtimeKind??'ONS')==='ONS'?{ons:{pilot:entry.id,title:entry.title,versionId:metadata.versionId,engine:metadata.ons.engine,gamedir:'/game',savedir:'/save',args:[]}}:{})};
+ validatePackManifest(document,{pilot:entry.id,versionId:metadata.versionId,inventorySha256:metadata.inventorySha256});
+ for(let index=0;index<packs.length;index++){const pack=packs[index],bytes=await fs.readFile(path.join(output,'objects',pack.sha256+'.bin'));assert.equal(sha(bytes),pack.sha256);for(let n=0;n<pack.pageHashes.length;n++)assert.equal(sha(bytes.subarray(n*pageBytes,(n+1)*pageBytes)),pack.pageHashes[n]);for(const tuple of entries.filter(e=>e.length===7&&e[5]===index))assert.equal(sha(bytes.subarray(tuple[6],tuple[6]+tuple[2])),tuple[3],'Pack slice mismatch')}
+ for(const row of items)await unchanged(row.proof);
+ const body=Buffer.from(JSON.stringify(document)),manifestSha256=sha(body),manifestFile=path.join(output,'manifests',manifestSha256+'.json');await immutable(manifestFile,body);
+ return {id:entry.id,passed:true,pageBytes,packCount:packs.length,packedEntries,directEntries:entries.length-packedEntries,entryCount:entries.length,packBytes:packs.reduce((n,p)=>n+p.bytes,0),manifestSha256,manifestBytes:body.length,manifestFile,peakBufferedBytes,sourceWrites:false,sourceRequests:0,productionBinding:false};
+}

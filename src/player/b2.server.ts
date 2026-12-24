@@ -7,14 +7,16 @@ import {validPath} from '../../public/ons/protocol.mjs';
 import {b2ResourceOrigin} from '../../public/player/resource-location.mjs';
 import {isolateEntry} from './http.server.ts';
 import {isPublicGamePath} from './remote.server.ts';
+import {validateConvertedOnsRegistration} from './converted-registration.mjs';
 
-type ControlBundle={schema:number;entries:Record<string,{source:string;sha1:string;bytes:number}>};
+ type ControlBundle={schema:number;entries:Record<string,{source:string;sha1:string;bytes:number;conversion?:unknown}>};
 // 只提供本地控制清单和沙箱 HTML。此模块没有外部 fetch，也不打开游戏正文或引擎文件。
 export function registerDirectB2Resources(app:Hono,{document,origin,engineReleaseId,cas=false}:{document:ControlBundle;origin:string;engineReleaseId?:string;cas?:boolean}){
  if(new URL(origin).origin!==origin||!origin.startsWith('https://')||document?.schema!==1||Object.keys(document.entries??{}).length!==players.length)throw Error('Invalid direct-resource configuration');
  const html=new Map<string,string>(),manifests=new Map<string,{body:string;bytes:number;gzip:Uint8Array<ArrayBuffer>;paths:Set<string>}>();
  for(const player of players){
   const row=document.entries[player.id];if(!row||Buffer.byteLength(row.source)!==row.bytes||createHash('sha1').update(row.source).digest('hex')!==row.sha1)throw Error('Public control source differs');
+  if(player.converted){if(!cas)throw Error('Converted players require CAS delivery');validateConvertedOnsRegistration(player,row);continue;}
   if('runtimeKind' in player){html.set(player.id,isolateEntry(row.source,player.id,{resourceOrigin:b2ResourceOrigin,bootstrapOrigin:origin,cas}));continue;}
   const raw=JSON.parse(row.source);if(!Array.isArray(raw.files)||raw.files.length>60000||!Array.isArray(raw.args)||raw.args.length)throw Error('Invalid ONS control manifest');
   const paths=new Set<string>();const files=raw.files.filter((f:{path:string})=>!/(^|\/)\.nomedia$/.test(f.path)).map((f:{path:string;url?:string;lazyload?:boolean})=>{
@@ -43,7 +45,10 @@ export function registerDirectB2Resources(app:Hono,{document,origin,engineReleas
    }
    if(ons[1]==='data')return manifest.paths.has(decodeURIComponent(ons[3]??''))?redirect(c.req.path):c.notFound();
    const engine=b2ResourceOrigin+'/__ons/engine/'+p.engine+'/',data=b2ResourceOrigin+'/__ons/data/'+p.id+'/';
-   return page('<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WVN ONS 运行区</title><style>html,body{margin:0;width:100%;height:100%;background:#08090b;overflow:hidden}body{display:grid;place-items:center}canvas{display:block;margin:auto;max-width:100%;max-height:100%;outline:none}#status{position:absolute;bottom:8px;left:12px;color:#ddd;font:13px sans-serif}</style><canvas id="canvas" tabindex="0"></canvas><p id="status">等待播放器连接…</p><script type="module" src="'+origin+'/ons/video.mjs" crossorigin="anonymous"></script><script src="'+origin+'/ons/runtime.js" defer></script></html>',cas?policy(p.id):`sandbox allow-scripts; default-src 'none'; script-src ${origin}/ons/ ${origin}/player/ ${engine} 'wasm-unsafe-eval'; connect-src ${origin}/__ons/ ${engine} ${data}; style-src 'unsafe-inline'; img-src ${data} data: blob:; media-src ${data} blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors ${origin}`,c.req.method);
+   // 转换版的独立脚本已实现 playVideo，不能再加载普通 ONS 的全局桥接。
+   const video=p.converted?'':'<script type="module" src="'+origin+'/ons/video.mjs" crossorigin="anonymous"></script>';
+   const runtime=p.converted?'/ons/converted-runtime/'+validateConvertedOnsRegistration(p,document.entries[p.id]).runtimeFile:'/ons/runtime.js';
+   return page('<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WVN ONS 运行区</title><style>html,body{margin:0;width:100%;height:100%;background:#08090b;overflow:hidden}body{display:grid;place-items:center}canvas{display:block;margin:auto;max-width:100%;max-height:100%;outline:none}#status{position:absolute;bottom:8px;left:12px;color:#ddd;font:13px sans-serif}</style><canvas id="canvas" tabindex="0"></canvas><p id="status">等待播放器连接…</p>'+video+'<script src="'+origin+runtime+'" defer></script></html>',cas?policy(p.id):`sandbox allow-scripts; default-src 'none'; script-src ${origin}/ons/ ${origin}/player/ ${engine} 'wasm-unsafe-eval'; connect-src ${origin}/__ons/ ${engine} ${data}; style-src 'unsafe-inline'; img-src ${data} data: blob:; media-src ${data} blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors ${origin}`,c.req.method);
   }
   if(c.req.path.startsWith('/__ons/engine/'))return cas?c.notFound():redirect(c.req.path);
   const other=/^\/__player\/(runtime|resource)\/([^/]+)(?:\/(.*))?$/.exec(c.req.path);if(!other||!otherPlayers.some(p=>p.id===other[2]))return c.notFound();

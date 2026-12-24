@@ -130,6 +130,12 @@ document.querySelector("#play").onclick = () => player.start(
 - 后台预载失败会暂停。若 `retryable` 为真，可让用户稍后调用 `await player.resumePreload()`，也适用于后台模式的 Reader 和 Web Component。并发调用合并，已完成的文件会跳过。再次失败会拒绝 Promise，请勿套循环重试。
 - 公开 GET 遇到 429 或 503 仍优先遵循 `Retry-After`，最多重试两次。耗尽预算后，已校验的缓存仍可读取。同源冷却期间不会提前发新请求，冷却到期后可再次读取。403 会终止资源会话。
 
+### 首帧预取
+
+签名目录只为已校准的清单导出可选提示。当前支持桌面 WebKit 上的 Artemis `artemis-v27448-1` 和桌面 Chromium 上的 Tyrano `tyrano-v49795-1`。更换版本、清单摘要或内核后自动跳过。移动端、节省流量、网络类型为 3G 或更慢、必需资源准备耗时达到 1.5 秒、完整下载模式也会跳过。
+
+提示最多占 4 MiB、8 个窗口，并发最多 2 个。播放器在交付启动资源时只带上已准备好的提示，没赶上的资源仍按需读取。宿主可给 `createPlayer` 传 `firstFrameHints: false`，发布工具也接受同名配置以停止导出提示。`autoPreload` 继续单独控制进入 playing 之后的后台下载。
+
 ### 退出与重进
 
 ~~~js
@@ -197,17 +203,24 @@ const store = createCloudHandler({
 
 ## MCP 与服务端 API
 
-合作站查询公开目录，管理员在隔离环境里转换、验收和回退。两套接口使用独立凭据，以下路径都相对于你部署的机器服务。主站文档页不提供管理员入口。
+合作站查询公开目录，管理员在隔离环境里转换、验收和回退。两套接口使用独立凭据，合作站可在服务端直连主站。管理员入口只在隔离环境提供，主站不接受转换、发布或回退命令。
 
 ### 合作站只读查询
 
-给客户端签发 `catalog:read`。使用 Streamable HTTP 连接 `POST /mcp/partner`。通过 `wg_capabilities` 查看能力，`wg_list_works` 分页，`wg_resolve_work` 用站内或外部编号解析版本。也可用下面的本机 stdio 配置。请将示例路径替换为自己部署的脚本、证书和令牌文件路径。
+合作站凭据只含 `catalog:read`，请保存在服务端。主站仅允许查询 `public`，不接受站内 Cookie。未接入 MCP 时也能通过 HTTP 分页查询，或直接使用上方的签名目录。
+
+~~~bash
+curl -fsS -H "Authorization: Bearer $WVN_PARTNER_TOKEN" \
+  'https://wg.saop.cc/partner-api/v1/works?limit=10&offset=0'
+~~~
+
+主站 MCP 地址为 `https://wg.saop.cc/mcp/partner`。使用 Streamable HTTP 连接 `POST /mcp/partner`。通过 `wg_capabilities` 查看能力，`wg_list_works` 分页，`wg_resolve_work` 用站内或外部编号解析版本。也可用下面的本机 stdio 配置。请将示例路径替换为自己部署的脚本、证书和令牌文件路径。
 
 ~~~json
 {
   "mcpServers": {
     "wvn-catalog": {
-      "command": "node",
+      "command": "bun",
       "args": ["/opt/reader/machine/mcp.mjs", "partner"],
       "env": {
         "WVN_MACHINE_ORIGIN": "https://127.0.0.1:39491",

@@ -8,15 +8,15 @@ import {AccountError} from './errors.server.ts';
 import {catalogProvider} from './catalog-policy.server.ts';
 import {issueReadVisitor,readVisitorKey} from './work-stats.server.ts';
 
-export function mountWorkStats({app,config,workStats,player}:AccountService){
+export function mountWorkStats({app,config,workStats,player,notifications}:AccountService){
  const cookieName=(config.cookiePrefix??'__Host-wg')+'.reading';
  async function catalog(){
   try{const rows=await(config.catalogProvider?.()??(config.catalogOrigin?(await catalogProvider(config.catalogOrigin)()):Promise.resolve(config.catalog??[])));workStats.setCatalog(rows);return rows}
   catch(e){if(e instanceof AccountError)throw e;throw new AccountError(503,'CATALOG_UNAVAILABLE')}
  }
  registerJsonRoute(app, accountContract.statsGet,async c=>{await catalog();return c.json((await workStats.counts((c.req.query('ids')??'').split(','))))}, { invalidCode: "STATS_INVALID" });
- registerJsonRoute(app, accountContract.statsRead,async c=>{
-  const rows=await catalog(),id=c.req.param('id')!,body=await c.req.json();
+ registerJsonRoute(app, accountContract.statsRead,async (c, requestInput) =>{
+  const rows=await catalog(),id=c.req.param('id')!,body=requestInput.body;
   if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>k!=='versionId')||typeof body.versionId!=='string')throw new AccountError(400,'STATS_INVALID');
   if(!rows.some(w=>w.id===id&&w.versions.some(v=>v.id===body.versionId)))throw new AccountError(404,'VERSION_UNAVAILABLE');
   let peer='';try{peer=getConnInfo(c).remote.address??''}catch{}
@@ -37,10 +37,13 @@ export function mountWorkStats({app,config,workStats,player}:AccountService){
   return c.json((await workStats.read(id,body.versionId,visitor)));
  }, { invalidCode: "STATS_INVALID" });
  registerJsonRoute(app, accountContract.statsMine,async c=>{const {session}=await player(c);await catalog();return c.json((await workStats.mine(session.user.id,c.req.param('id')!)))});
- registerJsonRoute(app, accountContract.statsReact,async c=>{
-  const {session}=await player(c);await catalog();const body=await c.req.json();
+ registerJsonRoute(app, accountContract.statsReact,async (c, requestInput) =>{
+  const {session}=await player(c);await catalog();const body=requestInput.body;
   if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>k!=='enabled'))throw new AccountError(400,'REACTION_INVALID');
-  return c.json((await workStats.react(session.user.id,c.req.param('id')!,c.req.param('kind')! as 'like'|'favorite',body.enabled)));
+  const workId=c.req.param('id')!,kind=c.req.param('kind')!;
+  return c.json(await(kind==='favorite'&&typeof body.enabled==='boolean'
+    ? notifications.withFavorite(session.user.id,workId,body.enabled,()=>workStats.react(session.user.id,workId,'favorite',body.enabled))
+    :workStats.react(session.user.id,workId,kind as 'like'|'favorite',body.enabled)));
  }, { invalidCode: "REACTION_INVALID" });
  registerJsonRoute(app, accountContract.favoritesList,async c=>{const {session}=await player(c);await catalog();return c.json((await workStats.favorites(session.user.id)))});
 }

@@ -78,14 +78,15 @@ function EnabledContentProvider({ initial, children }: { initial: ContentAccess;
   const [pendingPublic, setPendingPublic] = useState(false);
   const current = useRef(access), alive = useRef(false), epoch = useRef(0), sequence = useRef(0);
   const forcePublic = useRef(false), channel = useRef<BroadcastChannel | null>(null), syncingAccount = useRef(false);
-  const publicRequested = useRef(false);
+  const publicRequested = useRef(false), deferredRouteRecheck = useRef(false);
+  const departing = useRef(false);
   const seenMessages = useRef(new Set<string>());
   const accountRef = useRef(account), revalidatorRef = useRef(revalidator);
   const initialRef = useRef(initial);
   accountRef.current = account;
   revalidatorRef.current = revalidator;
 
-  const publish = useCallback((next: ContentAccess, revalidate = false, renewSnapshot = false) => {
+  const publish = useCallback((next: ContentAccess, revalidate = false, renewSnapshot = false, allowRouteRevalidation = true) => {
     if (!alive.current) return current.current;
     const unchanged = (Object.keys(PUBLIC_CONTENT_ACCESS) as (keyof ContentAccess)[])
       .every(key => current.current[key] === next[key]);
@@ -95,15 +96,15 @@ function EnabledContentProvider({ initial, children }: { initial: ContentAccess;
     setAccess(next);
     // 同步事件先于网络操作发出，运行中的播放器据此遮挡和静音，保留实例与本机存档。
     window.dispatchEvent(new CustomEvent("wg-content-change", { detail: { access: next } }));
-    if (revalidate || visibilityChanged) void revalidatorRef.current.revalidate();
+    if (!departing.current && allowRouteRevalidation && (revalidate || visibilityChanged)) void revalidatorRef.current.revalidate();
     return next;
   }, []);
 
-  const lock = useCallback((identity = false) => {
+  const lock = useCallback((identity = false, allowRouteRevalidation = true) => {
     epoch.current++;
     sequence.current++;
     setVerification(null);
-    publish(identity ? { ...PUBLIC_CONTENT_ACCESS } : { ...current.current, displayMode: "public", canViewRestricted: false });
+    publish(identity ? { ...PUBLIC_CONTENT_ACCESS } : { ...current.current, displayMode: "public", canViewRestricted: false }, false, false, allowRouteRevalidation);
   }, [publish]);
 
   const accept = useCallback((value: unknown, revalidate = false) => {
@@ -115,7 +116,8 @@ function EnabledContentProvider({ initial, children }: { initial: ContentAccess;
     return publish(next, revalidate);
   }, [publish]);
 
-  const refresh = useCallback(async (silent = false) => {
+  const refresh = useCallback(async (silent = false, confirmDowngrade = false) => {
+    if (!alive.current || departing.current) return current.current;
     const bound = accountRef.current, snapshot = initialRef.current;
     const identity = bound.me?.sessionIdentity ?? null, binding = bound.me?.binding ?? null;
     const start = epoch.current, seq = ++sequence.current;
@@ -129,7 +131,14 @@ function EnabledContentProvider({ initial, children }: { initial: ContentAccess;
         .catch((error: unknown) => { if (error instanceof ApiResponseError && error.status === 401) return { ...PUBLIC_CONTENT_ACCESS }; throw error; });
       const next = checkedAccess(result);
       if (!alive.current || start !== epoch.current || seq !== sequence.current) return current.current;
-      const accepted = accept(next);
+      // 路由刚撤下权限，若接口仍声称可见，则保持收起并交给用户重试。
+      // 直接接受旧资格会再次刷新路由，在两份快照之间无限往返。
+      if (confirmDowngrade && next.canViewRestricted && !forcePublic.current)
+        throw new AccountClientError("NETWORK");
+      setError("");
+      const revalidate = deferredRouteRecheck.current;
+      deferredRouteRecheck.current = false;
+      const accepted = accept(next, revalidate);
       if (alive.current && start === epoch.current && seq === sequence.current) {
         setError("");
         setVerification(!bound.loading && identity === (accountRef.current.me?.sessionIdentity ?? null) &&
@@ -138,9 +147,10 @@ function EnabledContentProvider({ initial, children }: { initial: ContentAccess;
       return accepted;
     } catch {
       if (alive.current && start === epoch.current && seq === sequence.current) {
-        // 失败时可以回到公共浏览，但不能用这个回退结果启用目录预览。
         setVerification(null);
-        publish({ ...PUBLIC_CONTENT_ACCESS });
+        // 网络失败仍立即关闭权限；不在失败链中再发路由请求。成功复查后补齐路由快照。
+        deferredRouteRecheck.current = true;
+        publish({ ...PUBLIC_CONTENT_ACCESS }, false, false, false);
         setError("暂时无法确认浏览资格，当前使用公共浏览。请稍后重试。");
       }
       return current.current;
@@ -158,7 +168,19 @@ function EnabledContentProvider({ initial, children }: { initial: ContentAccess;
 
   useEffect(() => {
     alive.current = true;
-    const check = () => { lock(); void refresh(); };
+    departing.current = false;
+    let resumeFrame: number | undefined;
+    const cancelResume = () => {
+      if (resumeFrame !== undefined) window.cancelAnimationFrame(resumeFrame);
+      resumeFrame = undefined;
+    };
+    const check = () => {
+      if (document.visibilityState !== "visible") return;
+      cancelResume();
+      departing.current = false;
+      lock();
+      void refresh();
+    };
     const identityChanged = () => {
       forcePublic.current = true;
       setPendingPublic(publicRequested.current);
@@ -195,27 +217,50 @@ function EnabledContentProvider({ initial, children }: { initial: ContentAccess;
       if (event.key !== "wg-content-change") return;
       try { changed(JSON.parse(event.newValue ?? "null")); } catch { changed(null); }
     };
-    const visible = () => { if (document.visibilityState === "visible") check(); else lock(); };
-    const hiding = () => lock();
+    // WebKit 在 beforeunload 到 pagehide 之间仍可见，但已经拒绝旧文档的 fetch。
+    const hiding = () => {
+      cancelResume();
+      departing.current = true;
+      deferredRouteRecheck.current = true;
+      lock(false, false);
+    };
+    // 用户取消离开或导航返回 204 时可能没有 pageshow。回到原页后须重新确认资格。
+    // WebKit 等待新文档期间仍会派送按键，等旧页确实恢复绘制后再读取。换页时由 hiding 取消。
+    const resume = (event: Event) => {
+      if (!departing.current || !event.isTrusted || resumeFrame !== undefined) return;
+      resumeFrame = window.requestAnimationFrame(() => {
+        resumeFrame = undefined;
+        if (departing.current) check();
+      });
+    };
+    const focus = (event: FocusEvent) => { if (departing.current) resume(event); else check(); };
+    const visible = () => { if (document.visibilityState === "visible") check(); else hiding(); };
     // 首次加载已有本次SSR权限快照；只有缓存恢复会重新展示旧页面，需要先锁定复查。
     const shown = (event: PageTransitionEvent) => { if (event.persisted) check(); };
     window.addEventListener("wg-account-invalidated", identityChanged);
     window.addEventListener("storage", storage);
-    window.addEventListener("focus", check);
+    window.addEventListener("focus", focus);
     window.addEventListener("pageshow", shown);
+    window.addEventListener("beforeunload", hiding);
     window.addEventListener("pagehide", hiding);
+    window.addEventListener("pointerdown", resume, true);
+    window.addEventListener("keydown", resume, true);
     document.addEventListener("visibilitychange", visible);
     void refresh();
     return () => {
+      cancelResume();
       alive.current = false;
       epoch.current++;
       sequence.current++;
       channel.current?.close();
       window.removeEventListener("wg-account-invalidated", identityChanged);
       window.removeEventListener("storage", storage);
-      window.removeEventListener("focus", check);
+      window.removeEventListener("focus", focus);
       window.removeEventListener("pageshow", shown);
+      window.removeEventListener("beforeunload", hiding);
       window.removeEventListener("pagehide", hiding);
+      window.removeEventListener("pointerdown", resume, true);
+      window.removeEventListener("keydown", resume, true);
       document.removeEventListener("visibilitychange", visible);
     };
   }, [lock, refresh]);
@@ -241,8 +286,9 @@ function EnabledContentProvider({ initial, children }: { initial: ContentAccess;
     if (initialRef.current === initial) return;
     initialRef.current = initial;
     // 新路由的服务端快照可以立刻收起权限；开启仍以本轮客户端复查为准，避免旧快照复活显示。
-    if (!initial.canViewRestricted && current.current.canViewRestricted) lock(!initial.authenticated);
-    void refresh();
+    const confirmDowngrade = !initial.canViewRestricted && current.current.canViewRestricted;
+    if (confirmDowngrade) lock(!initial.authenticated, false);
+    void refresh(false, confirmDowngrade);
   }, [initial, lock, refresh]);
 
   const api = useMemo<ContentApi>(() => ({

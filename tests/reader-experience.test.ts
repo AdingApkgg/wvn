@@ -8,6 +8,11 @@ test("任务导航识别直接链接、分享和旧账号分区", () => {
   assert.equal(sectionFor("/s/example"), "saves");
   assert.equal(sectionFor("/account", "security"), "settings");
   assert.equal(sectionFor("/content"), "settings");
+  assert.equal(sectionFor("/community"),"community");
+  assert.equal(sectionFor("/community","readers"),"rankings");
+  assert.equal(sectionFor("/rankings"), "rankings");
+  assert.equal(sectionFor("/rankings/"), "rankings");
+  assert.equal(sectionFor("/messages"), "messages");
   assert.equal(sectionFor("/27448/"), "discover");
 });
 test("认证返回路径不传递链接分享密钥", () => {

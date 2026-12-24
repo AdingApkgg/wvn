@@ -1,0 +1,48 @@
+.forum-nav h2 { margin-inline-end:auto }
+.forum-card { scroll-margin-top:90px }
+.forum-card .forum-meta { justify-content:space-between }
+.forum-card .forum-actions, .forum-tools, .forum-author { gap:7px }
+.forum-meta .forum-author>a,.forum-work>a:first-child { font-weight:600 }
+.forum-filter input[type="search"] { flex:4 1 250px }
+.forum-filter select { flex:1 1 125px }
+.forum-pager { justify-content:center }
+.forum-work,.forum-quote,.forum-preview {
+  padding:12px 16px;
+  border-radius:14px;
+  background:var(--c-high);
+}
+.forum-work>a:first-child {flex:1 1 175px}
+.forum-work>a:not(:first-child) {font-size:.88rem}
+.forum-work,.forum-card .forum-work,.forum-preview {border:1px solid var(--border)}
+.forum-body {white-space:pre-wrap; line-height:1.85; overflow-wrap:anywhere}
+.forum-body code {background:var(--background);padding:.1em .35em;border-radius:6px}
+.forum-body blockquote,.forum-quote {
+  border-inline-start:3px solid var(--primary);
+  padding-inline-start:14px;
+  margin:0;
+}
+.forum-heading {display:block;font-size:1.1em;margin-block:.35em}
+.forum-spoiler {border:1px dashed var(--border);padding:4px 14px;border-radius:12px}
+.forum-spoiler[open] {padding-bottom:14px}
+.forum-mask button {font-size:.85em; min-height:32px;padding:2px 10px;color:var(--primary)}
+.forum-mask>span {padding:2px 6px;background:var(--c-high);border-radius:6px}
+.forum-field {display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+.forum-field .community-row:not(.forum-tools) {justify-content:space-between}
+.forum-tools button,.forum-actions button,.forum-author button {padding:6px 12px}
+.community-card .forum-tools button {background:var(--background)}
+.forum-preview {min-height:130px}
+.forum-report {flex-basis:100%}
+.forum-excerpt {display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.forum-scores {display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:6px}
+.forum-scores button {min-width:0;padding:8px;min-height:44px}
+.forum-average {color:var(--primary);font-size:1.3rem}
+.forum-page [role=alert] {scroll-margin-block:90px}
+@media (max-width:660px) {
+  .forum-nav h2 {flex-basis:100%}
+  .forum-page button {padding:8px 12px;min-height:44px}
+  .forum-filter input[type=search],.forum-page select[aria-label="筛选作品"] {flex-basis:100%}
+  .forum-scores {grid-template-columns:repeat(5,minmax(0,1fr))}
+  .forum-card .community-card {padding:12px}
+  .forum-work>a:first-child {flex-basis:100%}
+  .forum-work>a {padding-block:5px}
+}

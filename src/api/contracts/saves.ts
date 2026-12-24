@@ -9,6 +9,7 @@ export const saveProfileSchema = z.object({
   head: z.string().nullable(), generation: z.number(),
 });
 export const saveRevisionSchema = z.object({
+  delivery: z.literal("public-cas").optional(),
   id: z.string(), parent: z.string().nullable(), source: z.string().nullable(),
   files: z.array(saveFileSchema), conflict: z.boolean(),
   originKind: z.literal("share").optional(), createdAt: z.number(),

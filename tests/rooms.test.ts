@@ -159,3 +159,31 @@ test('room HTTP/WS origin, session, frame and Redis failure boundaries reject wi
     await f.cleanup();
   }
 });
+
+test('在线双实例将聊天和单步指令送达，换房主拒绝旧操作',async()=>{
+  const f=await fixture();
+  try{
+    const {id}=await (await f.request('','owner',{versionId:'published'})).json();
+    await f.request('/'+id+'/join','member',{});
+    const ticket=await (await f.request('/'+id+'/ticket','member',{})).json();
+    const a=await f.connect(ticket.ticket);
+    try{
+      await a.wait('ready');
+      const act=(actor:string,body:object)=>f.request('/'+id+'/decision',actor,{version:'published',position:0,...body},1);
+      const text='同步测试';
+      assert.equal((await act("owner",{action:'chat',text,messageId:randomUUID()})).status,200);
+      const first=(await a.wait('event')).event;
+      assert.equal(first.kind,'chat');assert.equal(first.data.text,text);
+      a.frames.length=0;
+      assert.equal((await act('member',{action:'advance'})).status,403);
+      const result=await act('owner',{action:'advance'});
+      assert.equal(result.status,200);
+      const step=(await a.wait('event')).event;
+      assert.equal(step.kind,'reading.advance');assert.equal(step.actor,'owner');
+      const position=(await result.json()).stateSeq;
+      assert.equal(position,step.seq);
+      assert.equal((await act('owner',{action:'transfer',target:'member',position})).status,200);
+      assert.equal((await act('owner',{action:'advance',position})).status,403);
+    }finally{a.ws.close()}
+  }finally{await f.cleanup()}
+});

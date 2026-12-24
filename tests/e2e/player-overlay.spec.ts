@@ -36,3 +36,58 @@ test('native browser fullscreen exits before save panels and leave confirmation 
  await page.getByRole('button',{name:'存档与备份',exact:true}).click();await expect.poll(()=>page.evaluate(()=>document.fullscreenElement===null)).toBe(true);await expect(page.getByRole('region',{name:'存档管理面板'})).toBeVisible();await page.getByRole('button',{name:'关闭存档面板',exact:true}).click();
  await page.getByRole('button',{name:'浏览器全屏',exact:true}).click();await page.getByRole('link',{name:'返回作品',exact:true}).click();await expect(page.getByRole('alertdialog')).toBeVisible();await expect.poll(()=>page.evaluate(()=>document.fullscreenElement===null)).toBe(true);await page.getByRole('button',{name:'继续阅读',exact:true}).click();expect(await frame.evaluate(()=>(window as any).instance)).toBe(identity);
 });
+
+test('准备页与工具栏关闭抽屉后恢复键盘焦点，窄屏始终能开始阅读',async({page})=>{
+  await page.setViewportSize({width:320,height:568});
+  await page.goto('/4/1/');
+  await expect(page.getByTestId('reader-start')).toBeEnabled();
+  for(const [name,close] of [['存档与备份','关闭存档面板'],['加载设置','关闭加载设置']]){
+    const trigger=page.getByRole('button',{name,exact:true});
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('button',{name:close,exact:true})).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(trigger).toBeFocused();
+    await expect(trigger).toHaveAttribute('aria-expanded','false');
+  }
+  await expect(page.getByTestId('reader-start')).toBeInViewport();
+});
+
+test('游玩操作保持在顶部并避开底部对白，横竖屏切换不遮挡',async({page})=>{
+  await start(page);
+  for(const [width,height] of [[320,568],[667,375],[1440,900]]){
+    await page.setViewportSize({width,height});
+    for(const control of await page.locator('.reader-heading :is(a,button):visible').all()){
+      await expect(control.locator("svg").first()).toBeVisible();
+      const box=await control.boundingBox();
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.x+box!.width).toBeLessThanOrEqual(width);
+      expect(box!.height).toBeGreaterThanOrEqual(44);
+      expect(box!.y+box!.height).toBeLessThanOrEqual(84);
+    }
+  }
+});
+
+test('首次打开时旧版提示避开工具栏，折叠和打开存档都不代替用户确认',async({page})=>{
+  test.skip(process.env.WG_ALL_ENGINES!=='1','需要开启全引擎和旧版环境检查的隔离预览');
+  await page.setViewportSize({width:320,height:568});
+  await start(page);
+  const acknowledge=page.getByRole('button',{name:'我已关闭旧版页面'});
+  await expect(acknowledge).toBeVisible();
+  const key='wg-isolation-upgrade-20261020';
+  for(const [width,height] of [[320,568],[667,375],[1440,900]]){
+    await page.setViewportSize({width,height});
+    const toolbar=await page.locator('.reader-heading').boundingBox();
+    const notice=await page.locator('.legacy-notice').boundingBox();
+    expect(notice!.y).toBeGreaterThanOrEqual(toolbar!.y+toolbar!.height);
+    await page.getByRole('button',{name:'存档与备份',exact:true}).click();
+    await page.getByRole('button',{name:'关闭存档面板'}).click();
+  }
+  await page.getByRole('button',{name:'隐藏操作'}).click();
+  await expect(acknowledge).toBeHidden();
+  await page.getByRole('button',{name:'显示操作'}).click();
+  expect(await page.evaluate(k=>localStorage.getItem(k),key)).toBeNull();
+  await acknowledge.click();
+  await expect(acknowledge).toBeHidden();
+  expect(await page.evaluate(k=>localStorage.getItem(k),key)).toBe('acknowledged');
+});

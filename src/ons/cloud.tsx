@@ -19,7 +19,7 @@ function CloudPanel(props:Props&{account:ReaderAccount}){
   const {account}=props;
   useEffect(()=>{props.onStatus?.(account.error?"云端账号暂时无法确认："+account.error:account.loading?"云端：正在确认账号":account.me?"云端：已登录，需手动上传":"云端：未登录，仅保留本机存档")},[account.loading,account.me?.binding,account.error,props.onStatus]);
   return <Card><CardHeader><CardTitle>账号云存档</CardTitle></CardHeader><CardContent className="space-y-4">
-    <p className="text-sm text-muted-foreground">本机保存与云端上传分别确认。保留本机和云端历史，不向游戏沙箱提供账号权限。本设备存档可匿名使用；上传前请核对目标账号。</p>
+    <p className="text-sm text-kumo-subtle">本机保存与云端上传分别确认。保留本机和云端历史，不向游戏沙箱提供账号权限。本设备存档可匿名使用；上传前请核对目标账号。</p>
     <SaveStorageNotice/>
     {account.loading?<p>正在检查账号…</p>:account.me?<AuthenticatedCloud key={account.me.binding} {...props} account={account}/>:<div className="flex flex-wrap gap-3 items-center"><Button onClick={()=>{void account.passkey('login').catch(e=>account.setError(errorCopy(e instanceof AccountClientError?e.code:'NETWORK')))}}>使用通行密钥登录</Button><a className="underline text-sm" href="/account" target="_blank" rel="noreferrer">注册或管理账号</a><p className="text-sm">未登录时继续保留本机存档。</p></div>}
     {account.error&&<p role="alert">{account.error}</p>}
@@ -86,8 +86,8 @@ function AuthenticatedCloud({pilot,targetLabel,running,capture,restore,onBusy,on
     const mod=await loadModule(),files=[];
     if(revision.files.length<2||revision.files.length>3||revision.files.reduce((n,f)=>n+f.bytes,0)>64*1024**2)throw Error('此备份不是统一播放器格式，请在账号页下载原文件');
     for(const f of revision.files){
-      const blob=await account.readFile(`/api/me/save-profiles/${p.id}/revisions/${revision.id}/files?name=${encodeURIComponent(f.name)}`,owner,f.bytes);check();
-      if(await mod.sha256(await blob.arrayBuffer())!==f.sha256)throw Error('云端下载校验失败，本机存档未修改');files.push({name:f.name,blob});
+      const blob=await account.readFile(`/api/me/save-profiles/${p.id}/revisions/${revision.id}/files?name=${encodeURIComponent(f.name)}`,owner,f.bytes,revision.delivery==='public-cas'?f.sha256:undefined);check();
+      if(revision.delivery!=='public-cas'&&await mod.sha256(await blob.arrayBuffer())!==f.sha256)throw Error('云端下载校验失败，本机存档未修改');files.push({name:f.name,blob});
     }
     const snapshot=await(legacyCopy?mod.copyLegacySnapshot(files,pilot):mod.unpackSnapshot(files,pilot));check();await restore(snapshot,check);check();
     if(!legacyCopy)await mod.cloudState.applied(owner,pilot.versionId,p,pilot.engineReleaseId);check();setMessage(legacyCopy?'原引擎云档已复制到新版工作区；原档案未改，新版云档需手动上传。':'云端备份已恢复到本机，下次启动使用；原本机进度保留在历史中。');
@@ -106,7 +106,7 @@ function AuthenticatedCloud({pilot,targetLabel,running,capture,restore,onBusy,on
     }}>重试此账号的上传</Button><Button variant="ghost" disabled={busy} onClick={event=>{const source=event.currentTarget;void action(async check=>{if(!await confirmation.ask('移除此待上传副本？','请确认已有本机历史或导出备份。云端历史不变。','移除此副本',source))return;check();await(await loadModule()).cloudState.discard(d.captureId);check();await load(check)})}}>移除此待上传副本</Button></div>)}
     <div className="flex flex-wrap items-center gap-3"><Label htmlFor="ons-cloud-history">云端历史版本</Label><NativeSelect id="ons-cloud-history" value={selected} disabled={busy} onChange={e=>setSelected(e.target.value)}><NativeSelectOption value="">选择一个云端版本…</NativeSelectOption>{history.map(r=><NativeSelectOption key={r.id} value={r.id}>{new Date(r.createdAt).toLocaleString()} · {r.conflict?'冲突副本':r.id===profile?.head?'当前云端版本':'历史版本'} · {r.files.length} 个备份文件</NativeSelectOption>)}</NativeSelect><Button variant="outline" disabled={busy||running||!selected} onClick={()=>{void action(apply)}}>保留本机历史，恢复所选云端版本</Button></div>
     {next&&profile&&<Button variant="ghost" disabled={busy} onClick={()=>{void action(async check=>{const page=await account.api.saveHistory({params:{id:profile.id},query:{cursor:next}},callOptions);check();setHistory(h=>[...new Map([...h,...page.items].map(r=>[r.id,r])).values()]);setNext(page.next)})}}>加载更早的云端版本</Button>}
-    <p className="text-xs text-muted-foreground">恢复只对当前游戏版本生效。请先在游戏内保存；上传不会替你创建游戏内存档槽。首次连接已有云端记录时，先恢复可建立同步基线，否则上传会保留为冲突副本。</p>
-    {message&&<p role="status" className="text-sm">{message}</p>}{error&&<p role="alert" className="text-sm text-destructive">{error}</p>}{confirmation.dialog}
+    <p className="text-xs text-kumo-subtle">恢复只对当前游戏版本生效。请先在游戏内保存；上传不会替你创建游戏内存档槽。首次连接已有云端记录时，先恢复可建立同步基线，否则上传会保留为冲突副本。</p>
+    {message&&<p role="status" className="text-sm">{message}</p>}{error&&<p role="alert" className="text-sm text-kumo-danger">{error}</p>}{confirmation.dialog}
   </div>;
 }

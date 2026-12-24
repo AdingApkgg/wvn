@@ -102,7 +102,7 @@ export function ContentManagement({ request }: { request: ContentAdminRequest })
             </form>
             <section className="space-y-2" aria-label="账号资格审计">
               <h3 className="font-medium">最近审计记录</h3>
-              {!account.audit.length ? <p className="text-sm text-muted-foreground">暂无管理操作记录。</p> :
+              {!account.audit.length ? <p className="text-sm text-kumo-subtle">暂无管理操作记录。</p> :
                 <ul className="space-y-2 text-sm">{account.audit.slice(-20).reverse().map((entry, index) =>
                   <li key={`${entry.createdAt}-${index}`} className="rounded-lg border p-3 space-y-1">
                     <p>{entry.action === 'classify_share' ? '分享文案分级' : actions[entry.action as Action] ?? entry.action}
@@ -110,7 +110,7 @@ export function ContentManagement({ request }: { request: ContentAdminRequest })
                     {entry.shareId && <p className="break-all">分享：{entry.shareId}
                       {entry.suitability && ` · ${suitabilityLabels[entry.suitability]} · 文案修订 ${entry.metadataRevision}`}</p>}
                     <p className="whitespace-pre-wrap break-words">{entry.reason}</p>
-                    <p className="text-muted-foreground">执行者：{entry.actor === 'private-admin' ? '私有管理员' : entry.actor}</p>
+                    <p className="text-kumo-subtle">执行者：{entry.actor === 'private-admin' ? '私有管理员' : entry.actor}</p>
                   </li>)}</ul>}
             </section>
           </div>}

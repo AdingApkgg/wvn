@@ -17,6 +17,8 @@ test('dashboard gates API and pages by account session and server allowlist', as
     assert.equal((await f.api('/api/dash/overview')).status,401);
     assert.equal((await f.api('/api/dash/overview',readerCookie)).status,403);
     assert.equal((await f.api('/api/dash/overview',adminCookie)).status,200);
+    assert.equal((await f.api('/api/dash/publishing',readerCookie)).status,403);
+    assert.deepEqual(await (await f.api('/api/dash/publishing',adminCookie)).json(),{enabled:false});
     assert.equal((await f.api('/dash',readerCookie)).status,403);
     assert.equal((await f.api('/dash')).status,302);
     const list = await (await f.api('/api/dash/users?q=Reader',adminCookie)).json();

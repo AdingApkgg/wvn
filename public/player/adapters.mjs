@@ -119,9 +119,29 @@ export function belongsToLegacyScope(entry,path){
   return path.startsWith(directory+'/')||['tokens/security_keys.txt','tokens/upgraded.txt'].includes(path);
 }
 
+// 只允许推进，无远程键码、坐标或存读档命令。
+const readingKeys=new WeakSet();
+export function requestReadingAdvance(win,kind,canvas){
+  const doc=win.document;
+  if(doc.hidden||readingKeys.has(win)||doc.activeElement?.matches?.('input,textarea,select,button,[contenteditable=true]'))return false;
+  if(kind==="Tyrano"){
+    const kag=win.TYRANO?.kag??win.tyrano?.plugin?.kag;
+    const layer=doc.querySelector(".layer_event_click");
+    if(!kag?.stat||kag.stat.is_strong_stop==1||!tyranoRestoreIdle(kag,false)||!layer?.getClientRects().length)return false;
+    layer.click();return true;
+  }
+  if(!["Artemis","ONS","RenPy"].includes(kind)||!canvas?.isConnected||!canvas.getClientRects().length)return false;
+  const press=type=>canvas.dispatchEvent(new win.KeyboardEvent(type,{bubbles:true,cancelable:true,key:" ",code:"Space",keyCode:32,which:32}));
+  readingKeys.add(win);
+  try{press("keydown")}finally{
+    win.setTimeout(()=>{readingKeys.delete(win);press("keyup")},75);
+  }
+  return true;
+}
+
 export async function requestNativeMenu(win,kind,canvas){
   canvas.focus();
-  if(kind==='Artemis'){
+  if(kind==='Artemis'||kind==='ONS'){
     const rect=canvas.getBoundingClientRect(),point={bubbles:true,cancelable:true,button:2,clientX:rect.x+rect.width/2,clientY:rect.y+rect.height/2};
     canvas.dispatchEvent(new win.MouseEvent('mousedown',{...point,buttons:2}));
     // These games poll button state once per native frame.
@@ -140,7 +160,46 @@ export function prepareTyranoLoad(id,data){
   const pm=repeat.pm&&typeof repeat.pm==='object'?repeat.pm:{};
   return {...data,stat:{...data.stat,f:{...data.stat.f,voice_repeat:{...repeat,pm:{...pm,storage:''}}}}};
 }
+const sylvieLoadCompatibility=new WeakSet();
+const sylvieRestoreHelpers=new Set(['system/macro.ks','system/face.ks','system/chara_define.ks','system/new_c.ks']);
+function preserveSylvieSavedPage(kag){
+  const menu=kag?.menu, ftag=kag?.ftag;
+  const load=menu?.loadGameData, next=ftag?.nextOrder;
+  if(typeof load!=='function'||typeof next!=='function'||sylvieLoadCompatibility.has(menu))return;
+  if(!Function.prototype.toString.call(next).includes('this.kag.getMessageInnerLayer().html("")'))return;
+  sylvieLoadCompatibility.add(menu);
+  let restoring;
+  menu.loadGameData=function(snapshot,...args){
+    const stat=snapshot?.stat;
+    restoring=stat?.flag_ref_page===true&&Number.isInteger(snapshot.current_order_index)
+      ?{stat,scenario:stat.current_scenario,index:snapshot.current_order_index,started:false}:undefined;
+    try{return load.call(this,snapshot,...args)}
+    catch(error){restoring=undefined;throw error}
+  };
+  ftag.nextOrder=function(...args){
+    const restore=restoring;
+    if(!restore||this.kag.stat!==restore.stat)return next.apply(this,args);
+    const stat=restore.stat, scenario=stat.current_scenario;
+    if(!restore.started){
+      const tag=this.array_tag?.[this.current_order_index+1];
+      restore.started=scenario===restore.scenario&&this.current_order_index===restore.index&&tag?.name==='call'&&tag.pm?.storage==='make.ks';
+      return next.apply(this,args);
+    }
+    if(scenario==='make.ks')return next.apply(this,args);
+    if(!sylvieRestoreHelpers.has(scenario)){
+      restoring=undefined;
+      return next.apply(this,args);
+    }
+    if(!stat.flag_ref_page)return next.apply(this,args);
+    // The legacy engine defers the page break in make.ks itself but consumes it in
+    // its helper scripts. Leave it pending until the player advances the restored page.
+    stat.flag_ref_page=false;
+    try{return next.apply(this,args)}
+    finally{if(restoring===restore&&this.kag.stat===stat&&!stat.flag_ref_page)stat.flag_ref_page=true}
+  };
+}
 export function installTyranoLoadCompatibility(win,id){
+  if(id==='tyrano-v18636-1'){preserveSylvieSavedPage(win.TYRANO?.kag);return}
   if(id!=='tyrano-v49795-1')return;
   for(const menu of new Set([win.tyrano?.plugin?.kag?.menu,win.TYRANO?.kag?.menu])){
     if(!menu||typeof menu.getSaveData!=='function')continue;
@@ -213,7 +272,49 @@ export function selectTyranoAudioSource(source,resolver,canPlayType){
  return source;
 }
 const compatibleAudio=new WeakSet();
+const legacyTyranoReadyAudio='function(){this.tmp.ready_audio=true;if($.userenv()!="pc"){var pm={loop:"false",storage:"",stop:"true"};if(!this.tmp.map_bgm[0]){this.kag.ftag.startTag("playse",pm);this.kag.ftag.startTag("playbgm",\npm)}var bgm_slot=parseInt(this.kag.config.defaultBgmSlotNum);var se_slot=parseInt(this.kag.config.defaultSoundSlotNum);for(var i=1;i<bgm_slot;i++){pm.buf=i;if(this.tmp.map_bgm[pm.buf])this.kag.ftag.startTag("playbgm",pm)}for(var i=1;i<se_slot;i++){pm.buf=i;if(!this.tmp.map_se[pm.buf])this.kag.ftag.startTag("playse",pm)}}}';
+const b315601ReadyAudio="function(){this.tmp.ready_audio=\ntrue;if($.userenv()!=\"pc\"){var pm={loop:\"false\",storage:\"\",stop:\"true\"};if(!this.tmp.map_bgm[0]){this.kag.ftag.startTag(\"playse\",pm);this.kag.ftag.startTag(\"playbgm\",pm)}var bgm_slot=parseInt(this.kag.config.defaultBgmSlotNum);var se_slot=parseInt(this.kag.config.defaultSoundSlotNum);for(var i=1;i<bgm_slot;i++){pm.buf=i;if(this.tmp.map_bgm[pm.buf])this.kag.ftag.startTag(\"playbgm\",pm)}for(var i=1;i<se_slot;i++){pm.buf=i;if(!this.tmp.map_se[pm.buf])this.kag.ftag.startTag(\"playse\",pm)}if($.isNWJS()!=\ntrue&&\"speechSynthesis\"in window)speechSynthesis.speak(new SpeechSynthesisUtterance(\"\"))}}";
 export function installTyranoAudioCompatibility(win,id,resolver){
+ if(['tyrano-v36555-1','tyrano-v18636-1','tyrano-b315601-1'].includes(id)){
+  for(const nativePlay of new Set([win.tyrano?.plugin?.kag?.tag?.playbgm,win.TYRANO?.kag?.ftag?.master_tag?.playbgm])){
+  const playSource=typeof nativePlay?.play==='function'?Function.prototype.toString.call(nativePlay.play):'';
+  // 三份审计旧 SDK 的转换句仅换行不同；要求表达式唯一，保留其余原生逻辑。
+  const conversions=[...playSource.matchAll(/storage=\$\.replaceAll\s*\(storage,\s*"\.ogg","\.m4a"\)/g)];
+  const conversion=conversions.length===1?conversions[0][0]:null;
+  if(resolver&&typeof win.Function==='function'&&conversion){
+   const probe=new win.Audio();
+   nativePlay.play=win.Function('select','return ('+playSource.replace(conversion,'storage=select($.replaceAll(storage,".ogg",".m4a"),target)')+')')((converted,target)=>{
+    const prefix='./data/'+target+'/';
+    const source=/^https?:/i.test(converted)?converted:prefix+converted;
+    const selected=selectTyranoAudioSource(source,resolver,type=>probe.canPlayType(type));
+    return selected===source?converted:selected.startsWith(prefix)?selected.slice(prefix.length):selected;
+   });
+  }
+  }
+  const Audio=win.Audio;
+  if(resolver&&typeof Audio==='function'&&!compatibleAudio.has(Audio)){
+   const probe=new Audio();
+   function CompatibleAudio(source){
+    const selected=selectTyranoAudioSource(source,resolver,type=>probe.canPlayType(type));
+    return source===undefined?new Audio():new Audio(selected);
+   }
+   CompatibleAudio.prototype=Audio.prototype;Object.setPrototypeOf(CompatibleAudio,Audio);
+   compatibleAudio.add(CompatibleAudio);win.Audio=CompatibleAudio;
+  }
+  for(const kag of new Set([win.tyrano?.plugin?.kag,win.TYRANO?.kag])){
+   const ready=kag?.readyAudio;
+   if(typeof ready!=='function')continue;
+   const source=Function.prototype.toString.call(ready);
+   const speechUnlock=id==='tyrano-b315601-1'&&source===b315601ReadyAudio;
+   if(source!==legacyTyranoReadyAudio&&!speechUnlock)continue;
+   // 审计过的旧 SDK 在移动分支预播空音源。保留原 PC 分支的就绪语义，实际资源仍走原生播放。
+   kag.readyAudio=function(){
+    this.tmp.ready_audio=true;
+    if(speechUnlock&&win.$.userenv()!=='pc'&&win.$.isNWJS()!==true&&'speechSynthesis' in win)win.speechSynthesis.speak(new win.SpeechSynthesisUtterance(''));
+   };
+  }
+  // 旧版原生 Audio 和 Howler 可能并存，仍检查 Howl。
+ }
  const Howl=win.Howl;if(!id?.startsWith('tyrano-')||!resolver||typeof Howl!=='function'||compatibleAudio.has(Howl))return;
  const audio=new win.Audio(),probe=type=>audio.canPlayType(type);
  function CompatibleHowl(options,...args){
@@ -428,4 +529,12 @@ export function isTyranoReady(kag,{initialScenario,initialTag}={}){
 export async function waitForTyranoReady(getKag,{timeout=180000,interval=100,initialScenario,initialTag}={}){
  const deadline=Date.now()+timeout;
  while(!isTyranoReady(getKag(),{initialScenario,initialTag})){if(Date.now()>=deadline)throw Error('游戏场景尚未就绪');await new Promise(resolve=>setTimeout(resolve,interval))}
+}
+
+// 固定尺寸的游戏视口只裁切内容，不应因原生存读档替换层或焦点定位成为滚动容器。
+// 菜单内部的滚动区域保持原生行为；不修改存档、层坐标、缩放或剧情状态。
+export function installTyranoViewportCompatibility(win,id){
+ if(id!=='tyrano-v49795-1')return;
+ const viewport=win.document?.getElementById('tyrano_base');
+ if(viewport)viewport.style.overflow='clip';
 }

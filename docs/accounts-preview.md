@@ -33,9 +33,9 @@ ssh -N -f -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 \
 
 ```sh
 # 以下命令只在远程目录执行
-npm test
-npm run typecheck
-npm run build
+bun run test
+bun run typecheck
+bun run build
 bash scripts/test-accounts-remote.sh
 # 持久预览启动并同步源码清单后：
 node scripts/verify-accounts-preview.mjs
@@ -56,11 +56,11 @@ WG_TEST_ROOT="$PWD" WG_TEST_PUBLIC_PORT=8391 WG_TEST_ADMIN_PORT=8392 \
 ```sh
 WG_ACCOUNT_DATABASE=/path/accounts.sqlite WG_ACCOUNT_BLOBS=/path/blobs \
 WG_ACCOUNT_DELETION_LEDGER=/path/deletions.jsonl \
-WG_ACCOUNT_BACKUP_DIR=/path/new-backup-directory npm run accounts:backup
+WG_ACCOUNT_BACKUP_DIR=/path/new-backup-directory bun run accounts:backup
 
 WG_ACCOUNT_BACKUP_FROM=/path/backup-directory \
 WG_ACCOUNT_DELETION_LEDGER=/path/current-live-deletions.jsonl \
-WG_ACCOUNT_RESTORE_DIR=/path/new-restore-directory npm run accounts:restore
+WG_ACCOUNT_RESTORE_DIR=/path/new-restore-directory bun run accounts:restore
 ```
 
 恢复时必须合并当前独立删除台账；不能只回滚旧 SQLite。恢复工具完成表示新目录 prepared，启动账号服务会重放台账；再验收账号隔离与存档字节。服务器密钥需另外妥善保管，不写进记录导出或下载包。记录导出 JSON 是书架/游玩/备份清单；存档原文件通过各历史项单独下载。

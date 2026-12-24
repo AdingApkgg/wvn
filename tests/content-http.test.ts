@@ -70,7 +70,7 @@ test('未审核分享返回中性拒绝，个人书架备注不泄露但条目�
 });
 test('公共模式修改阅读状态的回执也隐藏原备注而不改变保存语义',async()=>{
  const app=new Hono();let updated=false;
- app.patch('/api/me/library/:id',async c=>{const body=await c.req.json();assert.equal(Object.hasOwn(body,'note'),false);updated=true;return c.json({workId:'v4',status:body.status,note:'已有私人笔记',revision:2})});
+ app.patch('/api/me/library/:id',async c=>{const body=await c.req.json<{status:string}>();assert.equal(Object.hasOwn(body,'note'),false);updated=true;return c.json({workId:'v4',status:body.status,note:'已有私人笔记',revision:2})});
  const run=createContentFetch(app.fetch,store,{enabled:true,access:async()=>({...PUBLIC_CONTENT_ACCESS,authenticated:true})});
  const response=await run(new Request('https://fixture.test/api/me/library/v4',{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({revision:1,status:'completed'})}));
  assert(updated);assert.equal(response.status,200);const row=await response.json();assert.equal(row.note,'');assert.equal(row.status,'completed');
@@ -113,4 +113,11 @@ test('数字主页的公开分享沿用分级过滤，未知文案不能从作�
  const page=await response.json();assert.deepEqual(page.items,[]);assert(!JSON.stringify(page).includes('敏感分享文案'));
  const restricted=createContentFetch(()=>Response.json({items:[share],next:null}),store,{enabled:true,access:async()=>({...PUBLIC_CONTENT_ACCESS,authenticated:true,eligibility:'qualified',displayMode:'restricted',canViewRestricted:true})});
  assert.equal((await(await restricted(new Request('https://fixture.test/api/public/users/1/save-shares'))).json()).items.length,1);
+});
+
+test('database Pack manifest uses the same content gate as the player resources API',async()=>{
+ const {players}=await import('../public/player/registry.mjs');const p=players.find(p=>p.id==='clannad')!;
+ const w={...works[0],versions:[{...works[0].versions[0],id:p.versionId}]};const local={raw:async()=>({workId:'v4'}),get:async()=>w} as unknown as Store;
+ let forwarded=0;const run=createContentFetch(()=>{forwarded++;return Response.json({mapping:true})},local,{enabled:true,access:async()=>PUBLIC_CONTENT_ACCESS});
+ assert.equal((await run(new Request('https://fixture.test/api/player/clannad/pack-manifest/'+'a'.repeat(64)))).status,401);assert.equal(forwarded,0);
 });

@@ -1,9 +1,9 @@
+import { Input } from "../components/ui/input";
+import { NativeSelect } from "../components/ui/native-select";
+import { Button } from "../components/ui/button";
 import { useEffect, useRef, useState, createContext, useContext, type ReactElement } from "react";
 import { Link } from "react-router";
-import {
-  Zap, CodeXml, PlaySquare, Layers, Monitor, Cloud, Workflow, Download,
-  Copy, Search, Menu, ArrowUpRight,
-} from "lucide-react";
+import { LightningIcon, CodeIcon, PlayCircleIcon, StackIcon, MonitorIcon, CloudIcon, FlowArrowIcon, DownloadIcon, CopyIcon, MagnifyingGlassIcon, ListIcon, ArrowUpRightIcon } from "@phosphor-icons/react";
 import Guide from "../../docs/portal/index.mdx";
 import art from "../../docs/portal/visual.svg";
 import { commands, frameworks, type Framework } from "../../docs/portal/examples.mjs";
@@ -22,10 +22,10 @@ export function meta() {
 const github = "https://github.com/AdingApkgg/wvn";
 const downloads = github + "/releases/download/connect-v" + connect + "/";
 const sections = [
-  ["start", "快速开始", Zap], ["frameworks", "框架接入", CodeXml],
-  ["playground", "目录试验台", PlaySquare], ["catalog", "目录与资源", Layers],
-  ["player", "播放器 API", Monitor], ["saves", "云存档", Cloud],
-  ["mcp", "MCP 与 API", Workflow], ["releases", "版本与下载", Download],
+  ["start", "快速开始", LightningIcon], ["frameworks", "框架接入", CodeIcon],
+  ["playground", "目录试验台", PlayCircleIcon], ["catalog", "目录与资源", StackIcon],
+  ["player", "播放器 API", MonitorIcon], ["saves", "云存档", CloudIcon],
+  ["mcp", "MCP 与 API", FlowArrowIcon], ["releases", "版本与下载", DownloadIcon],
 ] as const;
 
 function Code({ text, label }: { text: string; label: string }) {
@@ -52,9 +52,9 @@ function Code({ text, label }: { text: string; label: string }) {
   // 分隔版本标记，避免边缘邮件保护改写可复制的固定版本命令。
   return <div className="code">
     <div className="bar"><span>{label}</span>
-      <button type="button" className="copy" onClick={copy} aria-label="复制代码">
-        <Copy size={15} /><span aria-live="polite">{status}</span>
-      </button>
+      <Button variant="ghost" size="sm" type="button" className="copy" onClick={copy} aria-label="复制代码">
+        <CopyIcon size={15} /><span aria-live="polite">{status}</span>
+      </Button>
     </div>
     <pre tabIndex={0}><code ref={node}>{text.split(/(@(?=\d)| --\w+)/).map((part,i) =>
       i%2 ? <span key={i}>{part}</span> : part)}</code></pre>
@@ -70,9 +70,9 @@ function Example({ init = false }: { init?: boolean }) {
   return <div className="example" data-kind={init ? "init" : "adapter"}>
     <div className="selector" role="group" aria-label="选择前端框架">
       {(Object.keys(frameworks) as Framework[]).map(id =>
-        <button key={id} data-fw={id} aria-pressed={framework===id} onClick={()=>change(id)}>
+        <Button type="button" variant="ghost" size="sm" key={id} data-fw={id} aria-pressed={framework===id} onClick={()=>change(id)}>
           {frameworks[id].title}
-        </button>)}
+        </Button>)}
     </div>
     <Code label={init ? "终端 · Bun" : current.file} text={init ? commands(framework) : current.snippet} />
   </div>;
@@ -108,14 +108,14 @@ function Playground() {
     }
   }
   return <div className="lab">
-    <button id="verify" disabled={loading} onClick={verify}>验证签名并读取目录</button>
+    <Button type="button" variant="primary" id="verify" disabled={loading} onClick={verify}>验证签名并读取目录</Button>
     <p id="result" role="status">{message}</p>
     {engine && <div id="options">
       <div className="fields">
-        <label>引擎<select id="engine" value={engine} onChange={e=>setVersion(items.find(i=>i.engine===e.target.value)!.versionId)}>
-          {engines.map(name=><option key={name}>{name}</option>)}</select></label>
-        <label>作品版本<select id="version" value={version} onChange={e=>setVersion(e.target.value)}>
-          {items.filter(i=>i.engine===engine).map(i=><option key={i.versionId} value={i.versionId}>{i.title} · {i.versionId}</option>)}</select></label>
+        <label>引擎<NativeSelect id="engine" value={engine} onChange={e=>setVersion(items.find(i=>i.engine===e.target.value)!.versionId)}>
+          {engines.map(name=><option key={name}>{name}</option>)}</NativeSelect></label>
+        <label>作品版本<NativeSelect id="version" value={version} onChange={e=>setVersion(e.target.value)}>
+          {items.filter(i=>i.engine===engine).map(i=><option key={i.versionId} value={i.versionId}>{i.title} · {i.versionId}</option>)}</NativeSelect></label>
       </div>
       <Code label="config.mjs · 替换版本行" text={`export const versionId = ${JSON.stringify(version)};`} />
     </div>}
@@ -180,10 +180,10 @@ export default function Docs() {
   const matches = index.filter(i=>(i.title+i.body).toLowerCase().includes(query.trim().toLowerCase()));
   return <main className="wvn-docs">
     <div className="tools">
-      <button id="menu" onClick={()=>setOpen(!open)} aria-label="文档目录" aria-expanded={open} aria-controls="docs-nav"><Menu size={20} /></button>
+      <Button type="button" variant="ghost" shape="square" id="menu" onClick={()=>setOpen(!open)} aria-label="文档目录" aria-expanded={open} aria-controls="docs-nav"><ListIcon size={20} /></Button>
       <Link to="/docs">开发文档</Link>
-      <button id="search" onClick={search}><Search size={17} />搜索文档<kbd>⌘ K</kbd></button>
-      <a href={github} className="repo">GitHub <ArrowUpRight size={15}/></a>
+      <Button type="button" variant="outline" id="search" onClick={search}><MagnifyingGlassIcon size={17} />搜索文档<kbd>⌘ K</kbd></Button>
+      <a href={github} className="repo">GitHub <ArrowUpRightIcon size={15}/></a>
     </div>
     <div className="layout">
       <nav id="docs-nav" aria-label="开发文档" className={open?"open":""}>
@@ -205,8 +205,8 @@ export default function Docs() {
         event.preventDefault();
         dialog.current?.querySelector<HTMLAnchorElement>("#matches a")?.click();
       }}>
-        <input type="search" placeholder="搜索 API、示例或关键词" aria-label="关键词" value={query} onChange={e=>setQuery(e.target.value)} />
-        <button type="button" onClick={()=>dialog.current?.close()}>关闭</button>
+        <Input type="search" placeholder="搜索 API、示例或关键词" aria-label="关键词" value={query} onChange={e=>setQuery(e.target.value)} />
+        <Button variant="ghost" size="sm" type="button" onClick={()=>dialog.current?.close()}>关闭</Button>
       </form>
       <div id="matches">{matches.length===0 && "没有匹配的内容，试试「存档」或「MCP」。"}
         {matches.map(item=>{

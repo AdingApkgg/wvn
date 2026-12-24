@@ -1,5 +1,5 @@
-import {useEffect,useState} from 'react';
-import {LoaderCircle,AlertCircle} from 'lucide-react';
+import {useEffect,useState,type ReactNode} from 'react';
+import { SpinnerGapIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import {Button} from '../components/ui/button';
 import {formatTransferBytes,type TransferMetrics} from '../../public/ons/resource-loading.mjs';
 import {loadingPercent,type LoadingProgress} from '../../public/ons/loading.mjs';
@@ -15,14 +15,15 @@ function TransferDetails({progress,active=true}:{progress:TransferMetrics;active
  </div>;
 }
 
-export function LoadingView({progress,startedAt,onCancel}:{progress:LoadingProgress;startedAt:number;onCancel:()=>void}){
+export function LoadingView({progress,startedAt,onCancel,workTitle,legacyNotice}:{workTitle:string;legacyNotice?:ReactNode;progress:LoadingProgress;startedAt:number;onCancel:()=>void}){
  const [seconds,setSeconds]=useState(0);
  useEffect(()=>{const tick=()=>setSeconds(Math.max(0,Math.floor((Date.now()-startedAt)/1000)));tick();const timer=setInterval(tick,1000);return()=>clearInterval(timer)},[startedAt]);
  const failed=progress.stage==='failed',percent=loadingPercent(progress);
  const title=progress.stage==='checking'?'正在读取本机资源':progress.stage==='connecting'?'正在打开播放器':progress.stage==='downloading'?progress.kind==='engine'?'正在下载运行资源':progress.kind==='game'?'正在下载游戏资源':'正在下载资源':progress.stage==='restoring'?'正在恢复本机存档':failed?'加载未完成':'正在准备游戏';
  return <div className="reader-loading" data-testid="reader-loading" data-stage={progress.stage}>
   <div className="reader-loading-card">
-   {failed?<AlertCircle className="reader-loading-icon" aria-hidden="true"/>:<LoaderCircle className="reader-loading-icon reader-loading-spinner" aria-hidden="true"/>}
+   {failed?<WarningCircleIcon className="reader-loading-icon" aria-hidden="true"/>:<SpinnerGapIcon className="reader-loading-icon reader-loading-spinner" aria-hidden="true"/>}
+   <p className="reader-loading-work">{workTitle}</p>
    <p className="reader-loading-title" role={failed?'alert':'status'}>{title}</p>
    {failed?<p className="reader-loading-detail">{progress.message||'资源暂时无法载入，可以返回准备页后重试。'}</p>:<>
     <div className="reader-loading-track" role="progressbar" aria-label="当前资源加载进度" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent??undefined} aria-valuetext={percent===null?'加载中，暂时无法取得总量':`当前资源 ${percent}%`}>
@@ -34,6 +35,7 @@ export function LoadingView({progress,startedAt,onCancel}:{progress:LoadingProgr
    </>}
    <Button variant="outline" size="sm" onClick={onCancel}>{failed?'返回阅读准备':'取消加载'}</Button>
    <p className="reader-loading-preserved">本机存档和历史备份会继续保留</p>
+   {legacyNotice}
   </div>
  </div>;
 }

@@ -32,10 +32,18 @@ const contentExport = z.object({
   audit: z.array(z.object({ action: scalar, reason: scalar, actor: scalar, createdAt: scalar, shareId: scalar.optional(), suitability: scalar.optional(), metadataRevision: scalar.optional() })),
 });
 const saveProfile = saveProfileSchema.extend({ revisions: z.array(saveRevisionSchema) });
+const exportedAvatar=z.object({preset:z.string(),version:z.string().nullable(),animated:z.boolean(),fallback:z.string().nullable()});
+const exportedProfile=z.object({revision:number,avatar:exportedAvatar,featuredWorkIds:z.array(id),featuredShareIds:z.array(id),libraryPublic:z.boolean(),statisticsPublic:z.boolean()});
+const exportedReader=z.object({collections:z.array(z.object({id,kind:z.string(),name:z.string()})),memberships:z.array(z.object({work_id:id,collection_id:id})),days:z.array(z.object({work_id:id,day:z.string(),seconds:scalar,version_id:id.optional()})),coverageStart:number});
+const exportedNotifications=z.object({preferences:z.object({updates:z.boolean(),moderation:z.boolean(),saves:z.boolean(),quota:z.boolean()}),
+ notifications:z.array(z.object({id:scalar,event_key:z.string(),category:z.string(),object_id:id,event_type:z.string(),work_id:scalar,version_id:scalar,versions:z.string(),created_at:scalar,read_at:scalar})),
+ baselines:z.array(z.object({work_id:id,subscription:z.string(),versions:z.string()})),
+ state:z.object({review_cursor:scalar,conflict_cursor:scalar,favorite_cursor:scalar,last_refresh:scalar,catalog_ok:z.boolean(),quota_level:scalar,quota_cycle:scalar}).optional()});
 export const accountExportSchema = z.object({
   format: z.literal('wg-account-export-v1'), profile: ownProfileSchema, exportedAt: z.string(), user: z.object({ id, name: z.string() }), content: contentExport,
   library: z.array(libraryEntrySchema), workReactions: z.array(z.object({ work_id: z.string(), kind: z.string(), updated_at: scalar })), saveProfiles: z.array(saveProfile),
   playSessions: z.array(z.object({ id, work_id: z.string(), version_id: z.string(), started_at: scalar, seconds: scalar })),
+  enhancements:z.object({reader:exportedReader,profile:exportedProfile,notifications:exportedNotifications,avatarImages:z.array(z.object({format:z.string(),base64:z.string()})),library:z.array(libraryEntrySchema.extend({addedAt:number.nullable(),pinned:z.boolean(),tagIds:z.array(id),groupIds:z.array(id),lastPlayedAt:number.nullable(),lastOpenedAt:number.nullable()}))}).optional(),
 });
 export const accountContract = {
   catalogList: endpoint('GET', '/api/account-catalog', empty, z.array(catalogItemSchema)),

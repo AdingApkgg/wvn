@@ -25,9 +25,9 @@ test("share contracts validate complete views and restricted projections without
 
 test("share inspect contract passes secret in JSON and retains endpoint status and cookies", async () => {
   const app = new Hono();
-  registerJsonRoute(app, shareContract.shareInspect, async (c) => {
+  registerJsonRoute(app, shareContract.shareInspect, async (c, requestInput) => {
     assert.equal(c.req.param("id"), "share-1");
-    assert.equal((await c.req.json()).secret, "private-key");
+    assert.equal(requestInput.body.secret, "private-key");
     c.header("Set-Cookie", "session=renewed; HttpOnly; Secure");
     return c.json(view);
   });

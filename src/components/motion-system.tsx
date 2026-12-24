@@ -1,28 +1,31 @@
 import { useLayoutEffect, type ReactNode } from "react";
-import { MotionConfig, useAnimate, useReducedMotion } from "motion/react";
+import { MotionConfig, motion, useAnimate, useReducedMotion } from "motion/react";
 import { useLocation } from "react-router";
-import { m3Motion } from "../lib/m3-motion";
+import { transitions } from "../lib/motion";
 
 export function MotionSystem({ children }: { children: ReactNode }) {
-  return <MotionConfig reducedMotion="user" transition={m3Motion.spatial.default}>{children}</MotionConfig>;
+  return <MotionConfig reducedMotion="user" transition={transitions.reveal}>{children}</MotionConfig>;
 }
 
-// 不以路由 key 卸载内容；游戏、表单草稿与账号提供者保持原有生命周期。
+export function Selection({ id }: { id: string }) {
+  const reduce = useReducedMotion();
+  return <motion.span aria-hidden="true" className="selection-track" initial={false}
+    layoutId={reduce ? undefined : id} transition={transitions.select} />;
+}
+
+// 不以路由 key 卸载内容，保持草稿、阅读会话、焦点与固定定位。
 export function RouteMotion({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const [scope, animate] = useAnimate<HTMLDivElement>();
   const reduced = useReducedMotion();
-  const reader = /^\/(?:\d+|b\d+)\/\d+\/?$/.test(pathname);
   useLayoutEffect(() => {
-    const element = scope.current;
-    if (reader || reduced) {
-      element.style.transform = "none";
-      return;
-    }
-    // MotionValue 的 set 会排到下一帧；直接写入起点，避免新内容先原位显示再下跳。
-    element.style.transform = "translateY(8px)";
-    const animation = animate(element, { transform: ["translateY(8px)", "translateY(0px)"] }, m3Motion.spatial.default);
-    return () => animation.stop();
-  }, [pathname, reader, reduced, scope, animate]);
+    const el = scope.current;
+    if (reduced || /^\/(?:\d+|b\d+)\/\d+\/?$/.test(pathname)) return;
+    const entry = animate(el, { opacity: [0.66, 1] }, transitions.reveal);
+    return () => {
+      entry.stop();
+      el.style.removeProperty("opacity");
+    };
+  }, [pathname, reduced, scope, animate]);
   return <div ref={scope} className="route-motion">{children}</div>;
 }

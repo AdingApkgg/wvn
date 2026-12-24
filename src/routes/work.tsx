@@ -1,3 +1,4 @@
+import { PlayIcon } from "@phosphor-icons/react";
 import { IntentLink as Link } from "../components/intent-link";
 import { brand } from "../brand";
 import { NativeSelect, NativeSelectOption } from "../components/ui/native-select";
@@ -130,14 +131,18 @@ function WorkBody({ loaded, pending = false }: { loaded: WorkData; pending?: boo
           <h1>{w.title}</h1>
           <p className="original">{w.originalTitle}</p>
           {!w.metadata?.cover && <p className="work-cover-reason"><CoverPlaceholder status={w.coverStatus} /></p>}
-          {summary && <p className="work-summary">{summary}</p>}
           <div className="work-read-actions">
-            <Button asChild size="lg"><Link to={primary.url} state={{startReading: primary.id}}>{readLabel(primary)}</Link></Button>
+            <Button asChild size="lg"><Link to={primary.url} state={{startReading: primary.id}}><PlayIcon size={17} aria-hidden fill="currentColor"/>{readLabel(primary)}</Link></Button>
             {pending ? <Button size="lg" variant="outline" disabled>加入书架</Button> : <ShelfButton key={w.id} workId={w.id} workUrl={w.url}/>}
             {w.versions.length > 1 && <Button asChild variant="outline"><a href="#work-versions">切换版本 · {w.versions.length}</a></Button>}
           </div>
-          <p className="text-xs text-muted-foreground">版本 {primary.number} · {primary.language || primary.engine} · 存档按版本分别保留</p>
-          <Suspense key={w.id} fallback={<p className="text-sm text-muted-foreground" role="status">正在加载作品统计…</p>}>
+          <p className="text-xs text-kumo-subtle">版本 {primary.number} · {primary.language || primary.engine} · 存档按版本分别保留</p>
+          <nav aria-label="作品社区" className="work-community">
+            {[["forum","讨论"],["reviews","评价"],["guides","攻略与纠错"],["calendar","追更"],["lists","加到书单"]].map(([tab,label])=>
+              <Link key={tab} to={"/community?"+new URLSearchParams({tab,work:w.id,...(tab==="lists"?{edit:"new"}:{})})}>{label}</Link>)}
+          </nav>
+          {summary && <p className="work-summary">{summary}</p>}
+          <Suspense key={w.id} fallback={<p className="text-sm text-kumo-subtle" role="status">正在加载作品统计…</p>}>
             <Await resolve={w.deferredCounts} errorElement={<WorkInteractions workId={w.id} workUrl={w.url} counts={null}/>}>
               {counts=><WorkInteractions workId={w.id} workUrl={w.url} counts={counts}/>}
             </Await>
@@ -213,11 +218,11 @@ function PlayerShares({work:w,shares}:{work:PublicWork & {saveVersion:string;sav
         </Button>
       </Form>
       {!shares.available ? (
-        <p className="text-muted-foreground">
+        <p className="text-kumo-subtle">
           玩家存档暂时无法读取，游戏入口仍可使用。
         </p>
       ) : !shares.items.length ? (
-        <p className="text-muted-foreground">
+        <p className="text-kumo-subtle">
           这个版本还没有公开分享。可从自己的云端备份发布。
         </p>
       ) : (
@@ -235,12 +240,12 @@ function PlayerShares({work:w,shares}:{work:PublicWork & {saveVersion:string;sav
                 {s.title}
               </a>
             </h3>
-            <p className="text-sm text-muted-foreground">
+            <p className="text-sm text-kumo-subtle">
               {s.author} · 版本 {s.version.number} · {s.version.title} ·{" "}
               {(s.bytes / 1024).toFixed(1)} KiB ·{" "}
               {SHARE_PROGRESS[s.progress]}
             </p>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-kumo-subtle">
               {s.contentRedacted?'受限文字已隐藏，版本归属保持不变':s.metadataBasis === "published"
                 ? "发布时版本信息"
                 : "旧分享 · 当前目录信息"}
@@ -268,7 +273,7 @@ function PlayerShares({work:w,shares}:{work:PublicWork & {saveVersion:string;sav
                 {s.description}
               </p>
             )}
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-kumo-subtle">
               版本由作者标注；文件完整性校验不等于游戏内读档验证。
             </p>
           </Card>
@@ -283,7 +288,7 @@ function PlayerShares({work:w,shares}:{work:PublicWork & {saveVersion:string;sav
           </Link>
         </Button>
       )}
-      <Button variant="link" asChild>
+      <Button variant="ghost" data-link="" asChild>
         <a href={shares.account + "/account"}>从我的云备份分享</a>
       </Button>
     </section>

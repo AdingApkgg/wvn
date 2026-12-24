@@ -1,3 +1,4 @@
+import { NativeSelect } from "../components/ui/native-select";
 import { type ReactNode, useEffect, useState } from "react";
 import { Link } from "react-router";
 import {
@@ -57,7 +58,7 @@ const labels: Record<string, string> = {
   unknown: "待确认",
 };
 const colors = [
-  "var(--md-sys-color-primary)",
+  "var(--primary)",
   "#3b8273",
   "#aa641d",
   "#8c63ae",
@@ -77,7 +78,7 @@ function Panel({
       <CardHeader>
         <CardTitle>{title}</CardTitle>
         {description && (
-          <p className="text-sm text-muted-foreground">{description}</p>
+          <p className="text-sm text-kumo-subtle">{description}</p>
         )}
       </CardHeader>
       <CardContent>{children}</CardContent>
@@ -163,10 +164,10 @@ function Distribution({
               <XAxis dataKey="name" tick={{ fontSize: 11 }} interval={0} />
               <YAxis allowDecimals={false} width={40} />
               <Tooltip
-                cursor={{ fill: "var(--md-sys-color-surface-container)" }}
+                cursor={{ fill: "var(--muted)" }}
                 contentStyle={{
-                  background: "var(--md-sys-color-surface)",
-                  color: "var(--md-sys-color-on-surface)",
+                  background: "var(--background)",
+                  color: "var(--foreground)",
                   borderRadius: 12,
                 }}
               />
@@ -222,12 +223,12 @@ export default function StatisticsOverview({
     <main className="container statistics-overview">
       <p className="eyebrow">{brand.shortName} ADMIN</p>
       <h1>全站概览</h1>
-      <p className="text-muted-foreground">
+      <p className="text-kumo-subtle">
         账号、阅读、存档与审核的内部业务统计。
       </p>
       <div className="statistics-toolbar">
         <label htmlFor="statistics-days">趋势范围</label>
-        <select
+        <NativeSelect
           id="statistics-days"
           value={days}
           onChange={(e) => setDays(Number(e.target.value) as 7 | 30 | 90)}
@@ -237,7 +238,7 @@ export default function StatisticsOverview({
               最近 {n} 天
             </option>
           ))}
-        </select>
+        </NativeSelect>
         <Button variant="outline" onClick={() => setReload((n) => n + 1)}>
           刷新概览
         </Button>
@@ -280,7 +281,7 @@ export default function StatisticsOverview({
             <p role="status">作品目录暂不可用，账号及其他内部统计仍可查看。</p>
           )}
           <h2>最近 {days} 天</h2>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-kumo-subtle">
             按北京时间自然日汇总，包含今天截至更新时间的记录。
           </p>
           <div className="statistics-grid">
@@ -312,8 +313,8 @@ export default function StatisticsOverview({
                     <YAxis allowDecimals={false} width={40} />
                     <Tooltip
                       contentStyle={{
-                        background: "var(--md-sys-color-surface)",
-                        color: "var(--md-sys-color-on-surface)",
+                        background: "var(--background)",
+                        color: "var(--foreground)",
                         borderRadius: 12,
                       }}
                     />
@@ -362,8 +363,8 @@ export default function StatisticsOverview({
                     <YAxis allowDecimals={false} width={40} />
                     <Tooltip
                       contentStyle={{
-                        background: "var(--md-sys-color-surface)",
-                        color: "var(--md-sys-color-on-surface)",
+                        background: "var(--background)",
+                        color: "var(--foreground)",
                         borderRadius: 12,
                       }}
                     />
@@ -408,7 +409,7 @@ export default function StatisticsOverview({
             />
           </details>
           <h2>累计与当前状态</h2>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-kumo-subtle">
             以下为当前或累计数据，不随趋势范围改变。
           </p>
           <div className="statistics-metrics">

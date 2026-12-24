@@ -153,6 +153,11 @@ export class Store {
       return v;
     });
   }
+  async versionDates() {
+    await this.ready;
+    const rows = await this.database.prepare("SELECT id,created_at FROM versions WHERE status='published'").all();
+    return new Map(rows.map(row => [String(row.id),String(row.created_at)]));
+  }
   async list(includeHidden = false): Promise<PublicWork[]> {
     await this.ready;
     const works = await this.workRows();

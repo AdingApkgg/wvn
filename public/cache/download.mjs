@@ -12,9 +12,14 @@ async function digestBytes(bytes,signal){
  }
  return hex(sha256(bytes));
 }
+// 同一不可变 Blob 只保留最后一个 MIME 视图，原对象释放后不再持有。
+const typedViews=new WeakMap();
 function ensureBlobType(blob,row){
  if(!row.contentType||normalizeMime(blob.type)===normalizeMime(row.contentType))return blob;
+ const old=typedViews.get(blob);
+ if(old&&old.type===row.contentType&&old.sha256===row.sha256)return old.typed;
  const typed=blob.slice(0,blob.size,row.contentType);
+ typedViews.set(blob,{type:row.contentType,sha256:row.sha256,typed});
  if(isVerifiedPublicFile(blob,row))markVerifiedPublicFile(typed,row);
  return typed;
 }
@@ -81,7 +86,7 @@ export async function downloadObject(row,{store,fetcher=fetch,signal,onProgress=
     const headers=new Headers();if(offset)headers.set('range','bytes='+offset+'-');touch();
     const response=await fetcher(row.url,{headers,credentials:'omit',mode:'cors',redirect:'error',cache:offset?'no-store':'force-cache',priority:foreground()?'high':'low',signal:controller.signal});
     if(response.type==='opaque')throw Error('Opaque resource response');
-    if(response.status===429||response.status===503){const details=await resourceFailure(response,signal);if(response.status===429||/^(SlowDown|too_many_requests)$/i.test(details?.code??''))throw Object.assign(Error('资源服务暂时限流，已暂停全量下载；请稍后继续'),{name:'RateLimitError',resourceFailure:details});throw Object.assign(Error('Resource download failed '+response.status),{resourceFailure:details})}
+    if(response.status===429||response.status===503){const details=await resourceFailure(response,signal);throw Object.assign(Error('资源服务暂时不可用，已暂停下载，请稍后继续'),{name:'RateLimitError',resourceFailure:details})}
     if(offset){if(response.status!==206||response.headers.get('content-range')!==`bytes ${offset}-${row.bytes-1}/${row.bytes}`||response.headers.get('content-encoding'))throw Error('Resource resume range differs')}
     else if(response.status!==200||response.headers.has('content-range'))throw Error('Resource download failed '+response.status);
     if(!response.body)throw Error('Resource body missing');

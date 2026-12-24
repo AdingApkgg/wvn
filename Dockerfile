@@ -1,18 +1,28 @@
-ARG NODE_IMAGE=node:24-bookworm-slim@sha256:cb4e8f7c443347358b7875e717c29e27bf9befc8f5a26cf18af3c3dec80e58c5
-ARG QA_BASE_IMAGE=node:24-bookworm-slim@sha256:cb4e8f7c443347358b7875e717c29e27bf9befc8f5a26cf18af3c3dec80e58c5
-FROM ${NODE_IMAGE} AS node-base
+ARG BUN_IMAGE=oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18
+ARG QA_BASE_IMAGE=oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18
+FROM ${BUN_IMAGE} AS bun-base
 WORKDIR /app
-FROM node-base AS dependencies
-COPY package.json package-lock.json ./
-RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY --chmod=0644 package.json bun.lock ./
+FROM bun-base AS dependencies
+RUN bun install --frozen-lockfile --ignore-scripts
 FROM dependencies AS build
-COPY . .
-RUN npm run build
-FROM dependencies AS production-dependencies
-RUN npm prune --omit=dev --ignore-scripts --no-audit --no-fund
-FROM node-base AS runtime
+# 发布目录可能来自 umask 077 的构建机，运行容器以非 root 账号读取代码。
+COPY --chmod=u=rwX,go=rX . .
+RUN bun run build
+FROM bun-base AS production-dependencies
+RUN bun install --production --frozen-lockfile --ignore-scripts
+FROM bun-base AS partner-dependencies
+WORKDIR /app/machine
+COPY --chmod=0644 machine/package.json machine/bun.lock ./
+RUN bun install --production --frozen-lockfile --ignore-scripts
+FROM bun-base AS runtime
 ENV NODE_ENV=production
 COPY --from=production-dependencies /app/node_modules ./node_modules
+COPY --from=partner-dependencies /app/machine/node_modules ./machine/node_modules
+COPY --from=build /app/machine/ ./machine/
+COPY --from=build /app/player-kit/catalog-public.jwk ./player-kit/catalog-public.jwk
+COPY --from=build /app/player-kit/packages/player/src ./player-kit/packages/player/src
+COPY --from=build /app/player-kit/packages/player/runtime ./player-kit/packages/player/runtime
 COPY --from=build /app/build ./build
 COPY --from=build /app/src ./src
 COPY --from=build /app/public ./public
@@ -21,15 +31,16 @@ COPY --from=build /app/engines ./engines
 COPY --from=build /app/scripts ./scripts
 COPY --from=build /app/ops ./ops
 COPY --from=build /app/package.json /app/tsconfig.json /app/accounts-server.ts /app/server.ts /app/resource-server.ts /app/blob-server.ts ./
-USER node
-CMD ["node","--import","@oxc-node/core/register","accounts-server.ts"]
+USER bun
+ENTRYPOINT []
+CMD ["bun","accounts-server.ts"]
 FROM ${QA_BASE_IMAGE} AS browser
 USER root
-RUN node -e "if (Number(process.versions.node.split('.')[0]) < 22) process.exit(1)"
+RUN bun --version
 RUN if ! command -v chromium >/dev/null; then apt-get update && apt-get install -y --no-install-recommends chromium fonts-noto-cjk && rm -rf /var/lib/apt/lists/*; fi
 WORKDIR /opt/wvn
 COPY --from=build /app ./
 ENV HOME=/tmp/wvn-browser
 USER 1000:1000
 ENTRYPOINT []
-CMD ["node","ops/compose/browser-check.mjs"]
+CMD ["bun","ops/compose/browser-check.mjs"]

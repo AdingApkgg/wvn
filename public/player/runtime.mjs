@@ -11,9 +11,9 @@ import {createEmscriptenDriver,engineResourcesForSession,resolveEngineResource} 
 import {findPlayer} from './registry.mjs';
 import {validateSnapshot} from '../ons/protocol.mjs';
 import {installNativeInput} from './native-input.mjs';
-import {installRenpyResourcePreparation,prepareRenpyVideoRuntime} from './renpy-resources.mjs';
-import {prepareRenpyAudio} from './renpy-audio.mjs';
-import {createMemoryStorage,storageSnapshot,restoreStorage,installMemoryPersistence,sandboxThumbnail,installAnonymousMedia,requestNativeMenu,installTyranoLoadCompatibility,installTyranoAudioCompatibility,installTyranoLayerSerialization,installTyranoResourcePreparation,selectTyranoAudioSource,waitForTyranoReady,memoizePublicBinaryLoader} from './adapters.mjs';
+import {installRenpyResourcePreparation,prepareRenpyVideoRuntime,prepareAuditedRenpySaveState} from './renpy-resources.mjs';
+import {prepareRenpyAudio,prepareRenpyAudioAtNamespace} from './renpy-audio.mjs';
+import {installTyranoViewportCompatibility,createMemoryStorage,storageSnapshot,restoreStorage,installMemoryPersistence,sandboxThumbnail,installAnonymousMedia,requestNativeMenu,requestReadingAdvance,installTyranoLoadCompatibility,installTyranoAudioCompatibility,installTyranoLayerSerialization,installTyranoResourcePreparation,selectTyranoAudioSource,waitForTyranoReady,memoizePublicBinaryLoader} from './adapters.mjs';
 const origin=new URL(location.href).origin,id=/^\/__player\/resource\/([^/]+)\/index\.html$/.exec(location.pathname)?.[1],entry=findPlayer(id);
 let initialized=false;
 addEventListener('message',async function initialize(event){
@@ -47,6 +47,8 @@ addEventListener('message',async function initialize(event){
       if(data.ok){failed=false;ack.resolve();status('本机存档已保留')}else ack.reject(Error('存档写入失败，请保留页面并导出备份'));
     }else if(data.type==='snapshot'&&/^[a-f0-9-]{36}$/.test(data.requestId)){
       try{if(!capture)throw Error('引擎存档尚未就绪');void persist(capture(),data.requestId).catch(()=>{})}catch(e){status(e.message)}
+    }else if(data.type==='reading-advance'){
+      requestReadingAdvance(window,entry.runtimeKind,document.getElementById("canvas")??document.querySelector("canvas"));
     }else if(data.type==='menu'){
       const canvas=document.getElementById('canvas')??document.body;
       void requestNativeMenu(window,entry.runtimeKind,canvas).catch(error=>status(error.message));
@@ -93,7 +95,7 @@ addEventListener('message',async function initialize(event){
       if(entry.runtimeKind==='RenPy'&&event.kind==='game'&&event.progress)transferAt=Date.now();
     });
     let driver;
-    if(localResources&&entry.runtimeKind==='RenPy')installRenpyResourcePreparation(window,(path,signal)=>localResources.prepare(path,signal),error=>{resources.begin().end(true);loading.fail(error.message);status('资源读取失败：'+error.message)},{allowed:publicResource,onNamespaceReady:()=>{try{if(!driver?.module)throw Error('RenPy Module is unavailable at native namespace initialization');prepareRenpyVideoRuntime(driver.module,{id:entry.id,prepare:localResources.prepare,has:localResources.has,onFailure:error=>{resources.begin().end(true);loading.fail(error.message);status('资源读取失败：'+error.message)}})}catch(error){loading.fail(error.message);status('资源读取失败：'+error.message);throw error}}});
+    if(localResources&&entry.runtimeKind==='RenPy')installRenpyResourcePreparation(window,(path,signal)=>localResources.prepare(path,signal),error=>{resources.begin().end(true);loading.fail(error.message);status('资源读取失败：'+error.message)},{allowed:publicResource,onNamespaceReady:()=>{try{if(!driver?.module)throw Error('RenPy Module is unavailable at native namespace initialization');prepareRenpyAudioAtNamespace(driver.module,entry.id,init.casManifest?.engineResources?.id);prepareRenpyVideoRuntime(driver.module,{id:entry.id,prepare:localResources.prepare,has:localResources.has,onFailure:error=>{resources.begin().end(true);loading.fail(error.message);status('资源读取失败：'+error.message)}})}catch(error){loading.fail(error.message);status('资源读取失败：'+error.message);throw error}}});
     const engineResources=cas?{resolve:path=>cas.url(path),path:value=>cas.path(value)}:engineResourcesForSession(init.engineRelease,entry.runtimeKind,assetOrigin);
     const engineBytes=await verifyDirectEngine(entry,init.engineRelease,assetOrigin,{resolver:cas,...(localResources?{fetcher:localResources.fetch}:{})});
     function instrument(){
@@ -144,7 +146,15 @@ addEventListener('message',async function initialize(event){
     }else{
       // 此版本先异步加载插件/角色定义；这些场景含标签，但尚不是可读的初始画面。
       await waitForTyranoReady(()=>window.TYRANO?.kag,{initialScenario:id==='tyrano-v49795-1'?'title.ks':undefined,initialTag:id==='tyrano-v49795-1'?'p':undefined});
+      installTyranoViewportCompatibility(window,id);
+      if(id==='tyrano-v18636-1')installTyranoLoadCompatibility(window,id);
       if(localResources){installTyranoLayerSerialization(window,browser.serializeMarkup);prepareTyranoResources()}
+    }
+    if(entry.runtimeKind==='RenPy'&&entry.id==='renpy-v3144-1'){
+      const controller=new AbortController(),closed=()=>controller.abort(new DOMException('Sandbox closed','AbortError'));
+      addEventListener('pagehide',closed,{once:true});
+      try{await prepareAuditedRenpySaveState(window,{id:entry.id,manifest:init.casManifest,signal:controller.signal,execute:source=>typeof renpy_exec==='function'?renpy_exec(source):{ready:false}})}
+      finally{removeEventListener('pagehide',closed)}
     }
     loading.complete();send({type:'started'});resources.activate();
     status('游戏已启动；请在游戏内保存进度');

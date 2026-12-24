@@ -1,3 +1,4 @@
+import { LegacyNotice } from "./components/legacy-notice";
 import { brand } from "./brand";
 import {useEffect,useRef,useState} from "react";
 import {
@@ -8,6 +9,7 @@ import {
   ScrollRestoration,
   isRouteErrorResponse,
   useRouteError,
+  useRouteLoaderData,
   useLoaderData,
   useRevalidator,
   useLocation,
@@ -16,8 +18,11 @@ import {
 } from "react-router";
 import "./styles.css";
 import "./ui-system.css";
-import "./m3-system.css";
+import { readTheme, Appearance, useAppearance } from "./components/theme";
 import "./dashboard.css";
+import "./kumo.css";
+import "./template.css";
+import "./ons/reader.css";
 import { MotionSystem, RouteMotion } from "./components/motion-system";
 import { Button } from "./components/ui/button";
 import { SiteNavigation } from "./components/site-navigation";
@@ -33,8 +38,10 @@ export function shouldRevalidate(args: ShouldRevalidateFunctionArgs) {
   return args.defaultShouldRevalidate;
 }
 export function Layout({ children }: { children: React.ReactNode }) {
+  const root = useRouteLoaderData<typeof loader>("root");
+  const appearance = useAppearance(root?.theme);
   return (
-    <html lang="zh-CN" className="dark">
+    <html lang="zh-CN" data-theme="kumo" data-mode={appearance.active} data-preference={appearance.mode}>
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width,initial-scale=1" />
@@ -42,7 +49,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <Links />
       </head>
       <body>
-        <MotionSystem>{children}</MotionSystem>
+        <Appearance.Provider value={appearance}><MotionSystem><div className="wvn-app">{children}</div></MotionSystem></Appearance.Provider>
         <ScrollRestoration />
         <Scripts />
       </body>
@@ -57,6 +64,7 @@ export async function loader({ request }: LoaderFunctionArgs) {
     catch { /* 权限依赖异常时保持公共浏览，不授予显示权限。 */ }
   }
   return {
+    theme: readTheme(request.headers.get("cookie") ?? ""),
     isolated: process.env.WG_ALL_ENGINES === "1",
     release: process.env.WG_DEPLOYMENT_MODE === "production",
     analyticsWebsiteId: process.env.WG_UMAMI_INTERNAL_URL ? process.env.WG_UMAMI_WEBSITE_ID ?? null : null,
@@ -90,16 +98,19 @@ export default function Root() {
     })().catch(error=>{if(active&&flags.release)setWorkerError(error.message||'请关闭旧版游戏页面后刷新重试')});
     return()=>{active=false;window.removeEventListener('wg-legacy-tabs-acknowledged',acknowledged)};
   },[docsPage,flags.isolated,flags.release]);
+  const legacyNotice = (notice||workerError) ? <aside className="container legacy-notice rounded-md border p-4 text-sm" role="status">
+      {workerError||'请先关闭仍在运行的旧版游戏页面。已有存档可以在「存档与备份」中导入。'}
+      {notice&&!workerError&&<Button size="sm" variant="outline" className="ml-3" onClick={()=>{localStorage.setItem('wg-isolation-upgrade-20261020','acknowledged');setNotice(false)}}>我已关闭旧版页面</Button>}
+    </aside> : null;
   // 静态文档的根数据刷新会切换权限提供器。只将公共正文放在外面，避免中断验签。
-  const page = <RouteMotion><Outlet /></RouteMotion>;
+  const page = <LegacyNotice.Provider value={playerPage?legacyNotice:null}>
+      <RouteMotion><Outlet /></RouteMotion>
+    </LegacyNotice.Provider>;
   return <>
     <ContentProvider initial={flags.contentAccess} enabled={flags.contentEnabled&&!privatePage}>
       <Analytics websiteId={flags.analyticsWebsiteId}/>
       {!privatePage && !playerPage && <SiteNavigation preview={!flags.release} />}
-      {!docsPage&&(notice||workerError)&&<aside className="container rounded-md border p-4 text-sm" role="status">
-        {workerError||'如有旧版游戏页面，请先关闭，以便安全使用新版播放器。已有存档可在阅读器中导入。'}
-        {notice&&!workerError&&<Button size="sm" variant="outline" className="ml-3" onClick={()=>{localStorage.setItem('wg-isolation-upgrade-20261020','acknowledged');setNotice(false)}}>我已关闭旧版页面</Button>}
-      </aside>}
+      {!docsPage&&!playerPage&&legacyNotice}
       {!docsPage && page}
     </ContentProvider>
     {docsPage && page}

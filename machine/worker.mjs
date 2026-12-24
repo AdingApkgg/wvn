@@ -5,6 +5,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { errorCode, fail, need } from "./contract.mjs";
 import { audit, authorize, one, poolFor, sha, transaction } from "./db.mjs";
+import { checkDashboardAuth } from "./dashboard-auth.mjs";
 import { convert, sign, verifiedItems, verify } from "./pack.mjs";
 import { settings } from "./settings.mjs";
 
@@ -87,6 +88,9 @@ async function authorizeJob(db, j) {
     scope: `release:${j.kind}`,
   });
   need(user.subject === j.owner, "OWNER_CHANGED");
+  need(!user.workId || user.workId === j.work, "FORBIDDEN", 403);
+  if (user.accountId)
+    await checkDashboardAuth(process.env.WVN_PUBLISHING_AUTH_SOCKET, user.accountId);
   if (j.claim) {
     const src = await one(
       db,

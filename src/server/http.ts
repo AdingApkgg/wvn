@@ -161,8 +161,8 @@ export function createAdminApp(store: Store, auth: Auth, sourceData: unknown) {
       return c.json({ error: "需要登录" }, 401);
     return (await next());
   });
-  registerJsonRoute(app, managementContract().manageLogin, async (c) => {
-    const body = await c.req.json();
+  registerJsonRoute(app, managementContract().manageLogin, async (c, requestInput) => {
+    const body = requestInput.body;
     if (typeof body.token !== "string" || body.token.length > 128)
       return c.json({ error: "凭据无效" }, 401);
     const session = auth.login(body.token);
@@ -181,34 +181,34 @@ export function registerManagementRoutes(parent: Hono, store: Store, sourceData:
   registerJsonRoute(app, contract.manageEngines, c=>c.json(managementSummary()));
   registerJsonRoute(app, contract.manageCatalog, async (c) => c.json((await store.list(true))));
   registerJsonRoute(app, contract.managePending, async (c) => c.json((await store.pending())));
-  registerJsonRoute(app, contract.manageCreateWork, async (c) =>
-    c.json((await store.createWork(await c.req.json())), 201),
+  registerJsonRoute(app, contract.manageCreateWork, async (c, requestInput) =>
+    c.json((await store.createWork(requestInput.body)), 201),
   );
-  registerJsonRoute(app, contract.manageAssignPending, async (c) => {
-    const b = await c.req.json();
+  registerJsonRoute(app, contract.manageAssignPending, async (c, requestInput) => {
+    const b = requestInput.body;
     return c.json((await store.bindPending(c.req.param("id")!, b.workId)), 201);
   });
   registerJsonRoute(app, contract.manageSources, (c) => c.json(sourceData));
   registerContentClassificationAdmin(app, store, `${prefix}/content-classification`);
-  registerJsonRoute(app, contract.manageEditWork, async (c) => {
-    const b = await c.req.json();
+  registerJsonRoute(app, contract.manageEditWork, async (c, requestInput) => {
+    const b = requestInput.body;
     return c.json((await store.editWork(c.req.param("id")!, b.revision, b.patch)));
   });
-  registerJsonRoute(app, contract.manageAddVersion, async (c) =>
-    c.json((await store.addVersion(c.req.param("id")!, await c.req.json())), 201),
+  registerJsonRoute(app, contract.manageAddVersion, async (c, requestInput) =>
+    c.json((await store.addVersion(c.req.param("id")!, requestInput.body)), 201),
   );
-  registerJsonRoute(app, contract.manageEditVersion, async (c) => {
-    const b = await c.req.json();
+  registerJsonRoute(app, contract.manageEditVersion, async (c, requestInput) => {
+    const b = requestInput.body;
     return c.json((await store.editVersion(c.req.param("id")!, b.revision, b.patch)));
   });
-  registerJsonRoute(app, contract.manageReassignVersion, async (c) => {
-    const b = await c.req.json();
+  registerJsonRoute(app, contract.manageReassignVersion, async (c, requestInput) => {
+    const b = requestInput.body;
     return c.json(
       (await store.reassignVersion(c.req.param("id")!, b.workId, b.revision)),
     );
   });
-  registerJsonRoute(app, contract.manageImportReport, async (c) =>
-    c.json((await store.importReport(await c.req.json())), 201),
+  registerJsonRoute(app, contract.manageImportReport, async (c, requestInput) =>
+    c.json((await store.importReport(requestInput.body)), 201),
   );
   parent.route("/", app);
 }

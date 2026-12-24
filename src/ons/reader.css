@@ -1,0 +1,222 @@
+/* 舞台永远占满视口。只有准备页滚动，实际游戏不随操作栏位移。 */
+.reader-shell.reader-playview {
+  --rail-x: max(12px,env(safe-area-inset-left));
+  --rail-end: max(12px,env(safe-area-inset-right));
+  --rail-top: max(12px,env(safe-area-inset-top));
+  --rail-bottom: max(12px,env(safe-area-inset-bottom));
+  --glass: rgb(15 24 48 / 89%);
+  --glass-edge: rgb(230 240 255 / 20%);
+  --paper: #f7f9ff;
+  --quiet: #ccd5eb;
+  --sun: #ffcf9c;
+  --dock-height: 56px;
+  --under-dock: calc(var(--rail-top) + var(--dock-height) + 10px);
+  background: #101b33;
+}
+.reader-playview[data-phase=playing] {background: #060910;}
+.reader-playview .reading-sky { position:absolute; right:0; height:100%; width:100%; pointer-events:none; }
+.reader-playview[data-phase=ready]::before {
+  content:""; position:absolute; inset:0; z-index:0; pointer-events:none;
+  background:linear-gradient(90deg, #0f1831f5, #101934df 23%,#111936ad 39%,#14183830 61%, transparent 78%);
+}
+.reader-playview > .reading-sky { z-index:-1; }
+.reader-playview .reader-preparation {
+  position:absolute; inset:0; display:flex; flex-direction:column;
+  overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; padding:calc(var(--under-dock) + 22px) max(var(--rail-end),7vw) max(7vh,var(--rail-bottom)) max(var(--rail-x),7vw);
+  color:var(--paper); text-align:left; scroll-padding-block:24px;
+}
+.reader-intro { width:min(36rem,49vw); margin-block:auto; overflow-wrap:anywhere; }
+.reader-intro .reader-edition {display:flex; align-items:center; gap:11px; color:var(--sun); letter-spacing:.06em; font-size:14px; font-weight:600}
+.reader-edition span {width:22px; height:1px; background:currentColor; opacity:.6}
+.reader-intro h1 { margin:18px 0 16px; font:700 clamp(2.35rem,4.8vw,4.8rem)/1.19 var(--font-sans,sans-serif); letter-spacing:-.035em; text-wrap:balance; color:inherit; }
+.reader-hint,.reader-notice {font-size:15px; color:#e0e7f6; line-height:1.8; text-wrap:pretty}
+.reader-notice {margin-top:16px; border-left:3px solid var(--sun); background:#151a30a8; padding:8px 12px}
+.reader-name {margin-top:20px; max-width:24rem;}
+.reader-name label {color:inherit}
+.reader-name p {color:var(--quiet)}
+.reader-name input {background:var(--card); color:var(--foreground);}
+.reader-launch {display:flex; flex-wrap:wrap; gap:12px; margin-top:32px;}
+.reader-intro .reader-launch > [data-slot=button] { min-height: 48px; }
+.reader-intro .reader-launch > .reader-start[data-slot=button] { min-width: 164px; }
+.reader-intro .reader-launch > [data-slot=button]:focus-visible,.reader-heading :is(a,button):focus-visible {outline:3px solid #fff; outline-offset:3px;}
+.reader-playview .reader-save-status {display:flex; flex-flow:row wrap; gap:8px 18px; font-size:13px; padding:0; background:transparent; margin:0; border:0; color:var(--muted-foreground)}
+.reader-playview .reader-save-status span {display:flex; align-items:center; gap:7px;}
+.reader-save-status svg {flex:none;}
+.reader-intro .reader-save-status { margin-top:26px; color:var(--quiet); }
+.reader-intro .reader-save-status span:first-child svg {color:var(--sun)}
+/* 提示跟随当前阶段。操作栏和存档面板始终在其上方，收起操作不会确认旧版提示。 */
+.reader-feedback {
+  position:absolute; top:var(--under-dock); right:var(--rail-end); pointer-events:none;
+  display:grid; justify-items:end; gap:8px; width:min(22rem,100% - var(--rail-x) - var(--rail-end));
+}
+.reader-feedback .reader-banner,.reader-feedback .reader-fullscreen-note,
+.reader-playview .legacy-notice {
+  margin:0; padding:10px 14px; background:var(--glass); border:1px solid var(--glass-edge);
+  border-radius:12px; overflow-wrap:anywhere; font-size:13px; line-height:1.65; color:var(--paper);
+}
+.reader-playview .legacy-notice {display:flex; flex-wrap:wrap; align-items:center; gap:10px; width:100%; max-width:none;}
+.reader-intro .legacy-notice,.reader-loading-card .legacy-notice {margin-top:18px; text-align:left;}
+.reader-feedback .legacy-notice {pointer-events:auto; max-height:40dvh; overflow:auto; overscroll-behavior:contain;}
+.reader-playview .legacy-notice > [data-slot=button] {
+  margin:0; min-height:44px; padding-inline:14px; color:var(--paper); background:#ffffff14; border-color:#ffffff50;
+}
+.reader-playview .legacy-notice > [data-slot=button]:hover {background:#ffffff29;}
+.reader-playview .legacy-notice > [data-slot=button]:focus-visible {outline:2px solid var(--sun); outline-offset:2px;}
+.reader-playview .reader-heading {
+  position:absolute; z-index:5; inset:var(--rail-top) var(--rail-end) auto var(--rail-x);
+  display:flex; align-items:center; justify-content:center; gap:6px; margin:0; pointer-events:none;
+}
+.reader-shell.reader-playview .reader-toolbar,.reader-heading .reader-fold[data-slot=button] {
+  width:auto; max-width:100%; min-width:0; flex-wrap:nowrap; margin:0; padding:3px;
+  background:var(--glass); border:1px solid var(--glass-edge); backdrop-filter:blur(18px);
+  border-radius:16px; box-shadow:0 6px 22px #0d132c25; pointer-events:auto;
+}
+.reader-shell.reader-playview .reader-toolbar {display:flex; align-items:center; gap:2px;}
+.reader-playview .reader-heading :is(.reader-toolbar > button[data-slot=button],.reader-back,.reader-fold[data-slot=button]) {
+  display:inline-flex; flex:none; width:auto; min-width:48px; min-height:48px; height:48px;
+  align-items:center; justify-content:center; gap:7px; padding:0 13px;
+  color:var(--paper); font-size:14px; font-weight:500; white-space:nowrap; text-decoration:none;
+}
+.reader-playview .reader-heading :is(.reader-toolbar > button[data-slot=button],.reader-back) {
+  position:static; margin:0; border-radius:12px; background:transparent; border:0; box-shadow:none;
+}
+.reader-playview .reader-heading .reader-toolbar > button[data-slot=button][aria-expanded=true],
+.reader-playview .reader-heading :is(.reader-toolbar > button[data-slot=button]:enabled,.reader-back,.reader-fold[data-slot=button]):hover {background:#394565}
+.reader-playview .reader-heading .reader-back span {overflow:hidden; max-width:14em; text-overflow:ellipsis;}
+.reader-playview .reader-heading .reader-toolbar .reading-tools-open {padding:0;}
+.reader-playview .reader-heading .reader-fold[data-slot=button] {padding:0;}
+.reader-playview[data-controls-visible=false] .reader-heading {justify-content:flex-end;}
+.reader-playview[data-controls-visible=false] .reader-fold:not(:hover,:focus-visible) {background:rgb(15 24 48 / 64%)}
+.reader-playview[data-phase=ready] .reader-heading {inset-inline:max(var(--rail-x),4vw) max(var(--rail-end),4vw); top:max(3vh,var(--rail-top))}
+.reader-playview[data-phase=ready] .reader-toolbar {justify-content:flex-end; width:100%; background:none; border:none; backdrop-filter:none; padding:0; box-shadow:none; pointer-events:none; gap:8px;}
+.reader-playview[data-phase=ready] .reader-toolbar > :is(a.reader-back,button[data-slot=button]) {
+  pointer-events:auto; border:1px solid var(--glass-edge); background:rgb(15 24 48 / 68%); backdrop-filter:blur(12px);
+}
+.reader-playview[data-phase=ready] .reader-heading .reader-toolbar > a.reader-back {margin-right:auto;}
+.reader-playview .reader-toolbar > dialog {pointer-events:auto;}
+.reader-playview .reader-stage .reader-loading {display:flex; overflow:auto; padding:var(--under-dock) var(--rail-end) var(--rail-bottom) var(--rail-x); background:#0d152d55;}
+.reader-stage:has(.reader-loading) > iframe {opacity:0;pointer-events:none}
+.reader-stage .reader-loading-card {margin:auto; border-radius:22px; padding:clamp(16px,4vw,32px); background:var(--glass); color:var(--paper);
+  border:1px solid var(--glass-edge); backdrop-filter:blur(16px); box-shadow:0 20px 64px #070a2252; overflow-wrap:anywhere;
+}
+.reader-loading-card .reader-loading-icon {color:var(--sun); margin-bottom:12px;}
+.reader-loading-card :is(.reader-loading-detail,.reader-loading-metrics,.reader-loading-preserved),
+.reader-playview .reader-transfer-details {color:var(--quiet); font-variant-numeric:tabular-nums;}
+.reader-loading-card .reader-loading-preserved {font-size:12px;}
+.reader-loading-card .reader-loading-detail {text-wrap:balance;}
+.reader-playview :is(.reader-loading-card,.reader-resource-loading) .reader-loading-track {background:#ffffff2e;}
+.reader-playview :is(.reader-loading-card,.reader-resource-loading) .reader-loading-track > span {background:var(--sun);}
+.reader-playview .reader-loading-card > button[data-slot=button],.reader-playview .reader-resource-action[data-slot=button] {
+  color:var(--paper); background:#ffffff0d; border-color:#ffffff4d; border-radius:12px;
+  min-height:44px; padding-inline:20px; margin-inline:auto;
+}
+.reader-playview :is(.reader-loading-card,.reader-resource-loading) > button[data-slot=button]:hover {background:#ffffff21;}
+.reader-playview :is(.reader-loading-card,.reader-resource-loading) > button[data-slot=button]:focus-visible {outline:3px solid var(--paper); outline-offset:3px;}
+.reader-loading-card .reader-loading-track {height:6px; margin-top:22px;}
+.reader-playview .reader-feedback .reader-resource-loading {position:static; width:100%; max-height:40dvh; overflow:auto; border-radius:12px; background:var(--glass); border-color:var(--glass-edge); color:var(--paper)}
+.reader-playview[data-controls-visible=false] .reader-resource-loading:not(:has(button)) {display:none}
+.reader-scrim {position:absolute; inset:0; z-index:3; background:rgb(5 10 26 / 43%)}
+.reader-playview .advanced-tools,.reader-playview .reader-save-panel {
+  position:absolute; z-index:6; top:calc(var(--under-dock) + 12px); right:var(--rail-end); bottom:var(--rail-bottom);
+  width:min(31rem,100% - var(--rail-x) - var(--rail-end)); padding:0 20px 20px; margin:0;
+  overflow:auto; overscroll-behavior:contain; scroll-padding-block:78px 24px; scrollbar-width:thin;
+  background:var(--card); border-radius:18px; border:1px solid var(--border); color:var(--foreground);
+  box-shadow:0 16px 70px #0003; overflow-wrap:anywhere;
+}
+.reader-playview .reader-save-panel {width:min(41rem,100% - var(--rail-x) - var(--rail-end))}
+.reader-playview .advanced-tools:not([open]) {display:none}
+.reader-playview .advanced-tools > div {padding:0;}
+.reader-playview .reader-panel-head {
+  position:sticky; top:0; z-index:2; display:flex; align-items:center; justify-content:space-between;
+  padding-block:10px; margin-bottom:16px; border-bottom:1px solid var(--border); background:var(--card);
+}
+.reader-panel-head h2 {display:flex; align-items:center; gap:10px; color:var(--foreground); font-size:18px; font-weight:650;}
+.reader-panel-head h2 svg {color:var(--link)}
+.reader-panel-head button[data-slot=button] {width:48px; min-height:48px;}
+.reader-playview .reader-tip {font-size:14px;line-height:1.75;margin:12px 0 18px;}
+.reader-backup-summary {display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; font-size:14px;}
+.reader-playview :is(.reader-save-panel,.advanced-tools) :is(input,select,[data-slot=button]) {max-width:100%; min-height:44px;}
+.reader-playview :is(.reader-save-panel,.advanced-tools) [data-slot=button] {white-space:normal; height:auto; line-height:1.4;}
+.reader-playview .reader-cache-info { padding:16px; background:var(--muted); border-radius:12px; margin-top:16px; }
+.reader-playview .reader-error {
+  position:absolute; z-index:7; left:var(--rail-x); bottom:var(--rail-bottom); max-height:35%; width:min(30rem,100% - var(--rail-x) - var(--rail-end));
+  padding:14px; overflow:auto; border:1px solid var(--destructive); border-radius:14px; background:var(--card); color:var(--destructive); overflow-wrap:anywhere;
+}
+.reader-error p {margin:0 0 10px}
+@media(max-width:1020px){
+  .reader-playview:not([data-phase=ready]) .reader-toolbar .reader-action-label {display:none}
+  .reader-playview .reader-heading .reader-toolbar > button[data-slot=button] {padding:0}
+  .reader-playview[data-phase=ready] .reader-toolbar > button[aria-label="加载设置"][data-slot=button] {padding-inline:12px}
+}
+@media(max-width:1020px) and (orientation:portrait){
+  .reader-playview .reading-sky {width:min(190%,110dvh); height:57%; right:-4%; mask-image:linear-gradient(black 64%,transparent)}
+  .reader-playview[data-phase=ready]::before {background:linear-gradient(180deg,transparent 30%,#101b33ce 45%,#101b33 54%);}
+  .reader-playview .reader-preparation {padding:max(40dvh,var(--under-dock)) 6vw max(var(--rail-bottom),6dvh)}
+  .reader-intro {width:100%; margin:auto 0;}
+  .reader-intro h1 {margin:12px 0; font-size:clamp(2rem,9vw,3rem)}
+  .reader-intro .reader-launch {margin-top:22px; gap:8px}
+  .reader-intro .reader-launch > [data-slot=button] {flex:1; min-width:0; padding-inline:6px; font-size:14px; gap:6px}
+  .reader-intro .reader-save-status {margin-top:18px}
+}
+@media(max-width:470px){
+  .reader-shell.reader-playview {--rail-x:max(5px,env(safe-area-inset-left)); --rail-end:max(5px,env(safe-area-inset-right)); --dock-height:52px}
+  .reader-shell.reader-playview .reader-heading {gap:3px}
+  .reader-shell.reader-playview .reader-toolbar {gap:0; justify-content:space-evenly;}
+  .reader-shell.reader-playview:not([data-phase=ready]) .reader-toolbar > :is(a,button){flex:1 1 44px; min-width:0; padding:0}
+  .reader-playview:not([data-phase=ready]) .reader-heading .reader-toolbar > :is(button[data-slot=button],.reader-back),
+  .reader-shell.reader-playview .reader-heading > button.reader-fold[data-slot=button] {min-width:0; width:min(44px,calc((100vw - var(--rail-x) - var(--rail-end) - 11px)/8)); height:44px; min-height:44px; padding:0}
+  .reader-shell.reader-playview[data-phase=ready] .reader-toolbar {gap:6px}
+  .reader-playview :is(.advanced-tools,.reader-save-panel) {padding-inline:14px}
+  .reader-playview .reader-heading .reader-toolbar .reader-back {padding-inline:10px}
+  .reader-intro .reader-launch > .reader-start[data-slot=button] {min-width:0}
+  .reader-playview .reader-heading .reader-back span {max-width:4em;}
+}
+@media(max-height:500px) and (orientation:landscape){
+  .reader-shell.reader-playview {--rail-top:max(5px,env(safe-area-inset-top)); --rail-bottom:max(5px,env(safe-area-inset-bottom));}
+  .reader-playview .reader-preparation {padding:calc(var(--under-dock) + 6px) 4vw 18px}
+  .reader-intro {width:min(74vw,420px)}
+  .reader-intro h1 {font-size:32px; margin:6px 0}
+  .reader-intro .reader-hint {font-size:13px}
+  .reader-intro .reader-launch {margin-top:14px}
+  .reader-intro .reader-launch > [data-slot=button]{padding:8px 14px; min-height:44px; min-width:0;}
+  .reader-intro .reader-save-status {margin-top:14px}
+}
+.reader-loading-work {color:var(--sun); margin:0 0 6px; font-size:14px; text-wrap:pretty; overflow-wrap:anywhere}
+.reader-loading-card .reader-loading-title {font-weight:650;}
+.reader-intro .reader-progress {display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:12px; font-size:14px;}
+.reader-progress button[data-slot=button] {color:var(--paper); text-decoration:underline; text-underline-offset:4px; background:var(--glass);}
+.reader-playview .advanced-tools section[aria-label="资源下载"] {padding:16px; background:var(--background); border-radius:14px; font-size:14px;}
+.reader-playview .advanced-tools progress {height:8px; margin-block:10px; accent-color:var(--primary);}
+.reader-playview .advanced-tools select {padding-inline:10px;}
+@media(max-height:480px) and (orientation:landscape) {
+  .reader-stage .reader-loading-card {padding:14px 18px;}
+  .reader-loading-card .reader-loading-icon {display:none}
+  .reader-loading-card .reader-loading-detail,.reader-loading-card .reader-loading-title {margin-block:6px}
+  .reader-loading-card .reader-loading-track {margin-top:10px;}
+}
+/* 兼容嵌入页沿用其独立的导航与退出确认。 */
+.content-player-shell .player-bar {
+  display:flex; align-items:center; background:var(--card); gap:8px;
+  height:auto; padding: max(6px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) 6px max(10px,env(safe-area-inset-left));
+  color:var(--muted-foreground); font-size:13px;
+}
+.player-bar > button[data-slot=button]:first-child {min-width:0; flex-shrink:1; margin-right:auto;}
+.player-bar > button:first-child span {min-width:0;}
+.legacy-title {display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.player-bar > button[data-slot=button] {min-height:44px;}
+.content-player-shell .player-bar .reading-tools-open[data-slot=button] {position:static; width:44px; height:44px; border-radius:10px; background:var(--secondary); color:var(--link); box-shadow:none;}
+.content-player-shell .player-note {font-size:12px; padding:10px 16px max(10px,env(safe-area-inset-bottom)); line-height:1.65;}
+.content-player-shell .player.expanded .player-bar {position:absolute; inset:0 0 auto; z-index:2; background:transparent; pointer-events:none; border:none;}
+.content-player-shell .player.expanded .player-bar > button {pointer-events:auto; background:var(--glass,#101b33eb); color:#f7f9ff;}
+.content-player-shell .player-bar > dialog {pointer-events:auto;}
+
+.reader-save-panel .reader-import {position:relative; display:inline-flex; border:1px solid var(--input); border-radius:var(--radius-control); overflow:hidden;}
+.reader-save-panel .reader-import label {display:inline-flex; align-items:center; padding:8px 14px; min-height:44px; font-size:14px; font-weight:500;}
+.reader-save-panel .reader-import input {position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer;}
+.reader-save-panel .reader-import:has(input:disabled) {opacity:.6;}
+.reader-save-panel .reader-import input:disabled {cursor:not-allowed;}
+.reader-save-panel .reader-import:focus-within {outline:2px solid var(--ring); outline-offset:3px;}
+.reader-save-panel .reader-import:hover:has(input:enabled) {background:var(--muted);}
+.reader-save-panel .reader-history {display:flex; gap:10px; flex-wrap:wrap; align-items:center; border-block-start:1px solid var(--border); padding-top:16px;}
+.reader-history > label {width:100%;}
+.reader-history > :not(button) {max-width:100%; min-width:0;}

@@ -1,6 +1,9 @@
-export type ReaderSection = "discover" | "library" | "saves" | "settings";
+export type ReaderSection = "discover" | "community" | "rankings" | "library" | "messages" | "saves" | "settings";
 
 export function sectionFor(pathname: string, tab = "library"): ReaderSection {
+  if (pathname === "/rankings" || pathname === "/rankings/") return "rankings";
+  if (pathname === "/community" || pathname === "/community/") return tab==="readers"?"rankings":"community";
+  if (pathname === "/messages" || pathname === "/messages/") return "messages";
   if (pathname === "/content") return "settings";
   if (pathname.startsWith("/s/")) return "saves";
   if (pathname !== "/account") return "discover";

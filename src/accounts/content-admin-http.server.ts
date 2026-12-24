@@ -21,8 +21,8 @@ export function mountContentAdmin(app: Hono, { db, content, config }: AccountSer
   }
   registerJsonRoute(app, contract.contentAdminUser, async c =>
     c.json(await db.transaction(() => read(c.req.param('userId')!), { lock: 'wvn:account-write' })));
-  registerJsonRoute(app, contract.contentAdminModerate, async c => {
-    const body = await c.req.json().catch(() => { throw new AccountError(400, 'CONTENT_MODERATION_INVALID'); });
+  registerJsonRoute(app, contract.contentAdminModerate, async (c, requestInput) => {
+    const body = requestInput.body;
     if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length !== 2 ||
       !Object.hasOwn(body, 'action') || !Object.hasOwn(body, 'reason') ||
       !['suspend', 'unsuspend', 'revoke', 'require_retest'].includes(body.action)) throw new AccountError(400, 'CONTENT_MODERATION_INVALID');
@@ -32,8 +32,8 @@ export function mountContentAdmin(app: Hono, { db, content, config }: AccountSer
       return read(userId);
     }, { lock: 'wvn:account-write' }));
   }, {invalidCode:'CONTENT_MODERATION_INVALID'});
-  registerJsonRoute(app, contract.contentAdminClassifyShare, async c => {
-    const body = await c.req.json().catch(() => { throw new AccountError(400, 'CONTENT_SHARE_CLASSIFICATION_INVALID'); });
+  registerJsonRoute(app, contract.contentAdminClassifyShare, async (c, requestInput) => {
+    const body = requestInput.body;
     if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length !== 3 ||
       !Object.hasOwn(body, 'suitability') || !Object.hasOwn(body, 'revision') || !Object.hasOwn(body, 'reason'))
       throw new AccountError(400, 'CONTENT_SHARE_CLASSIFICATION_INVALID');

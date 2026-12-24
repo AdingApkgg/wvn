@@ -1,7 +1,8 @@
 import type { PgDatabase } from '../database/postgres.ts';
 import { publicResource, RESOURCE_KEY, ResourceRequestError, SHA256, validNamespace, type ResourceCache, type ResourceMetadata } from './types.ts';
 
-const metadata = `r.key::text AS key,r.sha256,o.bytes,COALESCE(o.http_content_type,r.content_type) AS "contentType"`;
+export const resourceContentTypeProjection = `CASE WHEN starts_with(r.namespace,'converted/') THEN r.content_type ELSE COALESCE(o.http_content_type,r.content_type) END`;
+const metadata = `r.key::text AS key,r.sha256,o.bytes,${resourceContentTypeProjection} AS "contentType"`;
 const joined = `FROM wvn_resources r JOIN wvn_resource_objects o ON o.sha256=r.sha256
   JOIN wvn_resource_snapshots s ON s.namespace=r.namespace AND s.published=true`;
 
@@ -22,7 +23,7 @@ export class ResourceRepository {
     if (found.size) {
       // MIME及发布状态可在缓存TTL内改变；每批核对PG当前投影，迟到旧写回也不能绕过校验。
       // SHA/bytes/key保持不可变；证明变化但公开MIME相同时，缓存仍等价。
-      const current = await this.db.prepare(`SELECT r.key::text AS key,COALESCE(o.http_content_type,r.content_type) AS "contentType"
+      const current = await this.db.prepare(`SELECT r.key::text AS key,${resourceContentTypeProjection} AS "contentType"
         ${joined} WHERE r.key=ANY($1::uuid[])`).all<{ key: string; contentType: string }>([...found.keys()]);
       const types = new Map(current.map(row => [row.key, row.contentType]));
       for (const [key, value] of found) if (types.get(key) !== value.contentType) found.delete(key);

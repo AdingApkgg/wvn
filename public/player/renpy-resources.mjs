@@ -95,3 +95,69 @@ export function installRenpyResourcePreparation(win,prepare,onFailure=()=>{},{al
  if(descriptor&&!descriptor.configurable)return;
  Object.defineProperty(win,'RenPyWeb',{configurable:true,enumerable:descriptor?.enumerable??true,get:()=>current,set:value=>{current=value;observe(value)}});
 }
+
+// 此旧转换包在 init python 中创建状态容器，之后只改容器内容，原生保存集会漏掉它们。
+// 仅补审计包的原生保存声明；不替换变量值、不改剧情和既有存档正文。
+const saveStatePreparations=new WeakMap();
+const auditedBgiSource='2da0f02e2a42eae75b3c3b6de111fac622b1a4f4ca74e880d5c1ea0a41a42865';
+const auditedBgiZip='ab74270feae3e1bc1f836044bb1987ec5c54c05ef57d885ab72a2d390a8baee2';
+const bgiStateNames=['bgi_char_pos','bgi_f30x_pos','bgi_base_var'];
+const prepareBgiStatePython=`def _wvn_prepare_bgi_save_state():
+    import hashlib
+    import store
+    matches=[n for n in renpy.game.script.namemap.values() if str(getattr(n,'filename','')).endswith('/bgi_core.rpyc') and getattr(n,'linenumber',None)==1 and getattr(getattr(n,'code',None),'source',None) is not None]
+    if not matches:
+        return {'ready':False}
+    assert len(matches)==1, 'Ambiguous BGI initialization source'
+    digest=hashlib.sha256(matches[0].code.source.encode('utf-8')).hexdigest()
+    assert digest=='${auditedBgiSource}', 'Unknown BGI initialization source'
+    names=['bgi_char_pos','bgi_f30x_pos','bgi_base_var']
+    if renpy.is_init_phase() or not all(hasattr(store,name) for name in names):
+        return {'ready':False}
+    assert len(store.bgi_char_pos)==31 and len(store.bgi_f30x_pos)==31, 'Unknown BGI state shape'
+    sd=renpy.python.store_dicts['store']
+    before={name:hashlib.sha256(repr(getattr(store,name)).encode('utf-8')).hexdigest() for name in names}
+    sd.ever_been_changed.update(names)
+    after={name:hashlib.sha256(repr(getattr(store,name)).encode('utf-8')).hexdigest() for name in names}
+    assert before==after, 'BGI state values changed during save preparation'
+    return {'ready':True,'sourceSha256':digest,'valuesUnchanged':before==after,'afterTracking':{name:name in sd.ever_been_changed for name in names}}
+try:
+    result=_wvn_prepare_bgi_save_state()
+finally:
+    del _wvn_prepare_bgi_save_state
+`;
+function awaitNativeSavePreparation(operation,signal,deadline){
+ return new Promise((resolve,reject)=>{
+  let done=false,timer;
+  const finish=(fn,value)=>{if(done)return;done=true;clearTimeout(timer);signal?.removeEventListener('abort',abort);fn(value)};
+  const abort=()=>finish(reject,signal.reason??new DOMException('Sandbox closed','AbortError'));
+  if(signal?.aborted){abort();return}
+  signal?.addEventListener('abort',abort,{once:true});
+  timer=setTimeout(()=>finish(reject,Error('Native save state preparation timed out')),Math.max(1,deadline-Date.now()));
+  Promise.resolve().then(()=>{signal?.throwIfAborted();return operation()}).then(value=>finish(resolve,value),error=>finish(reject,error));
+ });
+}
+export function prepareAuditedRenpySaveState(owner,{id,manifest,execute,signal,timeout=1800000,wait=()=>new Promise(resolve=>setTimeout(resolve,100))}={}){
+ const rows=manifest?.resources?.filter(row=>row?.path==='game.zip'),zip=rows?.length===1?rows[0]:null;
+ if(id!=='renpy-v3144-1'||manifest?.schema!==1||manifest?.delivery!=='cas'||manifest?.pilot!==id||zip?.bytes!==117490519||zip?.sha256!==auditedBgiZip)return Promise.resolve(false);
+ if(!Number.isFinite(timeout)||timeout<=0||timeout>1800000)return Promise.reject(Error('Invalid native save preparation deadline'));
+ if(saveStatePreparations.has(owner))return saveStatePreparations.get(owner);
+ const deadline=Date.now()+timeout;
+ const operation=(async()=>{
+  while(true){
+   signal?.throwIfAborted();
+   if(Date.now()>=deadline)throw Error('Native save state preparation timed out');
+   const command=execute??(typeof owner.renpy_exec==='function'?source=>owner.renpy_exec(source):null);
+   if(!command){await awaitNativeSavePreparation(wait,signal,deadline);continue}
+   const proof=await awaitNativeSavePreparation(()=>command(prepareBgiStatePython),signal,deadline);
+   if(proof?.ready===false){await awaitNativeSavePreparation(wait,signal,deadline);continue}
+   if(proof?.sourceSha256!==auditedBgiSource)throw Error('Native save preparation source differs');
+   if(proof.valuesUnchanged!==true)throw Error('Native save preparation changed state values');
+   if(!bgiStateNames.every(name=>proof.afterTracking?.[name]===true))throw Error('Native save tracking declaration is incomplete');
+   return proof;
+  }
+ })();
+ saveStatePreparations.set(owner,operation);
+ void operation.catch(()=>{if(saveStatePreparations.get(owner)===operation)saveStatePreparations.delete(owner)});
+ return operation;
+}

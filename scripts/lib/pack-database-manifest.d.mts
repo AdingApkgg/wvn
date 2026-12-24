@@ -1,0 +1,1 @@
+export function prepareDatabasePackManifest(body:string,expected:{pilot?:string;versionId:string;inventorySha256:string;manifestSha256:string;manifestBytes:number;pageBytes:number;smallFileMaxBytes:number;packCount:number;entryCount:number}):{body:string;bytes:number;sha256:string};

@@ -1,4 +1,17 @@
 import type { SaveFile } from "./saves.server";
+export function notifyBackupUpdate(){
+  if(typeof window==='undefined')return;
+  window.dispatchEvent(new Event('wg-cloud-backups-updated'));
+  try{window.localStorage.setItem('wg-cloud-backups-updated',String(Date.now()))}catch{}
+}
+const activeUploads=new Map<string,Set<string>>();
+export function currentBackupUploads(owner:string){return new Set(activeUploads.get(owner)??[])}
+export function notifyBackupUpload(owner:string,key:string,active:boolean){
+  if(typeof window==='undefined')return;
+  const keys=activeUploads.get(owner)??new Set<string>();active?keys.add(key):keys.delete(key);
+  keys.size?activeUploads.set(owner,keys):activeUploads.delete(owner);
+  window.dispatchEvent(new CustomEvent('wg-cloud-upload-status',{detail:{owner,key,active}}));
+}
 export type SaveDraft = {
   engineReleaseId?:string;
   key: string;
@@ -92,7 +105,9 @@ export async function saveDraft(draft: SaveDraft) {
   })));
   const stored: StoredDraft = { ...draft, storageVersion: 2, files };
   await transaction("readwrite", (s) => s.put(stored));
+  notifyBackupUpdate();
 }
 export async function removeDraft(key: string) {
   await transaction("readwrite", (s) => s.delete(key));
+  notifyBackupUpdate();
 }

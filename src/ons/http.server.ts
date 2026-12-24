@@ -5,7 +5,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { resolve } from "node:path";
 import { fileResponse } from "../server/resources.ts";
-import { findPilot, engineHash } from "./pilots.server.ts";
+import { findPilot, engineHash, pilots } from "./pilots.server.ts";
 import { validPath } from "../../public/ons/protocol.mjs";
 
 // Resource names are distinct from writable save names. Only listed audio gets
@@ -52,9 +52,11 @@ export function registerOnsPilot(app: Hono, root: string) {
     }
   });
   app.get("/__ons/runtime/:id", c => {
-    if (!findPilot(c.req.param("id"))) return c.notFound();
+    const pilot = findPilot(c.req.param("id"));
+    // 转换版只使用核验过的独立 CAS 运行区。
+    if (!pilot || pilot.converted) return c.notFound();
     const origin = new URL(c.req.url).origin;
-    c.header("Content-Security-Policy", `sandbox allow-scripts; default-src 'none'; script-src ${origin}/ons/ ${origin}/player/registry.mjs ${origin}/player/emscripten.mjs ${origin}/player/content-visibility.mjs ${origin}/__ons/engine/ 'wasm-unsafe-eval'; connect-src ${origin}/__ons/; style-src 'unsafe-inline'; img-src ${origin}/__ons/data/ data: blob:; media-src ${origin}/__ons/data/ blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors ${origin}`);
+    c.header("Content-Security-Policy", `sandbox allow-scripts; default-src 'none'; script-src ${origin}/ons/ ${origin}/player/registry.mjs ${origin}/player/webgal-registry.mjs ${origin}/player/adapters.mjs ${origin}/player/emscripten.mjs ${origin}/player/content-visibility.mjs ${origin}/__ons/engine/ 'wasm-unsafe-eval'; connect-src ${origin}/__ons/; style-src 'unsafe-inline'; img-src ${origin}/__ons/data/ data: blob:; media-src ${origin}/__ons/data/ blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors ${origin}`);
     c.header("Cache-Control", "no-store");
     return c.html(`<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${brand.shortName} ONS 运行区</title><style>html,body{margin:0;width:100%;height:100%;background:#08090b;overflow:hidden}body{display:grid;place-items:center}canvas{display:block;margin:auto;max-width:100%;max-height:100%;outline:none}#status{position:absolute;bottom:8px;left:12px;color:#ddd;font:13px sans-serif;pointer-events:none}</style><canvas id="canvas" tabindex="0"></canvas><p id="status">等待播放器连接…</p><script type="module" src="/ons/video.mjs" crossorigin="anonymous"></script><script src="/ons/runtime.js" defer></script></html>`);
   });
@@ -90,8 +92,17 @@ export function registerOnsPilot(app: Hono, root: string) {
 export function registerOnsModules(app: Hono) {
   registerPlayerModules(app);
   const staticRoot = resolve(existsSync("build/client/ons") ? "build/client/ons" : "public/ons");
+  app.on(["GET", "HEAD"], "/ons/converted-runtime/:file", c => {
+    const file=c.req.param('file');
+    if(!/^[a-f0-9]{64}\.js$/.test(file)||!pilots.some(p=>p.converted&&p.runtimeSHA256===file.slice(0,-3)))return c.notFound();
+    try{
+      const body=readFileSync(resolve(staticRoot,'converted-runtime',file));
+      if(createHash('sha256').update(body).digest('hex')!==file.slice(0,-3))throw Error('Converted runtime hash differs');
+      return new Response(c.req.method==='HEAD'?null:new Uint8Array(body),{headers:{'content-type':'text/javascript; charset=utf-8','content-length':String(body.length),'cache-control':'no-store','access-control-allow-origin':'*','cross-origin-resource-policy':'cross-origin','x-content-type-options':'nosniff'}});
+    }catch{return c.json({error:'转换运行区校验失败'},503);}
+  });
   app.on(["GET", "HEAD"], "/ons/:file", async c => {
-    if (!["runtime.js", "storage.mjs", "protocol.mjs", "cloud.mjs", "registry.mjs", "loading.mjs", "resource-loading.mjs", "resource-cache.mjs", "cache-client.mjs", "video.mjs"].includes(c.req.param("file"))) return c.notFound();
+    if (!["runtime.js", "video.mjs", "converted-registry.mjs", "storage.mjs", "protocol.mjs", "cloud.mjs", "registry.mjs", "loading.mjs", "resource-loading.mjs", "resource-cache.mjs", "cache-client.mjs"].includes(c.req.param("file"))) return c.notFound();
     const response = await fileResponse(c.req.raw, staticRoot, "/" + c.req.param("file"));
     response.headers.set("Cache-Control", "no-store");
     response.headers.set("Access-Control-Allow-Origin", "*");

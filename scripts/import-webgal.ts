@@ -17,7 +17,7 @@ const metadata=webgalImportMetadata(plan,metadataDocument.parse(JSON.parse(fs.re
 if(apply){
  assert(process.env.WG_MEDIA_ROOT,'Reviewed metadata media root required');
  for(const row of metadata.works)for(const image of [row.cover,...row.screenshots].filter(Boolean)){
-  const file=fs.statSync(resolve(process.env.WG_MEDIA_ROOT,image!.url.slice('/media/'.length)));
+  const file:fs.Stats=fs.statSync(resolve(process.env.WG_MEDIA_ROOT,image!.url.slice('/media/'.length)));
   assert(file.isFile()&&file.size>0,'Reviewed metadata image is missing');
  }
 }

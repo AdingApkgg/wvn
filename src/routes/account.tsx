@@ -1,4 +1,8 @@
 import { ProfileSettings } from "../accounts/profile-settings";
+import {ReaderOverview} from '../accounts/reader-overview';
+import {ReaderStatistics} from '../accounts/reader-statistics';
+import {Notifications} from '../accounts/notifications';
+import {AccountInsights} from '../accounts/account-insights';
 import {passkeyFeedback,validNickname} from '../accounts/auth-feedback';
 import { brand } from "../brand";
 import { useEffect, useRef, useState } from "react";
@@ -6,7 +10,7 @@ import {Link, useLoaderData, useNavigate, useSearchParams} from "react-router";
 import { safeReturnPath } from "../content/policy";
 import {AccountConsumer,type ReaderAccount} from '../accounts/account-consumer';
 import { startRegistration } from "@simplewebauthn/browser";
-import { Fingerprint, KeyRound, ShieldCheck, Monitor } from "lucide-react";
+import { FingerprintIcon, KeyIcon, ShieldCheckIcon, MonitorIcon } from "@phosphor-icons/react";
 import { ShareManagement } from "../accounts/share-management";
 import { Library } from "../accounts/library";
 import { AccountClientError, errorCopy } from "../accounts/client";
@@ -24,8 +28,6 @@ import { Alert, AlertDescription } from "../components/ui/alert";
 import { Badge } from "../components/ui/badge";
 import {
   Tabs,
-  TabsList,
-  TabsTrigger,
   TabsContent,
 } from "../components/ui/tabs";
 import {
@@ -57,9 +59,9 @@ function AccountPage({account}:{account:ReaderAccount}) {
   const {release}=useLoaderData<typeof loader>();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate(), awaitingReturn = useRef(false);
-  const candidate = searchParams.get("tab") ?? "library";
-  const tab = ["library", "saves", "shares", "security"].includes(candidate) ? candidate : "library";
-  const title = tab === "library" ? "书架" : tab === "security" ? "设置" : "存档";
+  const candidate = searchParams.get("tab") ?? "overview";
+  const tab = ["overview","library", "saves", "shares", "statistics","notifications","security"].includes(candidate) ? candidate : "overview";
+  const title = ({overview:'账号概览',library:'书架',saves:'存档',shares:'分享',statistics:'阅读统计',notifications:'站内通知',security:'设置'} as Record<string,string>)[tab];
   useEffect(()=>{
     if(!account.loading&&!account.me)awaitingReturn.current=true;
     if(account.me&&awaitingReturn.current&&searchParams.has("returnTo")){
@@ -168,7 +170,7 @@ function AccountPage({account}:{account:ReaderAccount}) {
           <>
             <section className="account-intro">
               <p className="eyebrow">{brand.fullName}</p>
-              <h1>{searchParams.has("returnTo")?"登录后回到刚才的作品":`登录后管理你的${title}`}</h1>
+              <h1>{searchParams.has("returnTo")?(safeReturnPath(searchParams.get("returnTo")).split("?")[0]==="/messages"?"登录后返回消息":safeReturnPath(searchParams.get("returnTo")).split("?")[0]==="/community"?"登录后返回社区":"登录后回到刚才的作品"):`登录后管理你的${title}`}</h1>
               <p>
                 使用通行密钥登录 {brand.shortName}。
                 <br />
@@ -176,11 +178,11 @@ function AccountPage({account}:{account:ReaderAccount}) {
               </p>
               <div className="account-promises">
                 <span>
-                  <Fingerprint size={18} />
+                  <FingerprintIcon size={18} />
                   指纹、面容或设备 PIN
                 </span>
                 <span>
-                  <ShieldCheck size={18} />
+                  <ShieldCheckIcon size={18} />
                   不必设置账号密码
                 </span>
               </div>
@@ -199,11 +201,13 @@ function AccountPage({account}:{account:ReaderAccount}) {
                   <p role="status">正在确认账号状态…</p>
                 ) : (
                   <>
-                    <Tabs value={authMode} onValueChange={value=>{if(!actionPending.current){setAuthMode(value);setError('');setNotice('')}}}>
-                      <TabsList aria-label="账号入口"><TabsTrigger disabled={busy} value="login">登录</TabsTrigger><TabsTrigger disabled={busy} value="signup">创建账号</TabsTrigger></TabsList>
+                    <Tabs label="账号入口" disabled={busy} items={[
+                      {value:"login", label:"登录"}, {value:"signup", label:"创建账号"},
+                      {value:"recover", label:"恢复账号"},
+                    ]} value={authMode} onValueChange={value=>{if(!actionPending.current){setAuthMode(value);setError('');setNotice('')}}}>
                       <TabsContent value="login" className="space-y-4 pt-4">
-                        <p className="text-sm text-muted-foreground">登录后继续管理书架、云存档和分享。</p>
-                        <Button className="w-full" disabled={busy || !supported || !options?.passkey} onClick={() => run(() => passkey("login"))}><Fingerprint />{busy?'等待设备验证…':'使用通行密钥登录'}</Button>
+                        <p className="text-sm text-kumo-subtle">登录后继续管理书架、云存档和分享。</p>
+                        <Button className="w-full" disabled={busy || !supported || !options?.passkey} onClick={() => run(() => passkey("login"))}><FingerprintIcon />{busy?'等待设备验证…':'使用通行密钥登录'}</Button>
                       </TabsContent>
                       <TabsContent value="signup">
                         <form
@@ -227,7 +231,7 @@ function AccountPage({account}:{account:ReaderAccount}) {
                               value={nickname}
                               onChange={(e) => {setNickname(e.target.value);if(error===errorCopy('NICKNAME_INVALID'))setError('')}}
                             />
-                            <p id="nickname-hint" className="text-sm text-muted-foreground">昵称用于显示，不是登录账号。</p>
+                            <p id="nickname-hint" className="text-sm text-kumo-subtle">昵称用于显示，不是登录账号。</p>
                           </div>
                           <Button
                             variant="outline"
@@ -237,7 +241,7 @@ function AccountPage({account}:{account:ReaderAccount}) {
                           >
                             {busy?'等待设备创建通行密钥…':'创建通行密钥并注册'}
                           </Button>
-                          <p className="text-sm text-muted-foreground">
+                          <p className="text-sm text-kumo-subtle">
                             {release?"每账号有 512 MiB 云存档空间。文件直链可免登录下载，请勿上传敏感信息。请妥善保管通行密钥与恢复码。":"预览账号与正式账号分开。请勿把测试凭据当作正式备份。"}
                           </p>
                         </form>
@@ -273,7 +277,7 @@ function AccountPage({account}:{account:ReaderAccount}) {
                               onChange={(e) => setRecoveryCode(e.target.value)}
                             />
                           </div>
-                          <p className="text-sm text-muted-foreground">
+                          <p className="text-sm text-kumo-subtle">
                             恢复会替换旧密钥并退出所有旧设备。取消后，这枚恢复码也不会再次可用。
                           </p>
                           <Button
@@ -286,10 +290,10 @@ function AccountPage({account}:{account:ReaderAccount}) {
                         </form>
                       </TabsContent>
                     </Tabs>
-                    <Button variant="link" size="sm" disabled={busy} onClick={() => {setAuthMode(authMode === 'recover' ? 'login' : 'recover');setError('');setNotice('')}}>{authMode === "recover" ? "返回登录" : "丢失通行密钥？恢复账号"}</Button>
+                    <Button variant="ghost" data-link="" size="sm" disabled={busy} onClick={() => {setAuthMode(authMode === 'recover' ? 'login' : 'recover');setError('');setNotice('')}}>{authMode === "recover" ? "返回登录" : "丢失通行密钥？恢复账号"}</Button>
                   </>
                 )}
-                {busy&&<p role="status" aria-live="polite" className="text-sm text-muted-foreground">请在系统弹窗中完成验证；取消后可以重新尝试。</p>}
+                {busy&&<p role="status" aria-live="polite" className="text-sm text-kumo-subtle">请在系统弹窗中完成验证；取消后可以重新尝试。</p>}
                 {notice&&<p role="status" aria-live="polite" className="text-sm">{notice}</p>}
                 {error&&<Alert id="account-auth-error" variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
                 {!loading&&!options&&<Button variant="outline" disabled={busy} onClick={()=>run(async()=>{await refresh()})}>重新连接</Button>}
@@ -309,7 +313,7 @@ function AccountPage({account}:{account:ReaderAccount}) {
               <div>
                 <h1>{title}</h1>
                 <p data-account-identity>{me.user.name}，欢迎回来。</p>
-                <p>{tab==="library"?"继续阅读，整理想读的故事。":tab==="security"?"管理登录设备、账号恢复和浏览偏好。":"备份、恢复与分享你的游戏存档。"}</p>
+                <p>{({overview:'继续上次的故事，检查存档和账号状态。',library:'继续阅读，整理想读的故事。',security:'管理登录设备、账号恢复和浏览偏好。',statistics:'回顾阅读记录和各作品的投入时间。',notifications:'查看作品更新、分享审核和存档提醒。',shares:'管理你发布的存档分享。',saves:'备份与恢复你的游戏存档。'} as Record<string,string>)[tab]}</p>
               </div>
               <div className="flex flex-wrap gap-2" hidden={tab!=="security"}>
                 <Button
@@ -334,17 +338,24 @@ function AccountPage({account}:{account:ReaderAccount}) {
                 </Button>
               </div>
             </section>
-            <Tabs value={tab} onValueChange={value => { const next = new URLSearchParams(searchParams); next.set("tab", value); setSearchParams(next, { preventScrollReset: true }); }} className="account-sections">
+            <div className="account-sections">
+              <nav className="local-navigation flex flex-wrap gap-2" style={{flexWrap:'wrap'}} aria-label="账号分区">{[['overview','概览'],['library','书架'],['saves','存档'],['shares','分享'],['statistics','统计'],['notifications','通知'],['security','设置']].map(([value,label])=><Link key={value} style={{flex:'0 0 auto',whiteSpace:'nowrap'}} to={'/account?tab='+value} aria-current={tab===value?'page':undefined}>{label}</Link>)}</nav>
+              {tab==='overview'&&<div className="space-y-6"><ReaderOverview key={me.user.id} account={account} run={run}/><AccountInsights key={'overview-'+me.user.id} account={account} mode="overview" run={run} busy={busy}/></div>}
+              {tab==='statistics'&&<ReaderStatistics key={'statistics-'+me.user.id} account={account} run={run}/>}
+              {tab==='notifications'&&<Notifications key={'notifications-'+me.user.id} account={account} run={run}/>}
+              {tab==='saves'&&<AccountInsights key={'saves-'+me.user.id} account={account} mode="saves" run={run} busy={busy}/>}
               {(tab==="saves"||tab==="shares")&&<nav className="local-navigation" aria-label="存档分区"><Link to="/account?tab=saves" aria-current={tab==="saves"?"page":undefined}>我的备份</Link><Link to="/account?tab=shares" aria-current={tab==="shares"?"page":undefined}>我的分享</Link></nav>}
               {tab==="security"&&<nav className="local-navigation" aria-label="设置分区"><Link to="/account?tab=security" aria-current="page">账号与安全</Link><Link to="/content">浏览偏好</Link></nav>}
-              <Library key={me.user.id} account={account} run={run} view={tab} />
-              <TabsContent value="shares" forceMount hidden={tab !== "shares"}><ShareManagement key={"shares-" + me.user.id} account={account} run={run} /></TabsContent>
-              <TabsContent value="security" forceMount hidden={tab !== "security"}>
+              {tab==="library"&&<Link className="community-shortcut" to="/community?tab=lists&edit=new">从书架创建书单</Link>}
+              <Library key={'library-'+me.user.id} account={account} run={run} view={tab} />
+              <div hidden={tab !== "shares"}><ShareManagement key={"shares-" + me.user.id} account={account} run={run} /></div>
+              <div hidden={tab !== "security"}>
+            {tab==='security'&&<AccountInsights key={'security-'+me.user.id} account={account} mode="security" run={run} busy={busy}/>}
             <div className="account-grid account-settings">
               <ProfileSettings key={me.user.id} account={account}/>
               <Card>
                 <CardHeader>
-                  <KeyRound />
+                  <KeyIcon />
                   <CardTitle>
                     <h2>通行密钥</h2>
                   </CardTitle>
@@ -379,7 +390,7 @@ function AccountPage({account}:{account:ReaderAccount}) {
                             保存名称
                           </Button>
                         </form>
-                        <p className="text-xs text-muted-foreground">
+                        <p className="text-xs text-kumo-subtle">
                           {new Date(key.createdAt).toLocaleDateString("zh-CN")}
                         </p>
                       </div>
@@ -404,7 +415,7 @@ function AccountPage({account}:{account:ReaderAccount}) {
               </Card>
               <Card>
                 <CardHeader>
-                  <ShieldCheck />
+                  <ShieldCheckIcon />
                   <CardTitle>
                     <h2>账号恢复</h2>
                   </CardTitle>
@@ -445,7 +456,7 @@ function AccountPage({account}:{account:ReaderAccount}) {
               </Card>
               <Card>
                 <CardHeader>
-                  <Monitor />
+                  <MonitorIcon />
                   <CardTitle>
                     <h2>登录设备</h2>
                   </CardTitle>
@@ -458,7 +469,7 @@ function AccountPage({account}:{account:ReaderAccount}) {
                         <strong>
                           {device.current ? "当前设备" : "其他设备"}
                         </strong>
-                        <p className="text-xs text-muted-foreground line-clamp-2 break-all">
+                        <p className="text-xs text-kumo-subtle line-clamp-2 break-all">
                           {device.userAgent?.slice(0, 120) || "未知浏览器"}
                         </p>
                       </div>
@@ -510,8 +521,8 @@ function AccountPage({account}:{account:ReaderAccount}) {
                 删除账号
               </Button>
             </div>
-              </TabsContent>
-            </Tabs>
+              </div>
+            </div>
           </>
         )}
         {me&&notice&&<p role="status" className="mt-6">{notice}</p>}
@@ -574,6 +585,7 @@ function AccountPage({account}:{account:ReaderAccount}) {
           <AlertDialogFooter>
             <AlertDialogCancel>保留</AlertDialogCancel>
             <AlertDialogAction
+              variant="destructive"
               onClick={() => {
                 const id = remove;
                 setRemove(null);
@@ -595,12 +607,15 @@ function AccountPage({account}:{account:ReaderAccount}) {
           <AlertDialogHeader>
             <AlertDialogTitle>永久删除这个账号？</AlertDialogTitle>
             <AlertDialogDescription>
-              书架、游玩记录、云存档记录和登录密钥将被移除。公开存储中的存档文件直链仍可能有效，此操作无法撤销。请先下载需保留的备份与待上传文件。游戏站点原有的本地存档不会被清除。
+              删除后无法恢复。请先下载需要保留的备份与待上传文件。
+              <span className="mt-2 block">书架、游玩记录、云存档记录和登录密钥将被移除。公开存储中的存档文件直链仍可能有效。游戏站点原有的本地存档会保留。</span>
+              <span className="mt-2 block">你和对方都将失去私聊记录。你创建的群将解散，所有成员都会失去群消息。你在其他群里发过的消息也会删除。</span>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>保留账号</AlertDialogCancel>
             <AlertDialogAction
+              variant="destructive"
               onClick={() => {
                 setDeleteAccount(false);
                 void run(async () => {

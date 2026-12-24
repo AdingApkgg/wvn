@@ -1,3 +1,10 @@
+import {communityMigrations} from "../database/community.ts";
+import {mountCommunity} from "../community/hub.server.ts";
+import {chatSocialMigrations} from "../database/chat-social.ts";
+import {guideMigrations} from "../database/guides.ts";
+import {mountGuides} from "../community/guides.server.ts";
+import {forumMigrations} from "../database/forum.ts";
+import {mountForum} from "../community/forum.server.ts";
 import { registerJsonRoute, configureJsonRouteAuth } from "../api/route.server.ts";
 import { sessionContract } from "../api/contracts/session.ts";
 import { getConnInfo } from "@hono/node-server/conninfo";
@@ -36,12 +43,24 @@ import { ShareClaims } from "./share-claims.server.ts";
 import { CatalogPolicy, catalogProvider } from "./catalog-policy.server.ts";
 import { mountShares } from "./shares-http.server.ts";
 import { WorkStatsStore } from "./work-stats.server.ts";
+import { chatMigrations } from "../database/chat.ts";
+import { mountChat } from "./chat-http.server.ts";
 import { mountWorkStats } from "./work-stats-http.server.ts";
 import {createAnalyticsApp} from '../analytics/proxy.server.ts';
 import { profileMigrations } from "../database/profiles.ts";
 import { ProfileStore, mountProfiles, adminIds } from "./profiles.server.ts";
 import { adminMigrations } from "../database/admins.ts";
 import { AdminStore } from "./admins.server.ts";
+import {accountInsightMigrations} from '../database/account-insights.ts';
+import {mountAccountInsights,recordAccountActivity} from './account-insights.server.ts';
+import {PUBLIC_CONTENT_ACCESS} from '../content/policy.ts';
+import type {CatalogItem} from './library.server.ts';
+import {readerEnhancementMigrations} from '../database/reader-enhancements.ts';
+import {ReaderEnhancementStore,mountReaderEnhancements} from './reader-enhancements.server.ts';
+import {avatarProfileMigrations} from '../database/avatar-profiles.ts';
+import {notificationMigrations} from '../database/notifications.ts';
+import {mountProfileEnhancements} from './avatars.server.ts';
+import {NotificationStore,mountNotifications} from './notifications.server.ts';
 export type Player = { session: PlayerSession; binding: string };
 export type AccountService = {
   app: Hono;
@@ -54,6 +73,9 @@ export type AccountService = {
   content: ContentEligibilityStore;
   getContentAccess: (request: Request) => Promise<ContentAccess>;
   getContentOwnWorkIds: (request:Request) => Promise<Set<string>>;
+  visibleCatalog: (request:Request,visitor?:boolean) => Promise<CatalogItem[]>;
+  readerEnhancements:ReaderEnhancementStore;
+  notifications:NotificationStore;
   recovery: RecoveryStore;
   library: LibraryStore;
   workStats: WorkStatsStore;
@@ -84,10 +106,18 @@ export async function createAccountService(
   const profiles = new ProfileStore(db);
   await migrate(db, adminMigrations);
   const admins = new AdminStore(db, () => adminIds(config));
+  await migrate(db,accountInsightMigrations);
+  await migrate(db,readerEnhancementMigrations);
+  await migrate(db,avatarProfileMigrations);
+  await migrate(db,notificationMigrations);
+  await migrate(db,chatMigrations);
+  await migrate(db, [...communityMigrations, ...chatSocialMigrations, ...guideMigrations, ...forumMigrations]);
   const content = new ContentEligibilityStore(db, config.content);
   const recovery = new RecoveryStore(db);
   const dynamicCatalog = config.catalogProvider ?? (config.catalogOrigin ? catalogProvider(config.catalogOrigin) : undefined);
   const library = new LibraryStore(db, config.catalog ?? [], undefined, dynamicCatalog);
+  const readerEnhancements=new ReaderEnhancementStore(db,library);
+  const notifications=new NotificationStore(db,()=>library.currentCatalog());
   const saves = config.blobRoot ? new SaveStore(db, config.blobRoot, undefined, config.blobBackend) : null;
   const sharing =
     config.shareLedger && saves
@@ -191,12 +221,14 @@ export async function createAccountService(
     onError: (c) => c.json({ code: "BODY_TOO_LARGE" }, 413),
   });
   app.use("/api/*", (c, next) => {
+    if(c.req.method==='PUT'&&c.req.path==='/api/me/profile/avatar')return next();
     if (
       c.req.method === "PUT" &&
       /^\/api\/me\/uploads\/[^/]+\/files\/[^/]+$/.test(c.req.path)
     )
       return next();
-    return c.req.path.endsWith("/uploads")
+    return c.req.path.endsWith("/uploads") ||
+      (c.req.method === "POST" && c.req.path === "/api/me/community")
       ? manifestBody(c, next)
       : smallBody(c, next);
   });
@@ -294,6 +326,7 @@ export async function createAccountService(
       Date.now() - new Date(session.session.createdAt).getTime() > RECENT_MS
     )
       throw new AccountError(403, "REAUTH_REQUIRED");
+    await recordAccountActivity(db,session.user.id,session.session.id);
     return { session, binding };
   }
   app.get("/health", (c) =>
@@ -456,10 +489,18 @@ export async function createAccountService(
     content,
     getContentAccess,
     getContentOwnWorkIds,
+    async visibleCatalog(request:Request,visitor=false) {
+      if(!config.contentGate)return library.currentCatalog();
+      if(!config.visibleCatalog)throw new AccountError(503,'CATALOG_UNAVAILABLE');
+      const access=visitor?{...PUBLIC_CONTENT_ACCESS}:await getContentAccess(request);
+      return config.visibleCatalog(request,access);
+    },
     profiles,
     admins,
     recovery,
     library,
+    readerEnhancements,
+    notifications,
     workStats,
     saves,
     sharing,
@@ -467,12 +508,21 @@ export async function createAccountService(
     deletions,
     withLock,
     async close() {
+      closeChat();
       if (gc) clearInterval(gc);
       (await db.close());
     },
   };
   (await mountRecovery(service));
   mountProfiles(service);
+  const closeChat = mountChat(service);
+  mountCommunity(service);
+  mountGuides(service);
+  mountForum(service);
+  mountProfileEnhancements(service);
+  mountAccountInsights(service);
+  mountReaderEnhancements(service);
+  mountNotifications(service);
   mountContent(service);
   mountLibrary(service);
   mountWorkStats(service);

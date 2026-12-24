@@ -28,28 +28,30 @@ WVN 用浏览器运行视觉小说，并统一管理作品目录、引擎版本�
 
 ## 技术栈
 
-React 19、React Router 8、Hono、oRPC / OpenAPI、Vite 8、TypeScript、PostgreSQL、Redis、Meilisearch、shadcn/ui、Tailwind CSS、Better Auth / Passkey、Emscripten / WebAssembly、WS / WebRTC / coturn / WebTransport。
+React 19、React Router 8、Hono、oRPC / OpenAPI、Vite 8、TypeScript、PostgreSQL、Redis、Meilisearch、Cloudflare Kumo、Phosphor、Tailwind CSS、Better Auth / Passkey、Emscripten / WebAssembly、WS / WebRTC / coturn / WebTransport。
 
 ## 开发与构建
 
-需要 Node.js 24 或以上。以下命令在自己的构建或部署机器执行，依赖下载使用该机器配置的代理：
+主站使用 Bun 1.4.5 或更高版本。独立 Player 和 Connect 包保留 Node.js 24 测试与原有锁文件。
 
 ```sh
-npm ci --include=dev --legacy-peer-deps
+bun install --frozen-lockfile --ignore-scripts
 # 先配置独立 wvn_qa PG / Redis / Meili，测试不会使用业务数据库。
-npm test
-node --test --test-concurrency=1 tests/*.test.mjs
-NODE_ENV=development npm run typecheck
-NODE_ENV=production npm run build
+bun run typecheck
+bun run build
+bun run test:modules
+bun run test
 ```
 
-代码格式与 lint 使用 Biome，可用 `npm run check -- <文件>` 检查本次改动，`npm run format -- <文件>` 格式化。历史文件没有在本次统计功能中全量重排。Biome 不负责打包或执行 TypeScript，应用由 Vite 8 / Rolldown 构建，TypeScript 服务与脚本通过 `node --import @oxc-node/core/register` 执行。运行器迁移见 [Oxc 说明](docs/superpowers/plans/2026-11-15-oxc-runtime.md)。
+代码格式与 lint 使用 Biome，可用 `bun run check -- <文件>` 检查改动，`bun run format -- <文件>` 格式化。模块测试需要构建后的文档页面。站点测试需使用独立的 PostgreSQL、Redis 和 Meilisearch 测试实例。
 
-首次创建独立目录数据库时，可运行 `npm run seed` 导入仓库中的示例目录和来源元数据。不要用初始化导入替代现有数据库的增量更新、备份和迁移。
+管理员可在「全站管理 → 作品发布」选择已登记作品，签发限定范围的令牌，复制任务提示词给已配置 MCP 的 AI。默认只转换和验收。发布与回退仅作用于隔离目录。详见[管理员发布说明](machine/dashboard.md)。
 
-目录服务通过 `npm start` 启动，默认公开 listener 与私有管理 listener 都只绑定回环地址。游戏资源位置由 `WG_RESOURCE_ROOT` 提供；需要自行准备兼容且有权使用的资源。管理侧转换来源清单通过 `WG_INVENTORY_FILE` 指向私有文件，仓库默认只提供空模板。
+首次创建独立目录数据库时，可运行 `bun run seed` 导入仓库中的示例目录和来源元数据。不要用初始化导入替代现有数据库的增量更新、备份和迁移。
 
-账号服务入口为 `npm run start:accounts`，需要单独配置 HTTPS origin、TLS 文件、数据库、存档对象目录、服务端密钥文件及审核后台。参考 [配置示例](.env.example) 和 [账号说明](docs/accounts-preview.md)。示例没有可直接使用的服务端密钥，正式环境也不应沿用预览凭据。
+目录服务通过 `bun run start` 启动，默认公开 listener 与私有管理 listener 都只绑定回环地址。游戏资源位置由 `WG_RESOURCE_ROOT` 提供；需要自行准备兼容且有权使用的资源。管理侧转换来源清单通过 `WG_INVENTORY_FILE` 指向私有文件，仓库默认只提供空模板。
+
+账号服务入口为 `bun run start:accounts`，需要单独配置 HTTPS origin、TLS 文件、数据库、存档对象目录、服务端密钥文件及审核后台。参考 [配置示例](.env.example) 和 [账号说明](docs/accounts-preview.md)。示例没有可直接使用的服务端密钥，正式环境也不应沿用预览凭据。
 
 ## 目录结构
 

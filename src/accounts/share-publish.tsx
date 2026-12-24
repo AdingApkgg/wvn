@@ -59,7 +59,7 @@ export function SharePublish({
         if (!open) close();
       }}
     >
-      <AlertDialogContent className="max-h-[90dvh] overflow-y-auto">
+      <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>
             {link ? "保存分享链接" : "分享这份存档"}
@@ -72,7 +72,7 @@ export function SharePublish({
           <div className="space-y-4">
             <Label htmlFor="share-created-link">完整分享链接</Label>
             <Input id="share-created-link" readOnly value={link} />
-            <p className="text-sm text-muted-foreground">
+            <p className="text-sm text-kumo-subtle">
               完整链接只显示这一次。持有者可以转发；撤回后已领取的副本仍会保留。
             </p>
             <Button onClick={close}>已保存链接</Button>
@@ -237,7 +237,7 @@ export function SharePublish({
                   {message}
                 </p>
                 {message.startsWith("这份快照已有") && (
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-xs text-kumo-subtle">
                     原文案和有效期保持不变。完整链接只在首次创建时显示；已有链接继续有效，遗失后可先撤回再重建。
                     <a className="underline ml-1" href="/account#my-shares">
                       管理我的分享

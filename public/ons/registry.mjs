@@ -1,3 +1,4 @@
+import {convertedPilots} from './converted-registry.mjs';
 // Audited against WVN-STORAGE manifests; legacy database names are read-only sources.
 export const pilots = Object.freeze([
   {
@@ -286,5 +287,5 @@ export const pilots = Object.freeze([
     "route": "/182/1/",
     "engine": "64ed1e7b9e92aa83b8106227d6095b3ab951e2bed75ac4bb8ed43f044737de04"
   }
-].map(p => Object.freeze(p)));
+,...convertedPilots].map(p => Object.freeze(p)));
 export function findPilot(id) { return pilots.find(p => p.id === id); }

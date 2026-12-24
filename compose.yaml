@@ -33,7 +33,7 @@ x-app: &app
   cpus: 1
   pids_limit: 256
   healthcheck:
-    test: [CMD, node, ops/compose/check-health.mjs]
+    test: [CMD, bun, ops/compose/check-health.mjs]
     interval: 10s
     timeout: 6s
     retries: 12
@@ -67,7 +67,7 @@ services:
   catalog-init:
     <<: *app
     restart: "no"
-    command: [node, --import, "@oxc-node/core/register", ops/compose/seed-catalog.ts]
+    command: [bun, ops/compose/seed-catalog.ts]
     environment: {WG_DATABASE: /var/lib/wvn/catalog/catalog.db}
     volumes:
       - type: bind
@@ -79,7 +79,7 @@ services:
   analytics-init:
     <<: *app
     restart: "no"
-    command: [node, ops/compose/init-analytics.mjs]
+    command: [bun, ops/compose/init-analytics.mjs]
     environment:
       WVN_ANALYTICS_ORIGIN: http://127.0.0.1:${WVN_ANALYTICS_PORT:-18961}
       WVN_ANALYTICS_STATE: /var/lib/wvn/analytics
@@ -96,6 +96,8 @@ services:
     environment:
       <<: *account-env
       WG_ACCOUNT_ORIGIN: ${WVN_WEB_ORIGIN:-https://localhost:18891}
+      WVN_STORAGE_CREDENTIAL_KEY: ${WVN_STORAGE_CREDENTIAL_KEY:-}
+      WG_RESOURCE_CACHE_ORIGIN: ${WG_RESOURCE_CACHE_ORIGIN:-}
       WG_ACCOUNT_PORT: ${WVN_WEB_PORT:-18891}
       WG_ACCOUNT_COOKIE_PREFIX: __Host-wg-compose
       WG_UMAMI_WEBSITE_ID: ${WVN_UMAMI_WEBSITE_ID:-}
@@ -119,7 +121,7 @@ services:
 
   manager:
     <<: *app
-    command: [node, --import, "@oxc-node/core/register", server.ts]
+    command: [bun, server.ts]
     environment:
       WG_DATABASE: /var/lib/wvn/catalog/catalog.db
       WG_STATE_DIR: /var/lib/wvn/manager
@@ -138,7 +140,7 @@ services:
   b2-preview:
     <<: *app
     profiles: [b2]
-    command: [node, --import, "@oxc-node/core/register", b2-entry.ts]
+    command: [bun, b2-entry.ts]
     environment:
       <<: *account-env
       WG_DEPLOYMENT_MODE: preview
@@ -173,14 +175,14 @@ services:
   resources:
     <<: *app
     profiles: [storage]
-    command: [node, --import, "@oxc-node/core/register", resource-server.ts]
+    command: [bun, resource-server.ts]
     environment:
       WG_RESOURCE_ROOT: /srv/wvn/resources
       WG_PLAYER_MEDIA_ROOT: /srv/wvn/player-media
       WG_RESOURCE_BIND: ${WVN_TAILSCALE_IP:-}
       WG_RESOURCE_PORT: ${WVN_RESOURCE_PORT:-18896}
       WG_RESOURCE_CLIENTS: ${WVN_STORAGE_CLIENTS:-}
-      WVN_HEALTH_URL: http://${WVN_TAILSCALE_IP:-100.64.0.1}:${WVN_RESOURCE_PORT:-18896}/__wvn-health
+      WVN_HEALTH_URL: http://${WVN_TAILSCALE_IP:-127.0.0.1}:${WVN_RESOURCE_PORT:-18896}/__wvn-health
       WVN_HEALTH_STATUS: "404"
     volumes:
       - {type: bind, source: "${WVN_RESOURCE_ROOT:-./state/compose/resources}", target: /srv/wvn/resources, read_only: true, bind: {create_host_path: false}}
@@ -189,14 +191,14 @@ services:
   blobs:
     <<: *app
     profiles: [storage]
-    command: [node, --import, "@oxc-node/core/register", blob-server.ts]
+    command: [bun, blob-server.ts]
     environment:
       WG_BLOB_ROOT: /var/lib/wvn/blobs
       WG_BLOB_BIND: ${WVN_TAILSCALE_IP:-}
       WG_BLOB_PORT: ${WVN_BLOB_PORT:-18897}
       WG_BLOB_CLIENTS: ${WVN_STORAGE_CLIENTS:-}
       WG_BLOB_TOKEN_FILE: /run/wvn/blob-token
-      WVN_HEALTH_URL: http://${WVN_TAILSCALE_IP:-100.64.0.1}:${WVN_BLOB_PORT:-18897}/space
+      WVN_HEALTH_URL: http://${WVN_TAILSCALE_IP:-127.0.0.1}:${WVN_BLOB_PORT:-18897}/space
       WVN_HEALTH_STATUS: "401"
     secrets:
       - {source: blob-token, target: /run/wvn/blob-token}
@@ -206,7 +208,7 @@ services:
   browser:
     image: ${WVN_BROWSER_IMAGE:-wvn-browser:local}
     entrypoint: []
-    command: [node, ops/compose/browser-check.mjs]
+    command: [bun, ops/compose/browser-check.mjs]
     build:
       <<: *build
       target: browser
@@ -216,7 +218,7 @@ services:
         http_proxy: ${WVN_BUILD_PROXY:-}
         https_proxy: ${WVN_BUILD_PROXY:-}
         NO_PROXY: localhost,127.0.0.1
-        QA_BASE_IMAGE: ${WVN_QA_BASE_IMAGE:-node:24-bookworm-slim@sha256:cb4e8f7c443347358b7875e717c29e27bf9befc8f5a26cf18af3c3dec80e58c5}
+        QA_BASE_IMAGE: ${WVN_QA_BASE_IMAGE:-oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18}
     profiles: [qa]
     network_mode: host
     init: true
@@ -235,6 +237,7 @@ services:
       WVN_MANAGER_ORIGIN: http://127.0.0.1:${WVN_ADMIN_PORT:-18893}
       WVN_B2_ORIGIN: ${WVN_QA_B2_ORIGIN:-}
       WVN_QA_CERT: /run/wvn/tls.crt
+      NODE_EXTRA_CA_CERTS: /run/wvn/tls.crt
       WVN_MANAGER_TOKEN_FILE: /run/wvn-manager/admin-token
       WVN_QA_REPORT: /qa/browser.json
       WVN_QA_PROXY: ${WVN_RUNTIME_PROXY:-}

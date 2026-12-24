@@ -1,3 +1,5 @@
+import {isAuditedLegacyAudioResource} from './cas-legacy-audio.mjs';
+import {loadPackManifest} from './pack-manifest.mjs';
 export const casOrigin='https://wvn-s3-zi0.saop.cc';
 const sha=/^[a-f0-9]{64}$/,uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const validPath=path=>typeof path==='string'&&path.length>0&&path.length<=12288&&!/[\\\u0000-\u001f\u007f]/.test(path)&&path.split('/').every(p=>p&&p!=='.'&&p!=='..');
@@ -6,13 +8,14 @@ export function createCasResolver(manifest,entry,{mainOrigin,sharedEngine=true}=
  const files=new Map(),engines=new Map(),urls=new Map();
  let estimatedBytes=512;
  for(const [rows,target] of [[manifest.resources,files],[manifest.engineResources.files,engines]])for(const row of rows){
-  if(!validPath(row?.path)||target.has(row.path)||typeof row.key!=='string'||!row.key||!sha.test(row.sha256)||row.url!==casOrigin+'/'+row.sha256+'.bin'||!Number.isSafeInteger(row.bytes)||row.bytes<0||typeof row.contentType!=='string'||row.contentType.length>512||!/^[-\w!#$&^.+]+\/[-\w!#$&^.+]+(?:\s*;[^\r\n\u0000]*)?$/.test(row.contentType))throw Error('Invalid CAS resource');
+  if((!validPath(row?.path)&&!(target===files&&isAuditedLegacyAudioResource(entry,row)))||target.has(row.path)||typeof row.key!=='string'||!row.key||!sha.test(row.sha256)||row.url!==casOrigin+'/'+row.sha256+'.bin'||!Number.isSafeInteger(row.bytes)||row.bytes<0||typeof row.contentType!=='string'||row.contentType.length>512||!/^[-\w!#$&^.+]+\/[-\w!#$&^.+]+(?:\s*;[^\r\n\u0000]*)?$/.test(row.contentType))throw Error('Invalid CAS resource');
   estimatedBytes+=row.path.length+row.key.length+row.url.length+row.contentType.length+128;
   if(estimatedBytes>32*1024**2)throw Error('Invalid CAS manifest');
   target.set(row.path,Object.freeze({...row}));if(!urls.has(row.url))urls.set(row.url,row);
  }
  const prefix='/__player/resource/'+entry.id+'/',base=casOrigin+prefix;
  function path(value,relative='index.html'){
+  const literal=files.get(value);if(literal&&isAuditedLegacyAudioResource(entry,literal))return value;
   if(typeof value!=='string'||/[\u0000-\u001f\u007f\\]/.test(value))throw Error('Invalid resource URL');
   const url=new URL(value,new URL(relative.split('/').map(encodeURIComponent).join('/'),base));
   if(url.username||url.password||![casOrigin,mainOrigin].includes(url.origin))throw Error('Untrusted resource URL');
@@ -22,7 +25,7 @@ export function createCasResolver(manifest,entry,{mainOrigin,sharedEngine=true}=
   else if(encoded.startsWith('/__engines/resource/'+manifest.engineResources.id+'/'))encoded=encoded.slice(('/__engines/resource/'+manifest.engineResources.id+'/').length);
   else if(encoded.startsWith('/__'))throw Error('Resource escapes current game');
   else encoded=encoded.slice(1);
-  const decoded=decodeURIComponent(encoded);if(!validPath(decoded))throw Error('Invalid resource path');return decoded;
+  const decoded=decodeURIComponent(encoded);if(!validPath(decoded)&&!isAuditedLegacyAudioResource(entry,files.get(decoded)))throw Error('Invalid resource path');return decoded;
  }
  function row(value,relative){const name=path(String(value),relative),result=(sharedEngine?engines.get(name):undefined)??files.get(name);if(!result)throw Error('Unregistered resource: '+name);return result;}
  function url(value,relative){
@@ -39,16 +42,21 @@ export async function readCasManifest(response,entry,options){
  const reader=response.body.getReader(),chunks=[];let size=0;
  try{for(;;){let part;try{part=await reader.read()}catch(error){if(error instanceof TypeError)interruptedManifestBodies.add(error);throw error}const {done,value}=part;if(done)break;size+=value.byteLength;if(size>limit){await reader.cancel();throw Error('资源清单过大')}chunks.push(value)}}finally{reader.releaseLock()}
  const bytes=new Uint8Array(size);let offset=0;for(const part of chunks){bytes.set(part,offset);offset+=part.byteLength}
- const manifest=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));createCasResolver(manifest,entry,options);return manifest;
+ let manifest=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+ if(manifest?.delivery==='cas-pack'){
+  // 静态 Pack 清单由公共 CAS CDN 直接提供，必须省略账号凭据并拒绝重定向。
+  manifest=await loadPackManifest(manifest,entry,{fetcher:options?.packFetcher??globalThis.fetch,signal:options?.signal});
+ }
+ createCasResolver(manifest,entry,options);return manifest;
 }
 // 仅公共清单的传输中断限次重读；HTTP拒绝、内容/身份校验失败及主动取消原样失败。
-export async function loadCasManifest(entry,{engine,signal,fetcher=globalThis.fetch,...options}={}){
+export async function loadCasManifest(entry,{engine,signal,fetcher=globalThis.fetch,packFetcher,...options}={}){
  const url='/api/player/'+encodeURIComponent(entry.id)+'/resources'+(engine?'?engine='+encodeURIComponent(engine):'');
  for(let attempt=0;;attempt++){
   signal?.throwIfAborted();let transportFailure=false;
   try{
    let response;try{response=await fetcher(url,{credentials:'omit',cache:'no-store',redirect:'error',signal})}catch(error){transportFailure=error instanceof TypeError;throw error}
-   signal?.throwIfAborted();const manifest=await readCasManifest(response,entry,options);signal?.throwIfAborted();return manifest;
+   signal?.throwIfAborted();const manifest=await readCasManifest(response,entry,{...options,signal,packFetcher});signal?.throwIfAborted();return manifest;
   }catch(error){
    signal?.throwIfAborted();if(attempt!==0||!transportFailure&&!interruptedManifestBodies.has(error))throw error;
    await new Promise((resolve,reject)=>{const done=()=>{signal?.removeEventListener('abort',abort);resolve()},timer=setTimeout(done,200),abort=()=>{clearTimeout(timer);signal?.removeEventListener('abort',abort);reject(signal.reason)};signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort()});

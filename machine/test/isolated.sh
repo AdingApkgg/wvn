@@ -22,7 +22,7 @@ for mode in ok 429 503;do
  if [[ $mode != ok ]];then export WVN_QA_EXPECT_STOP=$mode;fi
  cat >"$d/fixture.sh" <<'EOF'
 #!/bin/sh
-exec node -e '
+exec bun -e '
 const {nonce,artifactDigest,manifestSha256,workId,step}=JSON.parse(process.argv[1]);
 if (workId!=="v112233")process.exit(2);
 const code=require("fs").readFileSync(process.argv[2],"utf8").trim();
@@ -33,9 +33,9 @@ EOF
  initdb -D "$d/pg" -A trust --no-sync --locale=C --encoding=UTF8 >/dev/null
  pg_ctl -D "$d/pg" -o "-k $d -c listen_addresses='' -c unix_socket_permissions=0700" -l "$d/pg.log" start
  createdb -h "$d" wvn_machine_qa
- node --input-type=module -e 'import {fixture} from "./test/fixture.mjs";await fixture(process.env.WVN_MACHINE_ROOT)'
- node test/flow.mjs
+ bun -e 'import {fixture} from "./test/fixture.mjs";await fixture(process.env.WVN_MACHINE_ROOT)'
+ bun test/flow.mjs
  stop
  trap - EXIT
- node -e "require('node:fs').rmSync(process.argv[1],{recursive:true})" "$d"
+ bun -e "require('node:fs').rmSync(process.argv[1],{recursive:true})" "$d"
 done

@@ -1,3 +1,4 @@
+import {readPublicSave} from './save-cdn';
 import { createApiClient } from "../api/client.ts";
 import { createContractClient, ApiResponseError } from "../api/client-base.ts";
 import { sessionContract, accountViewSchema } from "../api/contracts/session.ts";
@@ -30,6 +31,7 @@ export function errorCopy(code: string) {
         LEGACY_CONTEXT: "请关闭旧版游戏页面并刷新后重试；原存档未修改。",
         LOCAL_STORAGE:
           "此设备无法持久保存待上传副本，请先导出文件或清理浏览器存储后再试。",
+        SAVE_DOWNLOAD: "云存档直链读取或校验失败，本机存档未修改。",
         STORAGE_UNAVAILABLE: "云存档存储暂时无法连接，请稍后重试；原备份保留。",
         UPLOAD_BUSY: "当前上传较多，请稍后重试。",
         SPACE_STOP: "服务器已到预留空间红线，暂停新上传；已有备份仍可下载。",
@@ -41,6 +43,17 @@ export function errorCopy(code: string) {
         SHARE_SELF: "这是你发布的快照，可从自己的备份历史下载。",
         SHARE_LIMIT: "有效和待审分享已达到 20 份，请先撤回不再需要的分享。",
         CATALOG_UNAVAILABLE: "游戏目录暂不可用，请稍后重试。",
+        COLLECTION_LIMIT:'标签最多 100 个，分组最多 50 个。请先整理已有项目。',
+        COLLECTION_INVALID:'名称需要 1–30 个可见字符。',
+        COLLECTION_EXISTS:'这个名称已存在，请换一个名称。',
+        COLLECTION_NOT_FOUND:'标签或分组已变化，请刷新后重试。',
+        YEAR_INVALID:'年份无效，请重新选择。',
+        LIBRARY_INVALID:'书架修改无效，请检查选中的作品与操作。',
+        RECOVERY_GROUP_CHANGED:'恢复码已重新生成，请保存当前这一组后再确认。',
+        AVATAR_TOO_LARGE:'头像文件必须小于 2 MiB。',
+        AVATAR_FORMAT_INVALID:'请上传有效的 JPG、PNG、WebP、AVIF 或 GIF 图片。',
+        AVATAR_BUSY:'图片处理繁忙，请稍后重试；原头像保留。',
+        AVATAR_DECODE_FAILED:'图片无法完整读取，请换一张图片；原头像保留。',
         VERSION_UNAVAILABLE: "对应游戏版本已下线，暂不能领取或发布。",
         SIGN_IN_REQUIRED: "请先登录账号。",
       } as Record<string, string>
@@ -297,10 +310,18 @@ export function useAccount() {
           : {},
       },
     });
-  const readFile = async (path: string, owner: string, expectedBytes: number): Promise<Blob> => {
+  const readFile = async (path: string, owner: string, expectedBytes: number, publicHash?:string): Promise<Blob> => {
     if (!Number.isSafeInteger(expectedBytes) || expectedBytes < 0 || expectedBytes > 32 * 1024 ** 2) throw new AccountClientError('SNAPSHOT_LIMIT');
     if (current.current?.user.id !== owner) throw new AccountClientError('IDENTITY_CHANGED');
     const check = guard();
+    if(publicHash!==undefined){
+      try{
+        return await readPublicSave({bytes:expectedBytes,sha256:publicHash}, controller.current.signal, check);
+      }catch{
+        check();
+        throw new AccountClientError('SAVE_DOWNLOAD');
+      }
+    }
     const response = await fetch(path, { cache: 'no-store', signal: controller.current.signal });
     check();
     if (!response.ok) {

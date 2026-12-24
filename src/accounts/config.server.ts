@@ -1,4 +1,5 @@
 export type AccountConfig = {
+  visibleCatalog?: (request: Request, access: import('../content/types.ts').ContentAccess) => Promise<import('./library.server.ts').CatalogItem[]>;
   adminUserIds?: string[];
   contentGate?: boolean;
   content?: import('./content-eligibility.server.ts').ContentEligibilityOptions;

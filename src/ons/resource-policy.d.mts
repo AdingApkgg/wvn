@@ -1,1 +1,1 @@
-export function canUseDirectResources(error:unknown,mode:string):boolean;
+export * from '../player/resource-policy.mjs';

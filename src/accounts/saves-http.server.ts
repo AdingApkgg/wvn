@@ -1,3 +1,4 @@
+import { B2CasBlobStore } from "./blob-b2.server.ts";
 import { savesContract } from "../api/contracts/saves";
 import { registerJsonRoute } from "../api/route.server";
 import type { AccountService } from "./service.server.ts";
@@ -27,9 +28,9 @@ export function mountSaves({
     const { session } = await player(c);
     return c.json((await saves.profiles(session.user.id, c.req.query("versionId"), c.req.query("engineReleaseId"))));
   });
-  registerJsonRoute(app, savesContract.saveProfileCreate, async (c) => {
+  registerJsonRoute(app, savesContract.saveProfileCreate, async (c, requestInput) => {
     const { session } = await player(c);
-    const { versionId, engineReleaseId } = await c.req.json();
+    const { versionId, engineReleaseId } = requestInput.body;
     if(engineReleaseId !== undefined && !config.engineCloud?.some(b=>b.versionId===versionId && b.releaseId===engineReleaseId)) throw new AccountError(400,"ENGINE_NOT_COMPATIBLE");
     if (
       !(await library.currentCatalog()).some((w) => w.versions.some((v) => v.id === versionId))
@@ -39,18 +40,18 @@ export function mountSaves({
   });
   registerJsonRoute(app, savesContract.saveHistory, async (c) => {
     const { session } = await player(c);
-    return c.json(
-      (await saves.historyPage(
-        session.user.id,
-        c.req.param("id")!,
-        c.req.query("cursor"),
-      )),
-    );
+    const page=await saves.historyPage(session.user.id,c.req.param("id")!,c.req.query("cursor"));
+    c.header('Cache-Control','private, no-store');
+    if(config.blobBackend instanceof B2CasBlobStore){
+      for(const item of page.items) item.delivery='public-cas';
+      if(page.current) page.current.delivery='public-cas';
+    }
+    return c.json(page);
   });
-  registerJsonRoute(app, savesContract.saveUploadReserve, async (c) => {
+  registerJsonRoute(app, savesContract.saveUploadReserve, async (c, requestInput) => {
     const { session } = await player(c);
     return c.json(
-      await saves.reserve(session.user.id, c.req.param("id")!, await c.req.json()),
+      await saves.reserve(session.user.id, c.req.param("id")!, requestInput.body),
     );
   });
   app.put("/api/me/uploads/:id/files/:file", async (c) => {
@@ -95,9 +96,9 @@ export function mountSaves({
     );
     return c.body(new Uint8Array(bytes));
   });
-  registerJsonRoute(app, savesContract.saveRestore, async (c) => {
+  registerJsonRoute(app, savesContract.saveRestore, async (c, requestInput) => {
     const { session } = await player(c);
-    const body = await c.req.json();
+    const body = requestInput.body;
     return c.json(
       await saves.restore(
         session.user.id,
@@ -108,9 +109,9 @@ export function mountSaves({
       ),
     );
   });
-  registerJsonRoute(app, savesContract.saveProfileDelete, async (c) => {
+  registerJsonRoute(app, savesContract.saveProfileDelete, async (c, requestInput) => {
     const { session } = await player(c);
-    const body = await c.req.json();
+    const body = requestInput.body;
     (await saves.remove(
       session.user.id,
       c.req.param("id")!,

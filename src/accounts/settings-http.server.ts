@@ -4,6 +4,7 @@ import { deleteAccountRows } from "./deletion.server.ts";
 import { deleteCookie } from "hono/cookie";
 import type { AccountService } from "./service.server.ts";
 import { AccountError } from "./errors.server.ts";
+import {AvatarProfileStore} from './avatars.server.ts';
 export function mountSettings({
   app,
   db,
@@ -15,10 +16,12 @@ export function mountSettings({
   deletions,
   content,
   profiles,
+  readerEnhancements,
+  notifications,
 }: AccountService) {
-  registerJsonRoute(app, accountContract.passkeyRename, async (c) => {
+  registerJsonRoute(app, accountContract.passkeyRename, async (c, requestInput) => {
     const { session } = await player(c);
-    const { name } = await c.req.json();
+    const { name } = requestInput.body;
     if (
       typeof name !== "string" ||
       !name.trim() ||
@@ -34,11 +37,13 @@ export function mountSettings({
   }, { invalidCode: "NAME_INVALID" });
   registerJsonRoute(app, accountContract.accountExport, async (c) => {
     const { session } = await player(c, true);
+    const avatar=await new AvatarProfileStore(db).exportData(session.user.id);
     return c.json({
       format: "wg-account-export-v1",
       profile: await profiles.readOwn(session.user.id),
       exportedAt: new Date().toISOString(),
       user: { id: session.user.id, name: session.user.name },
+      enhancements:{reader:await readerEnhancements.exportData(session.user.id),profile:avatar.settings,avatarImages:avatar.images,notifications:await notifications.exportData(session.user.id),library:await readerEnhancements.library(session.user.id)},
       content: await content.export(session.user.id),
       library: (await library.list(session.user.id)),
       workReactions: (await workStats.export(session.user.id)),
@@ -52,9 +57,9 @@ export function mountSettings({
         .all(session.user.id)),
     });
   });
-  registerJsonRoute(app, accountContract.accountDelete, async (c) => {
+  registerJsonRoute(app, accountContract.accountDelete, async (c, requestInput) => {
     const { session } = await player(c, true);
-    const body = await c.req.json();
+    const body = requestInput.body;
     if (body.confirmation !== "DELETE")
       throw new AccountError(400, "CONFIRMATION_REQUIRED");
     const cookie = (await auth.$context).authCookies.sessionToken;

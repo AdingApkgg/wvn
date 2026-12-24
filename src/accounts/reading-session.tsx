@@ -33,7 +33,7 @@ function Session({ id, running,account }: { id: string; running: boolean;account
       void account.api.playHeartbeat({ params: { id }, body: { seq: ++sequence.current, active: false } }, { context: { owner } }).catch(() => {});
     };
   }, [owner, id, running, account.api]);
-  return <div className="reading-session text-xs text-muted-foreground" role="status">
+  return <div className="reading-session text-xs text-kumo-subtle" role="status">
     {!online ? "阅读计时连接中断，离线时长暂未计入；存档单独保留。" : !owner ? "登录后可继续记录阅读时间。" : !running ? "本次阅读记录已保留。" : idle ? "阅读计时已暂停。" : "正在估算前台阅读时长，每 5 分钟需确认继续。"}
     {running && idle && <Button size="sm" variant="ghost" onClick={() => { renewed.current = Date.now(); setIdle(false); }}>继续记录时间</Button>}
   </div>;

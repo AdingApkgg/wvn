@@ -3,7 +3,7 @@ import { mkdirSync, statfsSync, readFileSync, openSync, writeSync, fsyncSync, cl
 import { join, resolve } from 'node:path';
 import { AccountError } from './errors.server.ts';
 export interface BlobStore {
-  free(): Promise<number>;
+  free(): Promise<number | null>;
   read(ownerHash: string, hash: string): Promise<Buffer>;
   write(ownerHash: string, hash: string, bytes: Uint8Array): Promise<void>;
   remove(ownerHash: string, key: string): Promise<void>;

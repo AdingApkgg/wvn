@@ -1,12 +1,15 @@
 import { test, expect } from "@playwright/test";
 
 test("桌面侧栏与平板导航轨为内容留出空间，手机保留底栏", async ({ page }, info) => {
-  for (const width of [1440, 1200, 1199, 1024, 768, 721, 720, 390, 320]) {
+  for (const width of [1440, 1200, 1199, 1024, 768, 721, 720, 390, 342, 341, 320]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/");
     const navigation = page.getByRole("navigation", { name: "主要导航" });
     const targets = await navigation.getByRole("link").all();
-    expect(targets).toHaveLength(4);
+    expect(targets).toHaveLength(7);
+    await expect(navigation.getByRole("link", { name: "社区", exact: true })).toHaveAttribute("href", "/community");
+    await expect(navigation.getByRole("link", { name: "消息", exact: true })).toHaveAttribute("href", "/messages");
+    await expect(navigation.getByRole("link", { name: "排行榜", exact: true })).toHaveAttribute("href", "/rankings");
     for (const link of targets) {
       await expect(link).toBeVisible();
       const rect = await link.boundingBox();
@@ -29,12 +32,25 @@ test("桌面侧栏与平板导航轨为内容留出空间，手机保留底栏",
     } else {
       const bar = (await navigation.boundingBox())!;
       expect(bar.y + bar.height).toBeCloseTo(900, 0);
+      const last = (await targets[6].boundingBox())!;
+      if (width < 342) expect(last.y).toBeGreaterThanOrEqual(first.y + first.height);
+      else expect(last.y).toBe(first.y);
+      expect(await page.evaluate(() => parseFloat(getComputedStyle(document.body).paddingBottom))).toBeGreaterThanOrEqual(bar.height);
       expect(second.x).toBeGreaterThan(first.x);
       expect(content.x).toBeCloseTo((width - content.width) / 2, 0);
       expect(await page.evaluate(() => parseFloat(getComputedStyle(document.body).paddingLeft))).toBe(0);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
+});
+
+test("窄屏消息页给两排导航留足空间",async({page})=>{
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.setViewportSize({width:320,height:720});
+  await page.goto("/messages");
+  const bar=await page.getByRole("navigation",{name:"主要导航"}).boundingBox();
+  const main=await page.locator(".messages-page").boundingBox();
+  expect(main!.y+main!.height).toBeLessThanOrEqual(bar!.y);
 });
 
 test("侧栏支持键盘导航并在阅读器与私有后台移除占位", async ({ page }) => {

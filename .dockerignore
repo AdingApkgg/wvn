@@ -3,7 +3,7 @@
 .agents
 .codex
 .aws
-node_modules
+**/node_modules
 build
 .react-router
 state
@@ -27,5 +27,18 @@ data/metadata-sources
 data/metadata-collected.json
 data/metadata-plan.json
 all-engine-source-manifest.json
-# 独立的测试服务不进入主站镜像。
-machine/
+# 仅包含合作方查询和管理员发布所需的模块。执行器、测试和运维工具不进入 Web 镜像。
+machine/*
+!machine/site-partner.mjs
+!machine/partner.mjs
+!machine/local-catalog.mjs
+!machine/contract.mjs
+!machine/mcp-tools.mjs
+!machine/settings.mjs
+!machine/package.json
+!machine/bun.lock
+!machine/site-admin.mjs
+!machine/grants.mjs
+!machine/db.mjs
+!machine/publishing.mjs
+!machine/dashboard-auth.mjs

@@ -1192,6 +1192,24 @@
       "sourceCapability": "imported-prebuilt",
       "sourceCommit": null,
       "sdk": null
+    },
+    {
+      "id": "ons-d865b32e2e8decb36cf935bdbafeee160ecc9e7af4cd32c0fad92bb40b98d69a",
+      "kind": "ONS",
+      "mode": "factory",
+      "files": [
+        {
+          "path": "onsyuri.js",
+          "sha256": "f344e30c2d8bc02bf9aff072fab4ace79aa592c7d609c03e92b6ed6a47ffcee0"
+        },
+        {
+          "path": "onsyuri.wasm",
+          "sha256": "1f50c173a77b1a0b0987035d5613d6a4e3fda6e780ab50dfe8e4888966557736"
+        }
+      ],
+      "sourceCapability": "source-build",
+      "sourceCommit": "08f744b31cc1907b66a15f0402e62321a131ed81",
+      "sdk": "emsdk-6.0.10-linux-x64"
     }
   ]
 }

@@ -21,9 +21,9 @@ test("save history contract preserves nullable head, cursor and share origin met
 test("save reserve route validates JSON shape and leaves the original request readable", async () => {
   const app = new Hono();
   let calls = 0;
-  registerJsonRoute(app, savesContract.saveUploadReserve, async (c) => {
+  registerJsonRoute(app, savesContract.saveUploadReserve, async (c, requestInput) => {
     calls++;
-    const body = await c.req.json();
+    const body = requestInput.body;
     assert.equal(c.req.param("id"), "profile-1");
     assert.equal(body.captureId, "capture-1");
     return c.json({ id: "upload-1", files: body.files.map((file: object) => ({ ...file, id: "file-1" })), complete: false });

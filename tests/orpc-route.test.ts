@@ -26,7 +26,7 @@ test('oRPC typed client preserves REST paths, GET queries and middleware cookies
 test('invalid input cannot run the business handler and body remains readable after middleware', async()=>{
  const app=new Hono();let writes=0;
  app.use('/api/*',async(c,next)=>{if(c.req.method==='PATCH')await c.req.json();await next();});
- registerJsonRoute(app,contract.write,async c=>{writes++;return c.json({name:(await c.req.json()).name},201);},{invalidCode:'NAME_INVALID'});
+ registerJsonRoute(app,contract.write,async (c, requestInput) =>{writes++;return c.json({name:requestInput.body.name},201);},{invalidCode:'NAME_INVALID'});
  const bad=await app.request('https://test.invalid/api/test/one',{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({name:''})});
  assert.equal(bad.status,400);assert.deepEqual(await bad.json(),{code:'NAME_INVALID'});assert.equal(writes,0);
  const good=await app.request('https://test.invalid/api/test/one',{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({name:'yes'})});

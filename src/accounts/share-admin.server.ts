@@ -46,9 +46,9 @@ export function createShareAdminApp(
       return c.json({ code: "SIGN_IN_REQUIRED" }, 401);
     return (await service.withLock(next));
   });
-  registerJsonRoute(app, moderationContract().shareAdminLogin, async (c) => {
+  registerJsonRoute(app, moderationContract().shareAdminLogin, async (c, requestInput) => {
     await service.sharing?.limit("admin-login", 20, 600_000);
-    const { token } = await c.req.json();
+    const { token } = requestInput.body;
     if (
       !invite ||
       typeof token !== "string" ||
@@ -94,9 +94,9 @@ export function registerShareAdminRoutes(app: Hono, service: AccountService, pre
         .all()),
     ),
   );
-  registerJsonRoute(app, contract.shareAdminModerate, async (c) => {
+  registerJsonRoute(app, contract.shareAdminModerate, async (c, requestInput) => {
     if (!service.sharing) throw new AccountError(404);
-    const body = await c.req.json();
+    const body = requestInput.body;
     if (body.action === "approve") await service.sharing.catalog.refresh(true);
     (await service.sharing.moderate(
       c.req.param("id")!,

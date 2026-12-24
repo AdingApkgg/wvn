@@ -1,11 +1,26 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {createHash} from 'node:crypto';import {Hono} from 'hono';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {Hono} from 'hono';
 import {gunzipSync} from 'node:zlib';
 import {players} from '../public/player/registry.mjs';import {registerDirectB2Resources} from '../src/player/b2.server.ts';
-function setup(cas=false){const entries=Object.fromEntries(players.map(p=>{const source=('runtimeKind' in p)?'<html><head></head><body><script src="engine.js"></script></body></html>':JSON.stringify({args:[],files:[{path:'nscript.dat',lazyload:true}]});return [p.id,{source,bytes:Buffer.byteLength(source),sha1:createHash('sha1').update(source).digest('hex')}]}));const app=new Hono();registerDirectB2Resources(app,{document:{schema:1,entries},origin:'https://localhost:18981',cas,engineReleaseId:'renpy-'+'a'.repeat(64)});return app;}
+import {controlDocument} from './helpers/player-controls.ts';
+import {importLegacyB2Module} from './helpers/ssr-import.mjs';
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+const origin='https://localhost:18981';
+const legacy=players.filter(p=>!p.converted);
+const converted=players.filter(p=>p.converted);
+const legacyRoutes=await importLegacyB2Module();
+function setup(cas=false){
+ const app=new Hono();
+ if(cas)registerDirectB2Resources(app,{document:controlDocument(),origin,cas});
+ else {
+  assert.equal(legacy.length,94);
+  legacyRoutes.registerDirectB2Resources(app,{document:controlDocument(legacy),origin,engineReleaseId:'renpy-'+'a'.repeat(64)});
+ }
+ return app;
+}
 test('服务端只发送本地启动页、清单和空体跳转，资源正文不回源应用',async()=>{
  const app=setup(),html=await app.request('https://localhost:18981/__player/resource/artemis-v27448-1/index.html');
  const text=await html.text();assert(text.includes('<base href="https://wvn-s3-zi0.saop.cc/__player/resource/artemis-v27448-1/">'));assert(text.includes('https://localhost:18981/player/runtime.mjs'));assert.match(html.headers.get('content-security-policy')!,/sandbox allow-scripts/);assert(!html.headers.get('content-security-policy')!.includes('allow-same-origin'));
- const onsHtml=await (await app.request('https://localhost:18981/__ons/runtime/clannad')).text();assert.notEqual(onsHtml.indexOf('https://localhost:18981/ons/video.mjs'),-1);assert(onsHtml.indexOf('https://localhost:18981/ons/video.mjs')<onsHtml.indexOf('https://localhost:18981/ons/runtime.js'));
  const manifest=await (await app.request('https://localhost:18981/__ons/manifest/clannad')).json();assert.equal(manifest.files[0].url,'https://wvn-s3-zi0.saop.cc/__ons/data/clannad/nscript.dat');
  for(const path of ['/__player/resource/renpy-v50789-1/game.zip','/__ons/data/clannad/nscript.dat','/__engines/resource/renpy-'+'a'.repeat(64)+'/renpy.wasm']){const r=await app.request('https://localhost:18981'+path,{headers:{Cookie:'private',Authorization:'private',Range:'bytes=0-10'}});assert.equal(r.status,302);assert.equal(r.headers.get('location'),'https://wvn-s3-zi0.saop.cc'+path);assert.equal((await r.arrayBuffer()).byteLength,0);assert.equal(r.headers.get('set-cookie'),null);}
  assert.equal((await app.request('https://localhost:18981/__player/resource/artemis-v27448-1/private.env')).status,404);
@@ -13,6 +28,18 @@ test('服务端只发送本地启动页、清单和空体跳转，资源正文�
  assert.equal((await app.request('https://localhost:18981/__player/resource/artemis-v27448-1/artemis.wasm',{method:'POST'})).status,405);
 });
 
+
+test('普通 ONS 的直连和 CAS 入口都在运行区之前安装视频桥接',async()=>{
+ for(const cas of [false,true]){
+  const response=await setup(cas).request(origin+'/__ons/runtime/clannad');
+  assert.equal(response.status,200);
+  const html=await response.text();
+  const bridge='<script type="module" src="'+origin+'/ons/video.mjs" crossorigin="anonymous"></script>';
+  assert.ok(html.includes(bridge));
+  assert.ok(html.indexOf(bridge)<html.indexOf(origin+'/ons/runtime.js'));
+  assert.ok(!html.includes('/ons/converted-runtime/'));
+ }
+});
 
 test('ONS 清单协商 gzip，完整解压后仍是同一份 UTF-8 清单',async()=>{
  const app=setup(),url='https://localhost:18981/__ons/manifest/ons-v1194-1';
@@ -47,5 +74,37 @@ test('CAS 入口在清单就绪前惰性，所有旧正文端点关闭且不跳�
  assert.match(response.headers.get('content-security-policy')!,/connect-src https:\/\/wvn-s3-zi0.saop.cc/);
  for(const path of ['/__ons/manifest/clannad','/__ons/data/clannad/nscript.dat','/__ons/engine/abc/onsyuri.js','/__player/resource/artemis-v27448-1/artemis.wasm','/__engines/resource/renpy-'+ 'a'.repeat(64)+'/renpy.wasm']){
   const r=await app.request(path);assert.equal(r.status,404);assert.equal(r.headers.get('location'),null);
+ }
+});
+
+test('converted ONS never enables legacy delivery or accepts an incomplete proof',()=>{
+ assert.equal(converted.length,29);
+ assert.throws(()=>registerDirectB2Resources(new Hono(),{document:controlDocument(),origin}),/Converted players require CAS delivery/);
+ assert.throws(()=>registerDirectB2Resources(new Hono(),{document:controlDocument(legacy),origin,cas:true}),/Invalid direct-resource configuration/);
+ const document=controlDocument();
+ document.entries[converted[0].id].conversion!.proof.verifiedObjects--;
+ assert.throws(()=>registerDirectB2Resources(new Hono(),{document,origin,cas:true}),/Invalid converted ONS registration/);
+});
+
+test('converted CAS runtime is pinned to its own verified script, with no legacy route or redirect',async()=>{
+ const app=setup(true);
+ for(const p of converted){
+  const path='/ons/converted-runtime/'+p.runtimeSHA256+'.js';
+  const js=readFileSync(new URL('../public'+path,import.meta.url));
+  assert.equal(createHash('sha256').update(js).digest('hex'),p.runtimeSHA256);
+  const page=await app.request('/__ons/runtime/'+p.id);
+  assert.equal(page.status,200);
+  const html=await page.text();
+  assert.ok(html.includes('src="'+origin+path+'"'));
+  assert.ok(!html.includes('/ons/video.mjs'));
+  assert.ok(!html.includes('/ons/runtime.js'));
+  const policy=page.headers.get('content-security-policy')!;
+  assert.match(policy,/sandbox allow-scripts;/);
+  assert.doesNotMatch(policy,/allow-same-origin/);
+  for(const url of ['/__ons/manifest/'+p.id,'/__ons/data/'+p.id+'/nscript.dat']){
+   const res=await app.request(url);
+   assert.equal(res.status,404);
+   assert.equal(res.headers.get('location'),null);
+  }
  }
 });

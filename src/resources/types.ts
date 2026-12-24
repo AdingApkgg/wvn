@@ -1,3 +1,5 @@
+import { initialCdnConfig } from '../../public/cache/cdn.mjs';
+
 export type ResourceMetadata = { key: string; sha256: string; bytes: number; contentType: string };
 export type Resource = ResourceMetadata & { url: string };
 export interface ResourceCache {
@@ -18,6 +20,12 @@ export function validContentType(value: unknown): value is string {
 export function publicResource(metadata: ResourceMetadata): Resource {
   // 公共地址仅由已验证的完整摘要生成，存储位置和请求输入均不能提供 URL。
   return { key: metadata.key, url: 'https://wvn-s3-zi0.saop.cc/' + metadata.sha256 + '.bin', sha256: metadata.sha256, bytes: metadata.bytes, contentType: metadata.contentType };
+}
+// 签名清单及本地缓存继续使用原标识，仅对外资源接口返回当前主线路的直链。
+const deliveryTemplate = initialCdnConfig.lines.find(line => line.id === initialCdnConfig.defaultId)!.template;
+export function deliveryResource<T extends Resource>(resource: T): T {
+  if (!SHA256.test(resource.sha256)) throw new Error('Invalid public resource digest');
+  return { ...resource, url: deliveryTemplate.replace('{sha256}', resource.sha256) };
 }
 export function validMetadata(value: unknown, key: string): value is ResourceMetadata {
   if (!value || typeof value !== 'object') return false;

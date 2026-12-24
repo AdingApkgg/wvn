@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readingDayCredits } from "../database/reader-enhancements.ts";
 import type { PgDatabase } from "../database/postgres.ts";
 import { validateCatalog } from "./catalog-policy.server.ts";
 import { AccountError } from "./errors.server.ts";
@@ -103,7 +104,7 @@ export class LibraryStore {
     const note = hasNote ? patch.note! : String(existing?.note ?? "");
     (await this.db
       .prepare(
-        "INSERT INTO wg_library(user_id,work_id,status,note,revision,updated_at) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT(user_id,work_id) DO UPDATE SET status=excluded.status,note=excluded.note,revision=excluded.revision,updated_at=excluded.updated_at",
+        "INSERT INTO wg_library(user_id,work_id,status,note,revision,updated_at,added_at) VALUES ($1,$2,$3,$4,$5,$6,$6) ON CONFLICT(user_id,work_id) DO UPDATE SET status=excluded.status,note=excluded.note,revision=excluded.revision,updated_at=excluded.updated_at",
       )
       .run(owner, workId, patch.status, note, revision + 1, this.now()));
     return (await this.list(owner)).find((w) => w.workId === workId)!;
@@ -146,7 +147,7 @@ export class LibraryStore {
         ));
       (await this.db
         .prepare(
-          "INSERT INTO wg_library(user_id,work_id,status,note,revision,last_version,updated_at) VALUES ($1,$2,'playing','',1,$3,$4) ON CONFLICT(user_id,work_id) DO UPDATE SET last_version=excluded.last_version,updated_at=excluded.updated_at,revision=wg_library.revision+1",
+          "INSERT INTO wg_library(user_id,work_id,status,note,revision,last_version,updated_at,added_at) VALUES ($1,$2,'playing','',1,$3,$4,$4) ON CONFLICT(user_id,work_id) DO UPDATE SET last_version=excluded.last_version,updated_at=excluded.updated_at,revision=wg_library.revision+1",
         )
         .run(owner, selected.work.id, versionId, this.now()));
 
@@ -173,28 +174,23 @@ export class LibraryStore {
         )
         .get(owner, String(row.work_id)))?.credited_until ?? 0,
     );
-    const delta = row.active
-      ? Math.max(
-          0,
-          Math.floor(
-            (this.now() -
-              Math.max(Number(row.last_at), credited, this.now() - 60_000)) /
-              1000,
-          ),
-        )
-      : 0;
-    if (delta > 0)
-      (await this.db
-        .prepare(
-          "INSERT INTO wg_play_clock VALUES ($1,$2,$3) ON CONFLICT(user_id,work_id) DO UPDATE SET credited_until=GREATEST(wg_play_clock.credited_until,excluded.credited_until)",
-        )
-        .run(owner, String(row.work_id), this.now()));
+    const now = this.now();
+    const intervalStart = Math.max(Number(row.last_at), credited, now - 60_000);
+    const delta = row.active ? Math.max(0, Math.floor((now - intervalStart) / 1000)) : 0;
+    if (delta > 0) {
+      await this.db.prepare(
+        "INSERT INTO wg_play_clock VALUES ($1,$2,$3) ON CONFLICT(user_id,work_id) DO UPDATE SET credited_until=GREATEST(wg_play_clock.credited_until,excluded.credited_until)",
+      ).run(owner, String(row.work_id), now);
+      for (const credit of readingDayCredits(intervalStart, now, delta)) {
+        await this.db.prepare(`INSERT INTO wg_reading_days(owner,work_id,version_id,day,seconds) VALUES($1,$2,$3,$4,$5)
+          ON CONFLICT(owner,work_id,version_id,day) DO UPDATE SET seconds=wg_reading_days.seconds+excluded.seconds`)
+          .run(owner,String(row.work_id),String(row.version_id),credit.day,credit.seconds);
+      }
+    }
     const seconds = Number(row.seconds) + delta;
-    (await this.db
-      .prepare(
-        "UPDATE wg_plays SET seq=$1,active=$2,seconds=$3,last_at=$4 WHERE user_id=$5 AND id=$6",
-      )
-      .run(seq, active ? 1 : 0, seconds, this.now(), owner, id));
+    await this.db.prepare(`UPDATE wg_plays SET seq=$1,active=$2,seconds=$3,last_at=$4,
+      last_activity_at=CASE WHEN $2::bigint=1 OR $7::bigint>0 THEN $4 ELSE last_activity_at END WHERE user_id=$5 AND id=$6`)
+      .run(seq,active?1:0,seconds,now,owner,id,delta);
     return { seconds };
   }
 }

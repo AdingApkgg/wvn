@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { Fingerprint, ShieldCheck } from "lucide-react";
+import { FingerprintIcon, ShieldCheckIcon } from "@phosphor-icons/react";
 import { brand } from "../brand";
 import { AccountClientError } from "../accounts/client";
 import { contentErrorCopy, useContentAccess } from "../content/client";
@@ -161,7 +161,7 @@ export function ContentSettings({ returnTo: suppliedReturnTo, embedded = false }
             {account?.loading && <p role="status">正在确认账号状态…</p>}
             <Button disabled={busy || account?.loading || !supported || !account?.options?.passkey}
               onClick={() => void run(async () => { await account?.passkey("login"); await content.refresh(); })}>
-              <Fingerprint aria-hidden="true" />使用通行密钥登录
+              <FingerprintIcon aria-hidden="true" />使用通行密钥登录
             </Button>
             {supported && account?.options && !account.options.passkey && <p>当前环境暂不支持通行密钥登录。</p>}
             {!supported && !account?.loading && <p>此浏览器不支持通行密钥，请使用支持通行密钥的浏览器。</p>}
@@ -173,7 +173,7 @@ export function ContentSettings({ returnTo: suppliedReturnTo, embedded = false }
               </form>
             </details>
           </> : qualified ? <>
-            <ShieldCheck size={25} aria-hidden="true" />
+            <ShieldCheckIcon size={25} aria-hidden="true" />
             <h2 ref={heading} tabIndex={-1}>已取得浏览资格</h2>
             {access.canViewRestricted ? <>
               <p>当前会话已开启 NSFW 显示。作品与版本会保留文字标记，安全封面和剧透设置仍分别处理。</p>

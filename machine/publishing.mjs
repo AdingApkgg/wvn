@@ -30,8 +30,9 @@ export async function publishing(db, user, op, input) {
       const rows = (
         await db.query(
           `SELECT work,title,version,coalesce(until_at>now(),false) AS claimed
-        FROM sources ORDER BY work LIMIT $1 OFFSET $2`,
-          [input.limit, input.offset],
+        FROM sources WHERE ($3::text IS NULL OR work=$3)
+        ORDER BY work LIMIT $1 OFFSET $2`,
+          [input.limit, input.offset, user.workId],
         )
       ).rows;
       return {
@@ -46,8 +47,8 @@ export async function publishing(db, user, op, input) {
     const table = op.tool === "wvn_get_job" ? "jobs" : "releases";
     const row = await one(
       db,
-      `SELECT * FROM ${table} WHERE id=$1 AND owner=$2`,
-      [input.id, subject],
+      `SELECT * FROM ${table} WHERE id=$1 AND owner=$2 AND ($3::text IS NULL OR work=$3)`,
+      [input.id, subject, user.workId],
     );
     need(row, "NOT_FOUND", 404);
     if (table === "jobs")
@@ -77,6 +78,8 @@ export async function publishing(db, user, op, input) {
       currentRevision: (await one(db, "SELECT revision FROM catalog")).revision,
     };
   }
+  if (op.tool === "wvn_claim_work" && user.workId)
+    need(input.workId === user.workId, "FORBIDDEN", 403);
   const { idempotencyKey: key, ...params } = input;
   const fingerprint = sha(JSON.stringify([op.tool, params]));
   await db.query("SELECT pg_advisory_xact_lock(hashtext($1),hashtext($2))", [

@@ -1,9 +1,6 @@
 // 固定共享 RenPy 的音频/视频桥接修正：保持原生接口与时钟，修复视频统计/暂停/解码错误卡死，
 // 补齐 video/webm 能力探测，并以 texSubImage2D 复用纹理避免逐帧重分配 GPU 显存。
-const supportedReleases=new Set([
- 'renpy-5b572ebfa6248cac249cab61f698c967cac82b7d225da7515971b383d0f0a3cf',
- 'renpy-b3b7d44e8352a8bcdb36adba5c307f3e7995e7ec7012b023fbe0809277554e96',
-]);
+const supportedReleases=new Set(['renpy-5b572ebfa6248cac249cab61f698c967cac82b7d225da7515971b383d0f0a3cf','renpy-b3b7d44e8352a8bcdb36adba5c307f3e7995e7ec7012b023fbe0809277554e96']);
 const marker='// WVN: video statistics are optional for file-backed queues.';
 const edits=[
  ...['draw','file'].map(name=>({
@@ -54,4 +51,10 @@ export function prepareRenpyAudio(module,releaseId){
  let fixed=source;for(const edit of edits)fixed=fixed.replace(edit.old,edit.fixed);
  FS.writeFile(path,marker+'\n'+fixed);
  return true;
+}
+
+// 该旧入口只在 CAS 清单携带版本；等公开运行时展开后再应用同一审计修复。
+export function prepareRenpyAudioAtNamespace(module,pilot,releaseId){
+ if(pilot!=='renpy-v50789-1'||!supportedReleases.has(releaseId))return false;
+ return prepareRenpyAudio(module,releaseId);
 }

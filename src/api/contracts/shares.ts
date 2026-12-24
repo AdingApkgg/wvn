@@ -20,7 +20,6 @@ export const ownShareSchema = shareViewSchema.extend({
   state: z.string(), metadataRevision: z.number(), pending: shareTextSchema.nullable(),
 });
 export const shareClaimSchema = z.object({ profile: saveProfileSchema, revision: saveRevisionSchema });
-const shareTextInputSchema = shareTextSchema.extend({ progress: z.string() });
 const idParams = z.object({ id: z.string() });
 const secret = z.string().optional();
 const ok = z.object({ ok: z.literal(true) });
@@ -37,10 +36,10 @@ export const shareContract = {
     query: z.object({ cursor: z.string().optional() }).optional(),
   }), z.object({ items: z.array(ownShareSchema), next: z.string().nullable() })),
   shareCreate: endpoint("POST", "/api/me/save-shares", z.object({
-    body: shareTextInputSchema.extend({ profileId: z.string(), generation: z.number(), revisionId: z.string(), mode: z.enum(["public", "link"]), days: z.number().optional(), requestId: z.string() }),
+    body: shareTextSchema.extend({ profileId: z.string(), generation: z.number(), revisionId: z.string(), mode: z.enum(["public", "link"]), days: z.number().optional(), requestId: z.string() }),
   }), z.object({ id: z.string(), secret, state: z.string(), duplicate: z.boolean().optional() })),
   shareEdit: endpoint("PATCH", "/api/me/save-shares/{id}", z.object({
-    params: idParams, body: shareTextInputSchema.extend({ revision: z.number() }),
+    params: idParams, body: shareTextSchema.extend({ revision: z.number() }),
   }), ok),
   shareRevoke: endpoint("POST", "/api/me/save-shares/{id}/revoke", z.object({ params: idParams }), ok),
   shareClaim: endpoint("POST", "/api/me/share-claims", z.object({

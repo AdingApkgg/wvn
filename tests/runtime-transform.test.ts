@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Hono} from 'hono';
-import {createHash} from 'node:crypto';
+import {controlDocument} from './helpers/player-controls.ts';
 import {createContentFetch} from '../src/content/http.server.ts';
 import {registerDirectB2Resources} from '../src/player/b2.server.ts';
 import {players} from '../public/player/registry.mjs';
@@ -13,8 +13,7 @@ const works=[publicVersion,restrictedVersion].map((p,index)=>({id:p.workId,title
 const store={raw:async(id:string)=>works.flatMap(w=>w.versions).find(v=>v.id===id),get:async(id:string)=>works.find(w=>w.id===id),list:async()=>works} as unknown as Store;
 
 test('actual CAS runtime retains no-transform through the content listener without weakening isolation or eligibility',async()=>{
- const entries=Object.fromEntries(players.map(p=>{const source='runtimeKind'in p?'<html><head></head><body><script src="engine.js"></script></body></html>':JSON.stringify({args:[],files:[{path:'nscript.dat',lazyload:true}]});return [p.id,{source,bytes:Buffer.byteLength(source),sha1:createHash('sha1').update(source).digest('hex')}]}));
- const app=new Hono();registerDirectB2Resources(app,{document:{schema:1,entries},origin:'https://wvn.test',cas:true});
+ const app=new Hono();registerDirectB2Resources(app,{document:controlDocument(),origin:'https://wvn.test',cas:true});
  const run=createContentFetch(app.fetch,store,{enabled:true,access:async()=>PUBLIC_CONTENT_ACCESS});
  for(const method of ['GET','HEAD']){
   const response=await run(new Request('https://wvn.test/__ons/runtime/clannad',{method}));

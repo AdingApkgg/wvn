@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { testDatabase } from "./helpers/accounts.ts";
+import { testDatabase, testUser } from "./helpers/accounts.ts";
 import { LibraryStore } from "../src/accounts/library.server.ts";
 const catalog = [
   {
@@ -44,6 +44,7 @@ test("play events are idempotent, never trust client duration and cap late heart
   let now = 1000;
   try {
     const store = new LibraryStore(db, catalog, () => now);
+    await testUser(db, "alice");
     const first = (await store.start("alice", "version-a", "event-a"));
     assert.equal((await store.start("alice", "version-a", "event-a")).id, first.id);
     assert.equal((await store.heartbeat("alice", first.id, 1, true)).seconds, 0);
@@ -57,6 +58,8 @@ test("play events are idempotent, never trust client duration and cap late heart
     (await assert.rejects(async () => (await store.heartbeat("bob", first.id, 4, true))));
     assert.equal((await store.list("alice"))[0].lastVersionId, "version-a");
     assert.equal((await store.list("alice"))[0].seconds, 90);
+    const credited = await db.prepare("SELECT seconds FROM wg_reading_days WHERE owner=$1 AND work_id=$2 AND version_id=$3").all("alice","v4","version-a");
+    assert.deepEqual(credited.map(row => Number(row.seconds)), [90]);
   } finally {
     (await db.close());
   }
@@ -67,6 +70,7 @@ test("overlapping windows of one work do not double-count foreground time", asyn
   let now = 1000;
   try {
     const store = new LibraryStore(db, catalog, () => now);
+    await testUser(db, "alice");
     const a = (await store.start("alice", "version-a", "window-a")),
       b = (await store.start("alice", "version-a", "window-b"));
     (await store.heartbeat("alice", a.id, 1, true));
@@ -75,6 +79,8 @@ test("overlapping windows of one work do not double-count foreground time", asyn
     (await store.heartbeat("alice", a.id, 2, true));
     (await store.heartbeat("alice", b.id, 2, true));
     assert.equal((await store.list("alice"))[0].seconds, 30);
+    const credited = await db.prepare("SELECT seconds FROM wg_reading_days WHERE owner=$1 AND work_id=$2 AND version_id=$3").all("alice","v4","version-a");
+    assert.deepEqual(credited.map(row => Number(row.seconds)), [30]);
   } finally {
     (await db.close());
   }
