@@ -59,9 +59,7 @@ async function readInput(req, url) {
   return data;
 }
 
-export function siteAdmin({ database, origin, active }) {
-  const pool = poolFor(database);
-  pool.on("error", () => console.error("PUBLISHING_POOL_ERROR"));
+export function adminTransport({ origin, identity, execute, target }) {
   async function handle(req) {
     const url = new URL(req.url);
     need(url.host === new URL(origin).host, "INVALID_HOST", 421);
@@ -74,28 +72,15 @@ export function siteAdmin({ database, origin, active }) {
     );
     const secret =
       req.headers.get("authorization")?.match(/^Bearer (\S+)$/)?.[1] ?? "";
-    const auth = async (db, scope) => {
-      const user = await authorize(db, { secret, role: "admin", scope });
-      need(
-        user.accountId && (await active(user.accountId)),
-        "ADMIN_REQUIRED",
-        403,
-      );
-      return user;
-    };
-    const user = await auth(pool);
-    const invoke = (op, args) =>
-      transaction(pool, async (db) => {
-        need(op.role === "admin", "FORBIDDEN", 403);
-        return publishing(db, await auth(db, op.scope), op, args);
-      });
+    const user = await identity(secret);
+    const invoke = (op, args) => execute(secret, op, args);
     if (url.pathname === `${bases.admin}/identity` && req.method === "GET") {
       return json({
         role: "admin",
         scopes: user.scopes,
         workId: user.workId,
         versionId: user.versionId,
-        target: "staging",
+        target,
       });
     }
     if (url.pathname === "/mcp/admin") {
@@ -142,6 +127,32 @@ export function siteAdmin({ database, origin, active }) {
         );
       }
     },
+  };
+}
+
+export function siteAdmin({ database, origin, active }) {
+  const pool = poolFor(database);
+  pool.on("error", () => console.error("PUBLISHING_POOL_ERROR"));
+  const auth = async (db, secret, scope) => {
+    const user = await authorize(db, { secret, role: "admin", scope });
+    need(
+      user.accountId && (await active(user.accountId)),
+      "ADMIN_REQUIRED",
+      403,
+    );
+    return user;
+  };
+  return {
+    ...adminTransport({
+      origin,
+      target: "staging",
+      identity: (secret) => auth(pool, secret),
+      execute: (secret, op, args) =>
+        transaction(pool, async (db) => {
+          need(op.role === "admin", "FORBIDDEN", 403);
+          return publishing(db, await auth(db, secret, op.scope), op, args);
+        }),
+    }),
     sources: (uid) => listDashboardSources(pool, uid),
     grants: (uid) => listDashboardGrants(pool, uid),
     issue: (options) => issueDashboardGrant(pool, options),

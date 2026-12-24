@@ -10,12 +10,16 @@ import { AccountError } from "./errors.server.ts";
 import { planPublishingTask } from "./publishing-task.ts";
 import type { AccountService } from "./service.server.ts";
 
+import type { Store } from "../server/store.ts";
+import type { ResourceRepository } from "../resources/repository.ts";
+
 export interface SitePublishing {
+  target?: "production" | "staging";
   fetch(req: Request): Promise<Response>;
   sources(accountId: string): Promise<RegisteredSources>;
   grants(accountId: string): Promise<Grant[]>;
   issue(
-    options: Omit<GrantInput, "mode" | "revision"> & {
+    options: GrantInput & {
       accountId: string;
       scopes: string[];
     },
@@ -60,6 +64,17 @@ export async function createSitePublishing(
   };
 }
 
+// 正式发布仅消费当前发行包中的签名登记，不接受客户端传入目录、数据库或执行器地址。
+export async function createLivePublishing(
+  service: AccountService,
+  store: Store,
+  resources: ResourceRepository,
+): Promise<SitePublishing> {
+  const adapter = "../../machine/live.mjs";
+  const { livePublishing } = await import(adapter);
+  return livePublishing({ service, store, resources });
+}
+
 async function run<T>(action: () => Promise<T>) {
   try {
     return await action();
@@ -83,7 +98,12 @@ export function mountPublishingDashboard(
     const [sources, grants] = await run(() =>
       Promise.all([publishing.sources(uid), publishing.grants(uid)]),
     );
-    return c.json({ enabled: true, target: "staging", ...sources, grants });
+    return c.json({
+      enabled: true,
+      ...sources,
+      target: publishing.target ?? "staging",
+      grants,
+    });
   });
 
   registerJsonRoute(
@@ -111,10 +131,26 @@ export function mountPublishingDashboard(
             );
             if (!source || catalog.revision !== revision || catalog.busy)
               throw new AccountError(409, "SOURCE_CHANGED");
+            if (
+              (input.body.target ?? "staging") !==
+              (publishing.target ?? "staging")
+            )
+              throw new AccountError(409, "TARGET_CHANGED");
+            if (
+              publishing.target === "production" &&
+              mode !== "validate" &&
+              (!source.live ||
+                input.body.confirmation !== `${mode}:${source.live.releaseId}`)
+            )
+              throw new AccountError(409, "CONFIRMATION_REQUIRED");
             const task = planPublishingTask(catalog, source, mode);
             if (task.blocked) throw new AccountError(409, "TASK_UNAVAILABLE");
             return publishing.issue({
               accountId,
+              target: input.body.target,
+              confirmation: input.body.confirmation,
+              mode,
+              revision,
               workId,
               versionId,
               recipe,
@@ -135,9 +171,7 @@ export function mountPublishingDashboard(
     async (c, input) => {
       if (!publishing) throw new AccountError(503, "PUBLISHING_DISABLED");
       const uid = (await player(c)).session.user.id;
-      return c.json(
-        await run(() => publishing.revoke(uid, input.params.id)),
-      );
+      return c.json(await run(() => publishing.revoke(uid, input.params.id)));
     },
   );
 }

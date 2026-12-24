@@ -1,7 +1,7 @@
 import {deployedOssTicket} from './src/player/oss-ticket.server.ts';
 import {readPlayerLines} from './src/accounts/cdn-settings.server.ts';
 import {registerSameOriginResourceCache} from './src/player/cache-http.server.ts';
-import { createSitePublishing } from "./src/accounts/publishing.server.ts";
+import { createLivePublishing, createSitePublishing } from "./src/accounts/publishing.server.ts";
 import { mountDashboard } from "./src/accounts/dashboard.server.ts";
 import {CasManifestService,createCasManifestApp,RENPY_RELEASE} from './src/player/cas-manifest.server.ts';
 import { mountPublicPlatform } from './src/platform/public.server.ts';
@@ -73,7 +73,13 @@ if(ticket)service.app.all('/__wvn_cache/oss-hk/*', c=>ticket(c.req.raw));
 registerSameOriginResourceCache(service.app,{origin,cacheOrigin:process.env.WG_RESOURCE_CACHE_ORIGIN,getLines:()=>readPlayerLines(service.db)});
 const platform = await mountPublicPlatform(service.app, getStore());
 if(process.env.WG_PREVIEW_CAS_MANIFEST_ORIGIN)registerPreviewManifests(service.app,{origin:process.env.WG_PREVIEW_CAS_MANIFEST_ORIGIN,deployment:process.env.WG_DEPLOYMENT_MODE??'preview',manifestDirectory:process.env.WG_PREVIEW_CAS_MANIFEST_DIRECTORY});
-const publishing = process.env.WG_PUBLISHING_DATABASE_URL
+const liveTarget = process.env.WG_PUBLISHING_TARGET;
+if (liveTarget && (liveTarget !== "production" || process.env.WG_PUBLISHING_DATABASE_URL ||
+    process.env.WG_DEPLOYMENT_MODE !== "production" || !process.env.WG_B2_CONTROL_FILE))
+  throw new Error("Invalid production publishing configuration");
+const publishing = liveTarget
+  ? await createLivePublishing(service, getStore(), platform.repository)
+  : process.env.WG_PUBLISHING_DATABASE_URL
   ? await createSitePublishing(service, process.env.WG_PUBLISHING_DATABASE_URL) : undefined;
 mountDashboard(service, {store:getStore(), sources:JSON.parse(readFileSync(process.env.WG_INVENTORY_FILE ?? "data/sources.json", "utf8"))}, publishing);
 const rooms = await mountAccountRooms(service, getStore());

@@ -42,3 +42,6 @@ machine/*
 !machine/db.mjs
 !machine/publishing.mjs
 !machine/dashboard-auth.mjs
+
+!machine/live*.mjs
+!machine/live-schema.sql

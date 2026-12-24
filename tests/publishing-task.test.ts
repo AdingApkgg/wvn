@@ -82,3 +82,55 @@ test("冲突、未完结和他人发行不授权", () => {
     ["release:read", "release:rollback"],
   );
 });
+
+const official = { ...catalog, target: "production" } as const;
+const live = {
+  status: "hidden",
+  isDefault: false,
+  previousDefault: "old",
+  releaseId: "621a5356-f8cc-4b40-83ea-6b6220dbb228",
+  artifactDigest: "c".repeat(64),
+  revision: 2,
+  canRollback: false,
+  engine: "Tyrano",
+} as const;
+
+test("正式目录只授予同步验收和选定操作，不复用隔离目录的草稿或认领", () => {
+  const item = { ...source, live };
+  assert.deepEqual(planPublishingTask(official, item, "validate"), {
+    scopes: ["release:read", "release:validate"],
+  });
+  assert.deepEqual(planPublishingTask(official, item, "publish"), {
+    scopes: ["release:read", "release:validate", "release:publish"],
+  });
+  assert.ok(planPublishingTask(official, item, "rollback").blocked);
+  const current = {
+    ...item,
+    live: { ...live, status: "published", isDefault: true, canRollback: true },
+  } as const;
+  assert.ok(planPublishingTask(official, current, "publish").blocked);
+  assert.deepEqual(planPublishingTask(official, current, "rollback"), {
+    scopes: ["release:read", "release:rollback"],
+  });
+  assert.equal(
+    planPublishingTask(official, current, "validate").blocked,
+    undefined,
+  );
+  const available = { ...current, live: { ...current.live, isDefault: false } };
+  assert.ok(
+    planPublishingTask(official, available, "publish").scopes.includes(
+      "release:publish",
+    ),
+  );
+});
+
+test("正式目录缺少签名版本、目录忙或目标不一致时不签发令牌", () => {
+  for (const mode of ["validate", "publish", "rollback"] as const) {
+    assert.ok(planPublishingTask(official, source, mode).blocked);
+    assert.ok(
+      planPublishingTask({ ...official, busy: true }, { ...source, live }, mode)
+        .blocked,
+    );
+    assert.ok(planPublishingTask(catalog, { ...source, live }, mode).blocked);
+  }
+});

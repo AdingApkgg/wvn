@@ -21,6 +21,24 @@ export function planPublishingTask(
   const block = (blocked: string) => ({ blocked, scopes: [] });
   const { release, headRelease, claimed, myClaim } = source;
   if (catalog.busy) return block("目录正在切换，请稍后刷新。");
+  if (catalog.target === "production") {
+    const { live } = source;
+    if (!live) return block("缺少正式目录的已登记版本，请刷新核对。");
+    if (mode === "rollback")
+      return live.canRollback
+        ? { scopes: ["release:read", "release:rollback"] }
+        : block("此版本没有可用的正式回退快照或已不是当前发行。");
+    if (mode === "publish" && live.isDefault)
+      return block("此版本已是当前默认，无需再次发布。");
+    return {
+      scopes: [
+        "release:read",
+        "release:validate",
+        ...(mode === "publish" ? ["release:publish"] : []),
+      ],
+    };
+  }
+  if (source.live) return block("目录目标不一致，请刷新核对。");
   if (mode === "rollback") {
     if (
       headRelease?.status !== "published" ||

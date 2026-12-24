@@ -14,6 +14,7 @@ const release = z
   })
   .nullable();
 const catalog = z.object({
+  target: z.enum(["production", "staging"]).optional(),
   revision,
   busy: z.boolean(),
   items: z.array(
@@ -27,6 +28,18 @@ const catalog = z.object({
       reservedByOther: z.boolean(),
       release,
       headRelease: release,
+      live: z
+        .object({
+          status: z.enum(["published", "hidden"]),
+          isDefault: z.boolean(),
+          previousDefault: id.nullable(),
+          releaseId: z.uuid(),
+          artifactDigest: digest,
+          revision,
+          canRollback: z.boolean(),
+          engine: z.string(),
+        })
+        .optional(),
     }),
   ),
 });
@@ -38,6 +51,8 @@ const grant = z.object({
   revoked: z.string().nullable(),
 });
 const input = z.strictObject({
+  target: z.enum(["production", "staging"]).optional(),
+  confirmation: z.string().max(64).optional(),
   ...source,
   revision,
   mode: z.enum(["validate", "publish", "rollback"]),
@@ -52,7 +67,7 @@ const state = z.discriminatedUnion("enabled", [
   z.object({ enabled: z.literal(false) }),
   catalog.extend({
     enabled: z.literal(true),
-    target: z.literal("staging"),
+    target: z.enum(["production", "staging"]),
     grants: z.array(grant),
   }),
 ]);

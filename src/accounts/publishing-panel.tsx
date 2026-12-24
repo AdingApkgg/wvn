@@ -12,6 +12,16 @@ import type {
   PublishingState,
   RegisteredSources,
 } from "../api/contracts/publishing";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "../components/ui/alert-dialog";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import {
@@ -42,6 +52,11 @@ const modes = {
   publish: "验收后发布",
   rollback: "回退当前版本",
 };
+const liveModes = {
+  validate: "仅验收",
+  publish: "验收后上架并设为默认",
+  rollback: "恢复发布前快照",
+};
 const statuses: Record<string, string> = {
   draft: "草稿",
   validating: "验收中",
@@ -59,6 +74,10 @@ function issueText(error: unknown) {
   switch ((error as { code?: string })?.code) {
     case "REAUTH_REQUIRED":
       return "需要重新验证通行密钥，再签发令牌。";
+    case "TARGET_CHANGED":
+      return "发布目标已变化，请刷新并重新确认目录。";
+    case "CONFIRMATION_REQUIRED":
+      return "请重新核对正式目录和发行版本，再确认签发。";
     case "SOURCE_CHANGED":
       return "源文件或目录修订已变化，请刷新后重新核对。";
     case "ADMIN_REQUIRED":
@@ -76,7 +95,10 @@ export default function PublishingPanel({
   account: ReaderAccount;
 }) {
   const [params] = useSearchParams();
-  const [selected, setSelected] = useState(params.get("work") ?? "");
+  const requestedWork = params.get("work");
+  const [selected, setSelected] = useState(params.get("version") ?? "");
+  const [confirming, setConfirming] = useState("");
+  const issueButton = useRef<HTMLButtonElement>(null);
   const [state, setState] = useState<PublishingState>();
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(true);
@@ -86,16 +108,25 @@ export default function PublishingPanel({
   const [reauth, setReauth] = useState(false);
   const refresh = useCallback(async () => {
     setBusy(true);
+    setConfirming("");
     setNotice("");
     try {
-      setState(await account.api.dashPublishing({}));
+      const next = await account.api.dashPublishing({});
+      setState(next);
+      if (next.enabled) {
+        const initial = requestedWork
+          ? next.items.find((s) => s.workId === requestedWork)
+          : next.items[0];
+        // 刷新后仍锁定本次选中的版本，不能因目录排序变化而改选其他版本。
+        setSelected((previous) => previous || initial?.versionId || "");
+      }
     } catch (error) {
       setState(undefined);
       setNotice(issueText(error));
     } finally {
       setBusy(false);
     }
-  }, [account.api]);
+  }, [account.api, requestedWork]);
   useEffect(() => {
     void refresh();
   }, [refresh]);
@@ -111,9 +142,31 @@ export default function PublishingPanel({
   }, [issued]);
 
   const catalog = state?.enabled ? state : undefined;
-  const source = selected
-    ? catalog?.items.find((s) => s.workId === selected)
-    : catalog?.items[0];
+  const production = catalog?.target === "production";
+  const source = catalog?.items.find((s) => s.versionId === selected);
+  const live = production ? source?.live : undefined;
+  const currentDefault =
+    live &&
+    catalog?.items.find(
+      (item) => item.workId === source?.workId && item.live?.isDefault,
+    )?.versionId;
+  const confirmation =
+    live && mode !== "validate" ? `${mode}:${live.releaseId}` : undefined;
+  const confirmationKey = confirmation
+    ? [
+        confirmation,
+        catalog?.revision,
+        source?.versionId,
+        source?.recipe,
+        seconds,
+      ].join("/")
+    : "";
+  const impact =
+    live && mode === "rollback"
+      ? `按快照恢复发布前的上架状态和默认版本（${live.previousDefault ?? "无默认版本"}）。`
+      : live && mode === "publish"
+        ? "验收通过后，该版本会上架并成为玩家的默认版本。"
+        : "只验收已登记的签名版本，不改变上架状态和默认版本。";
   const current =
     source?.headRelease?.status === "published" ? source.headRelease : null;
   const ready =
@@ -126,8 +179,13 @@ export default function PublishingPanel({
       ? planPublishingTask(catalog, source, mode)
       : { blocked: "" };
 
-  async function changeToken(id?: string) {
+  async function changeToken(id?: string, approved?: string) {
     if (busy || !catalog) return;
+    if (!id && confirmation && approved !== confirmationKey) {
+      setConfirming(confirmationKey);
+      return;
+    }
+    setConfirming("");
     setBusy(true);
     setNotice("");
     setIssued(undefined);
@@ -149,6 +207,8 @@ export default function PublishingPanel({
               mode,
               seconds,
               revision: catalog.revision,
+              ...(production ? { target: "production" as const } : {}),
+              ...(confirmation ? { confirmation } : {}),
             },
           },
           { context: { owner: account.me?.user.id } },
@@ -169,7 +229,11 @@ export default function PublishingPanel({
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <h1>作品发布</h1>
-          <Badge variant="secondary">隔离目录</Badge>
+          {catalog && (
+            <Badge variant="secondary">
+              {production ? "正式目录" : "隔离目录"}
+            </Badge>
+          )}
         </div>
         <Button
           variant="outline"
@@ -181,8 +245,11 @@ export default function PublishingPanel({
         </Button>
       </header>
       <p className="mt-2 text-kumo-subtle">
-        选择作品和操作，复制提示词给已连接 wvn-admin 的
-        AI。任务只对隔离目录生效。
+        选择作品和操作，复制提示词给已连接 wvn-admin 的 AI。
+        {catalog &&
+          (production
+            ? "发布和回退将直接改变线上目录，仅操作已登记的签名版本，不新增作品或上传文件。"
+            : "任务只对隔离目录生效。")}
       </p>
       <div
         role="status"
@@ -226,11 +293,13 @@ export default function PublishingPanel({
               <CardContent className="grid gap-4">
                 <div className="grid min-w-0 gap-2">
                   <Label htmlFor="pub-source">
-                    已登记作品 · {catalog.items.length} 部
+                    {production
+                      ? `已登记版本 · ${catalog.items.length} 个`
+                      : `已登记作品 · ${catalog.items.length} 部`}
                   </Label>
                   <NativeSelect
                     id="pub-source"
-                    value={source?.workId ?? ""}
+                    value={source?.versionId ?? ""}
                     disabled={busy || !catalog.items.length}
                     onChange={(e) => {
                       setSelected(e.target.value);
@@ -241,12 +310,16 @@ export default function PublishingPanel({
                   >
                     {!source && (
                       <NativeSelectOption value="" disabled>
-                        {selected ? "该作品还未登记转换源" : "暂无已登记作品"}
+                        {selected || requestedWork
+                          ? "未找到对应登记版本"
+                          : "暂无已登记作品"}
                       </NativeSelectOption>
                     )}
                     {catalog.items.map((s) => (
-                      <NativeSelectOption key={s.workId} value={s.workId}>
+                      <NativeSelectOption key={s.versionId} value={s.versionId}>
                         {s.title} · {s.workId}
+                        {production &&
+                          ` · ${s.versionId} · ${s.live?.isDefault ? "默认" : s.live?.status === "hidden" ? "隐藏" : "已上架"}`}
                       </NativeSelectOption>
                     ))}
                   </NativeSelect>
@@ -259,7 +332,29 @@ export default function PublishingPanel({
                         {source.versionId}
                       </code>
                     </div>
-                    {source.release && (
+                    {live && (
+                      <div className="grid min-w-0 gap-1 break-all text-sm">
+                        <p>
+                          {live.engine} ·{" "}
+                          {live.status === "hidden" ? "隐藏" : "已上架"}
+                          {live.isDefault && " · 当前默认"}
+                        </p>
+                        <p>当前默认版本 · {currentDefault ?? "无"}</p>
+                        <p className="text-kumo-subtle">{impact}</p>
+                        <details>
+                          <summary className="cursor-pointer text-kumo-link">
+                            发行与摘要
+                          </summary>
+                          <p className="mt-2 text-xs">
+                            发行 ID {live.releaseId}
+                          </p>
+                          <p className="mt-2 text-xs">
+                            SHA-256 {live.artifactDigest}
+                          </p>
+                        </details>
+                      </div>
+                    )}
+                    {!production && source.release && (
                       <details className="text-sm">
                         <summary className="cursor-pointer text-kumo-link">
                           我的发行 ·{" "}
@@ -286,23 +381,33 @@ export default function PublishingPanel({
                               name="pub-mode"
                               value={value}
                               checked={mode === value}
-                              disabled={value === "rollback" && !current}
+                              disabled={
+                                production
+                                  ? !!planPublishingTask(catalog, source, value)
+                                      .blocked
+                                  : value === "rollback" && !current
+                              }
                               onChange={() => {
                                 setMode(value);
                                 setIssued(undefined);
                                 setNotice("");
                               }}
                             />
-                            {value === "validate" &&
-                            source.release &&
-                            !ready &&
-                            ["draft", "ready", "failed", "stopped"].includes(
-                              source.release.status,
-                            )
-                              ? "继续验收已有发行"
-                              : value === "publish" && ready
-                                ? "发布已验收的版本"
-                                : modes[value]}
+                            {production
+                              ? liveModes[value]
+                              : value === "validate" &&
+                                  source.release &&
+                                  !ready &&
+                                  [
+                                    "draft",
+                                    "ready",
+                                    "failed",
+                                    "stopped",
+                                  ].includes(source.release.status)
+                                ? "继续验收已有发行"
+                                : value === "publish" && ready
+                                  ? "发布已验收的版本"
+                                  : modes[value]}
                           </label>
                         ),
                       )}
@@ -314,7 +419,11 @@ export default function PublishingPanel({
             {source && !blocked ? (
               <PromptCard
                 key={[
+                  catalog.target,
                   source.workId,
+                  source.versionId,
+                  live?.releaseId,
+                  live?.artifactDigest,
                   source.recipe,
                   mode,
                   catalog.revision,
@@ -322,6 +431,7 @@ export default function PublishingPanel({
                   resume,
                 ].join("/")}
                 source={source}
+                production={production}
                 revision={catalog.revision}
                 mode={mode}
                 receipt={receipt}
@@ -335,7 +445,9 @@ export default function PublishingPanel({
                 </CardHeader>
                 <CardContent>
                   {blocked ||
-                    "请先由操作员登记已核验的转换源，再选择对应作品。这里不会自动下载或上传文件。"}
+                    (production
+                      ? "请先选择已登记的签名版本。"
+                      : "请先由操作员登记已核验的转换源，再选择对应作品。这里不会自动下载或上传文件。")}
                 </CardContent>
               </Card>
             )}
@@ -379,6 +491,7 @@ export default function PublishingPanel({
                     <NativeSelectOption value={604800}>7 天</NativeSelectOption>
                   </NativeSelect>
                   <Button
+                    ref={issueButton}
                     variant="outline"
                     disabled={busy || !!issued}
                     onClick={() => void changeToken()}
@@ -392,6 +505,45 @@ export default function PublishingPanel({
                     令牌
                   </Button>
                 </div>
+              )}
+              {source && confirmation && (
+                <AlertDialog
+                  open={confirming === confirmationKey}
+                  onOpenChange={(open) => {
+                    if (!open) setConfirming("");
+                  }}
+                  onRestoreFocus={() => issueButton.current?.focus()}
+                >
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>
+                        {mode === "publish"
+                          ? "授权 AI 发布到正式目录？"
+                          : "授权 AI 回退正式目录？"}
+                      </AlertDialogTitle>
+                      <AlertDialogDescription className="break-all">
+                        {source.title} · {source.workId} · {source.versionId}
+                        <br />
+                        目录修订 {catalog.revision}，当前默认版本为{" "}
+                        {currentDefault ?? "无"}。{impact}
+                        <br />
+                        令牌有效期 {seconds / 3600} 小时。签发后，持有令牌的 AI
+                        可按授权直接执行，执行时不会再次弹窗。原资源和存档保留。
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>取消</AlertDialogCancel>
+                      <AlertDialogAction
+                        disabled={busy || !!issued || !!blocked}
+                        onClick={() => void changeToken(undefined, confirming)}
+                      >
+                        {mode === "publish"
+                          ? "确认签发发布令牌"
+                          : "确认签发回退令牌"}
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
               )}
               {issued && (
                 <div className="grid gap-2">
@@ -456,6 +608,7 @@ export default function PublishingPanel({
 
 function PromptCard({
   source,
+  production,
   revision,
   mode,
   receipt,
@@ -463,6 +616,7 @@ function PromptCard({
   busy,
 }: {
   source: Source;
+  production: boolean;
   revision: number;
   mode: Mode;
   receipt?: Source["release"];
@@ -481,8 +635,12 @@ function PromptCard({
       mode,
       requestId,
       resume,
-      releaseId: receipt?.releaseId,
-      artifactDigest: receipt?.artifactDigest,
+      target: production ? "production" : "staging",
+      recipe: production ? source.recipe : undefined,
+      releaseId: production ? source.live?.releaseId : receipt?.releaseId,
+      artifactDigest: production
+        ? source.live?.artifactDigest
+        : receipt?.artifactDigest,
     });
   } catch {
     return <p role="alert">登记信息有误，请先核对作品标识与发行回执。</p>;
@@ -516,7 +674,9 @@ function PromptCard({
           {mode === "validate"
             ? "完成验收后停止，等待管理员决定是否发布。"
             : mode === "publish"
-              ? "核对发行摘要和验收回执后，切换隔离目录并复测。"
+              ? production
+                ? "核对摘要并验收后，立即上架并切换正式默认版本。"
+                : "核对发行摘要和验收回执后，切换隔离目录并复测。"
               : "仅回退当前发行，保留资源与存档。"}
         </CardDescription>
       </CardHeader>
