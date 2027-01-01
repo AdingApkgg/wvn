@@ -52,8 +52,9 @@ addEventListener("resize", () => scale_full(document.getElementById("canvas"), g
     const resources=createResourceReporter(send),loading=createLoadingReporter(send);let stopObserving=()=>{};loading.phase("connecting");
     stopObserving=observeStartupRequests(window,loading,resource=>{const url=new URL(typeof resource==="string"?resource:resource?.url??resource?.href??"",location.href);if(cas){const row=cas.urls.get(url.href);return row?(cas.engines.has(row.path)?"engine":"game"):null;}if(url.origin!==origin&&url.origin!=="https://wvn-s3-zi0.saop.cc")return null;if(url.pathname.startsWith("/__ons/engine/")||url.pathname.startsWith("/__engines/resource/"))return "engine";return url.pathname.startsWith("/__ons/data/"+pilot+"/")?"game":null;},resources);
     if(createOnsResourceClient)resourceClient=createOnsResourceClient(port,{pilot,nonce,loading,resources});
+    const scratchFiles = new Set(["/save/tmp.mus"]);
     function snapshot() {
-      const files = captureFilesystem(g_onsyuri_module.FS, [{path:"/save",prefix:""}], limits);
+      const files = captureFilesystem(g_onsyuri_module.FS, [{path:"/save",prefix:""}], limits, scratchFiles);
       return validateSnapshot({ schema: 1, pilot, files }, pilot);
     }
     captureSave = requestId => {
@@ -105,6 +106,11 @@ addEventListener("resize", () => scale_full(document.getElementById("canvas"), g
       const engine = assetOrigin + (release?"/__engines/resource/"+release.id+"/":"/__ons/engine/" + g_onsyuri_index.engine + "/");
       const scriptHash=cas?.engines.get("onsyuri.js")?.sha256??release?.files.find(file=>file.path==="onsyuri.js")?.sha256;
       if(release&&!/^[a-f0-9]{64}$/.test(scriptHash))throw Error("候选引擎脚本指纹缺失");
+      const { mountMidi, syncMousePosition } = await import(origin + "/ons/sdl.mjs");
+      const legacy = !scriptHash || [
+        "334ee32249dce6c8d6cdf7e0c6b68e704129c58efa949336c8fad14742a882c1",
+        "f344e30c2d8bc02bf9aff072fab4ace79aa592c7d609c03e92b6ed6a47ffcee0",
+      ].includes(scriptHash);
       let wasmBytes=localResources?.has("onsyuri.wasm")?new Uint8Array(await(await localResources.fetch("onsyuri.wasm")).arrayBuffer()):resourceClient?await resourceClient.read("engine:wasm"):null;
       if(!wasmBytes){const wasm=await fetch(cas?cas.url("onsyuri.wasm"):engine+"onsyuri.wasm",{credentials:"omit"});if(!wasm.ok)throw Error("共享引擎校验失败");wasmBytes=await readResourceBytes(wasm);}
       const bootstrap=new Map(),restoredSettings=restored.files.find(file=>file.path.toLowerCase()==="envdata");
@@ -134,6 +140,7 @@ addEventListener("resize", () => scale_full(document.getElementById("canvas"), g
         preRun() {
           const FS = g_onsyuri_module.FS;
           mkdir(FS, "/game"); mkdir(FS, "/save");
+          mountMidi(FS, g_onsyuri_index.files, legacy);
           // ONS keeps envdata beside the script even with --save-dir. Redirect
           // this one settings file inside volatile MEMFS so the parent retains it.
           const restoredSettings = restored.files.find(file => file.path.toLowerCase() === "envdata");
@@ -159,6 +166,7 @@ addEventListener("resize", () => scale_full(document.getElementById("canvas"), g
         },
       };
       const driver = createEmscriptenDriver({kind:"ONS",progress:event=>loading.engine(event),status:state=>{if(state==="failed")loading.fail("引擎加载失败，请取消后重试");else if(["initializing","initialized"].includes(state))loading.phase("initializing");}});
+      if (legacy) syncMousePosition(g_onsyuri_module.canvas);
       prepare_ons_canvas(g_onsyuri_module.canvas);
       g_onsyuri_module = await driver.startFactory(onsyuri, g_onsyuri_module);
       started = true;

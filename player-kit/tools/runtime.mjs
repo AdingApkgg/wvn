@@ -38,7 +38,7 @@ for(const name of 'adapters cas-dom cas-legacy-audio cas-resources content-visib
   }
   await emit(file,source);
 }
-for(const name of ['loading','resource-loading','cache-client']){
+for(const name of ['loading','resource-loading','cache-client','sdl']){
   const file='ons/'+name+'.mjs';
   await emit(file,await read(file));
 }

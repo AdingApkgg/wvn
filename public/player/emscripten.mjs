@@ -13,12 +13,13 @@ export function resolveEngineResource(path,{baseURL,files,resolve}){
  const base=new URL(baseURL);if(base.protocol!=='https:'||base.username||base.password||base.search||base.hash||!base.pathname.endsWith('/'))throw Error('Invalid engine resource base');
  const url=new URL(path,base);if(url.origin!==base.origin||!url.href.startsWith(base.href))throw Error('Engine resource escapes release');return url.href;
 }
-export function captureFilesystem(FS,mounts,limits={files:512,fileBytes:32*1024**2,totalBytes:64*1024**2}){
+export function captureFilesystem(FS,mounts,limits={files:512,fileBytes:32*1024**2,totalBytes:64*1024**2},exclude){
  const files=[];let total=0;
  function walk(directory,relative){
   for(const name of FS.readdir(directory)){
    if(name==='.'||name==='..')continue;
    const full=directory+'/'+name,path=relative?relative+'/'+name:name,stat=FS.lstat(full);
+   if(exclude?.has(full) && FS.isFile(stat.mode))continue;
    if(path.length>240)throw Error('Save path exceeds limit');
    if(FS.isDir(stat.mode))walk(full,path);
    else{if(!FS.isFile(stat.mode)||stat.size>limits.fileBytes||files.length>=limits.files||(total+=stat.size)>limits.totalBytes)throw Error('Save contents exceed type or size limit');files.push({path,data:new Uint8Array(FS.readFile(full)),mtime:Math.trunc(Number(stat.mtime))});}

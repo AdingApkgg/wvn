@@ -1,0 +1,25 @@
+--- a/src/onsyuri/ONScripter_event.cpp
++++ b/src/onsyuri/ONScripter_event.cpp
+@@ -415,4 +415,9 @@
+     else if ( event->button == SDL_BUTTON_LEFT &&
+               ( event->type == SDL_MOUSEBUTTONUP || btndown_flag ) ){
++#if defined(WEB)
++        // A new select/btnwait list can appear beneath a stationary pointer.
++        if (event_mode & WAIT_BUTTON_MODE)
++            mouseOverCheck(event->x, event->y);
++#endif
+         current_button_state.button = current_over_button;
+         if (current_over_button == -1){
+--- a/src/onsyuri/ONScripter_sound.cpp
++++ b/src/onsyuri/ONScripter_sound.cpp
+@@ -206,5 +206,10 @@
+     sprintf(midi_filename, "%s%s", save_dir?save_dir:archive_path, TMP_MUSIC_FILE);
+ #if defined(ANDROID) || defined(WEB)
++#if defined(WEB)
++    // Match the save-relative write, avoiding a second archive prefix.
++    FILE *_fp = fopen(TMP_MUSIC_FILE, "rb", true);
++#else
+     FILE *_fp = fopen(midi_filename, "rb");
++#endif
+     if(!_fp) return -1;
+     SDL_RWops *_rwops = SDL_RWFromFP(_fp, SDL_TRUE);

@@ -102,7 +102,7 @@ export function registerOnsModules(app: Hono) {
     }catch{return c.json({error:'转换运行区校验失败'},503);}
   });
   app.on(["GET", "HEAD"], "/ons/:file", async c => {
-    if (!["runtime.js", "video.mjs", "converted-registry.mjs", "storage.mjs", "protocol.mjs", "cloud.mjs", "registry.mjs", "loading.mjs", "resource-loading.mjs", "resource-cache.mjs", "cache-client.mjs"].includes(c.req.param("file"))) return c.notFound();
+    if (!["runtime.js", "sdl.mjs", "video.mjs", "converted-registry.mjs", "storage.mjs", "protocol.mjs", "cloud.mjs", "registry.mjs", "loading.mjs", "resource-loading.mjs", "resource-cache.mjs", "cache-client.mjs"].includes(c.req.param("file"))) return c.notFound();
     const response = await fileResponse(c.req.raw, staticRoot, "/" + c.req.param("file"));
     response.headers.set("Cache-Control", "no-store");
     response.headers.set("Access-Control-Allow-Origin", "*");

@@ -4,7 +4,7 @@
   "player/cas-legacy-audio.mjs": "48afdf87153297cd725f3570f822fdb4f2d17e0e66af68c3b80f849b0d5395c8",
   "player/cas-resources.mjs": "253a7a6b1fc5a81f676964e75c8c36aaf918d9a2123bbe66ac4d90a4064942c4",
   "player/content-visibility.mjs": "91f3d465aa71192ea35bbf751163223666a804d74b7b85e9eeced07afa920162",
-  "player/emscripten.mjs": "c7d7d47f270785552ed3b714b3d40ff70acf25dec4d2057259f815bbd5afb565",
+  "player/emscripten.mjs": "d224b2e1d176f86b7588a2bd90f515a7eec9bbdf94f50243324eeba7b3a16a4a",
   "player/local-resources.mjs": "1d9481cc7579a73dee5d8576d0afd6c1154f4516b62779aea840a3ad55708615",
   "player/local-worker.mjs": "4e7cc41d4d8968a74d1a8e5a90f9f1452d5425a5835ecfc3baedfe949352dfe9",
   "player/native-input.mjs": "46d6ef95828ba83650641ac4531c6607c6d40dba6e3e878ce6b7472311b748a1",
@@ -26,6 +26,7 @@
   "cache/vendor/noble-hashes/_md.js": "60cf3010fda89e3e4d3f0e7ff1ce249e9c467f34b4fd41b6fd6101d9f69be763",
   "ons/protocol.mjs": "e856d1b182a0e6ee153ccc92435813d1f1f769ea8081d6efe47965cc44bf3b5f",
   "ons/storage.mjs": "a3f9f91de6998b4d043cef233bc07e8481105330bb3d39afe2e7047d54198552",
-  "ons/runtime.js": "2ec30c490efb5f30ee66e757c966b96a5de0250f247617207248954f4740b80b",
-  "player/runtime.mjs": "58ff0d3d3321064ea72bde482b25187816289e430c232a28263d5b23c9b7b1a8"
+  "ons/runtime.js": "02cb65cc66e31edaaf027d92c56a2dc51f286d70f750c6c651ff9d072ba9f73a",
+  "player/runtime.mjs": "58ff0d3d3321064ea72bde482b25187816289e430c232a28263d5b23c9b7b1a8",
+  "ons/sdl.mjs": "879f9ece9df38a9b66b78cce2f1e8d5c3f2bd1c714f6cba9345ba93658a525f5"
 }
