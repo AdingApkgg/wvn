@@ -3,22 +3,42 @@
 // Reset SDL's position cache, then submit the real position before button-down.
 // Never move to a neighbouring button (exbtn can execute actions on hover).
 export function syncMousePosition(canvas) {
-  canvas.addEventListener('mousedown', event => {
-    if (event.button !== 0 || canvas.ownerDocument.pointerLockElement) return;
-    const position = { clientX: event.clientX, clientY: event.clientY, buttons: event.buttons };
-    canvas.dispatchEvent(new MouseEvent('mouseleave', position));
-    canvas.dispatchEvent(new MouseEvent('mouseenter', position));
-  }, true);
+  canvas.addEventListener(
+    "mousedown",
+    (event) => {
+      if (event.button !== 0 || canvas.ownerDocument.pointerLockElement) return;
+      const position = {
+        clientX: event.clientX,
+        clientY: event.clientY,
+        buttons: event.buttons,
+      };
+      canvas.dispatchEvent(new MouseEvent("mouseleave", position));
+      canvas.dispatchEvent(new MouseEvent("mouseenter", position));
+    },
+    true,
+  );
 }
 
 // SDL_mixer's TiMidity backend reads GF1 patches from MEMFS. Generate a small
 // original wavetable bank so offline players need no external sample downloads.
 // One entry per eight General MIDI programs, in GM family order.
 const families = [
-  [1,.48,.24,.12,.08], [1,0,.1,0,.5], [1,.6,.3,.5], [1,.54,.36,.18,.15],
-  [1,.25,.09], [1,.72,.44,.32,.22,.18], [1,.55,.36,.24,.12], [1,.8,.68,.48,.24],
-  [1,.17,.51,.1,.28], [1,.1,.06], [1,0,.33,0,.2,0,.14], [1,.4,.27,.18,.08],
-  [1,0,.2,0,.08], [1,.6,.52,.44,.4,.33], [1,.2,0,.2], [1,0,0,.1,0,0,.2]
+  [1, 0.48, 0.24, 0.12, 0.08],
+  [1, 0, 0.1, 0, 0.5],
+  [1, 0.6, 0.3, 0.5],
+  [1, 0.54, 0.36, 0.18, 0.15],
+  [1, 0.25, 0.09],
+  [1, 0.72, 0.44, 0.32, 0.22, 0.18],
+  [1, 0.55, 0.36, 0.24, 0.12],
+  [1, 0.8, 0.68, 0.48, 0.24],
+  [1, 0.17, 0.51, 0.1, 0.28],
+  [1, 0.1, 0.06],
+  [1, 0, 0.33, 0, 0.2, 0, 0.14],
+  [1, 0.4, 0.27, 0.18, 0.08],
+  [1, 0, 0.2, 0, 0.08],
+  [1, 0.6, 0.52, 0.44, 0.4, 0.33],
+  [1, 0.2, 0, 0.2],
+  [1, 0, 0, 0.1, 0, 0, 0.2],
 ];
 
 function patch(harmonics, drum = false) {
@@ -30,7 +50,7 @@ function patch(harmonics, drum = false) {
   const view = new DataView(bytes.buffer);
   const word = (offset, value) => view.setUint16(offset, value, true);
   const dword = (offset, value) => view.setUint32(offset, value, true);
-  bytes.set(new TextEncoder().encode('GF1PATCH110\0ID#000002\0'));
+  bytes.set(new TextEncoder().encode("GF1PATCH110\0ID#000002\0"));
   bytes[82] = bytes[151] = bytes[198] = 1; // instrument, layer, sample
   word(85, 1);
   word(87, 127);
@@ -50,11 +70,15 @@ function patch(harmonics, drum = false) {
   const gain = 9000 / harmonics.reduce((sum, value) => sum + value, 0);
   let noise = 1;
   for (let i = 0; i < frames; i++) {
-    const phase = 2 * Math.PI * i / 128;
-    let sample = harmonics.reduce((sum, weight, h) => sum + weight * Math.sin(phase * (h + 1)), 0);
+    const phase = (2 * Math.PI * i) / 128;
+    let sample = harmonics.reduce(
+      (sum, weight, h) => sum + weight * Math.sin(phase * (h + 1)),
+      0,
+    );
     if (drum) {
       noise = Math.imul(noise, 16807) | 0;
-      sample = (sample + noise / 2147483648) * .5 * Math.exp(-6 * i / frames);
+      sample =
+        (sample + noise / 2147483648) * 0.5 * Math.exp((-6 * i) / frames);
     }
     if (!drum && i >= loopEnd) sample *= (frames - i) / (frames - loopEnd);
     view.setInt16(wave + 96 + i * 2, gain * sample, true);
@@ -65,18 +89,21 @@ function patch(harmonics, drum = false) {
 export function mountMidi(FS, files, legacy) {
   // Old web builds prefix the absolute save path with the archive root.
   // Expose only the scratch file, never the save directory or a game asset.
-  if (legacy && !files.some(file => /^save(?:$|\/tmp\.mus$)/i.test(file.path))) {
-    FS.mkdirTree('/game/save');
-    FS.symlink('/save/tmp.mus', '/game/save/tmp.mus');
+  if (
+    legacy &&
+    !files.some((file) => /^save(?:$|\/tmp\.mus$)/i.test(file.path))
+  ) {
+    FS.mkdirTree("/game/save");
+    FS.symlink("/save/tmp.mus", "/game/save/tmp.mus");
   }
-  FS.mkdirTree('/etc/timidity');
-  const config = ['dir /etc/timidity', 'default tone0', 'bank 0'];
+  FS.mkdirTree("/etc/timidity");
+  const config = ["dir /etc/timidity", "default tone0", "bank 0"];
   families.forEach((harmonics, family) => {
-    FS.writeFile('/etc/timidity/tone' + family + '.pat', patch(harmonics));
-    for (let i = 0; i < 8; i++) config.push((family * 8 + i) + ' tone' + family);
+    FS.writeFile("/etc/timidity/tone" + family + ".pat", patch(harmonics));
+    for (let i = 0; i < 8; i++) config.push(family * 8 + i + " tone" + family);
   });
-  FS.writeFile('/etc/timidity/drum.pat', patch([1], true));
-  config.push('drumset 0');
-  for (let note = 0; note < 128; note++) config.push(note + ' drum');
-  FS.writeFile('/etc/timidity.cfg', config.join('\n') + '\n');
+  FS.writeFile("/etc/timidity/drum.pat", patch([1], true));
+  config.push("drumset 0");
+  for (let note = 0; note < 128; note++) config.push(note + " drum");
+  FS.writeFile("/etc/timidity.cfg", config.join("\n") + "\n");
 }

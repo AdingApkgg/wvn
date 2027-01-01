@@ -10,6 +10,6 @@
     },
   },
   "packages": {
-    "@web-visual-novel/player": ["@web-visual-novel/player@0.1.0-alpha.16", "", {}, "sha512-ADQP1AQ5GoM6qz/z0iXr5tWioGYKVB7bEQUADOxvpam5AqxJlxvurwmUMkVVNnodb4oJG2vzzi6EmrfypUh+0g=="],
+    "@web-visual-novel/player": ["@web-visual-novel/player@0.1.0-alpha.16", "", {}, "sha512-SXb3TfiFx+sgDldG5IsEzlBTl/s+D3Dt4zixohcD3mxxnel7KdQ80P1/52cIR3MGDVzInLOyPHOSO4syaORTlA=="],
   }
 }

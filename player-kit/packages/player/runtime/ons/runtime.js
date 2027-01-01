@@ -72,9 +72,10 @@ addEventListener("resize", () => scale_full(document.getElementById("canvas"), g
     const resources=createResourceReporter(send),loading=createLoadingReporter(send);let stopObserving=()=>{};loading.phase("connecting");
     stopObserving=observeStartupRequests(window,loading,resource=>{const url=new URL(typeof resource==="string"?resource:resource?.url??resource?.href??"",location.href);if(cas){const row=cas.urls.get(url.href);return row?(cas.engines.has(row.path)?"engine":"game"):null;}if(url.origin!==origin&&url.origin!=="https://objects.wvn.invalid")return null;if(url.pathname.startsWith("/__ons/engine/")||url.pathname.startsWith("/__engines/resource/"))return "engine";return url.pathname.startsWith("/__ons/data/"+pilot+"/")?"game":null;},resources);
     if(createOnsResourceClient)resourceClient=createOnsResourceClient(port,{pilot,nonce,loading,resources});
+    const scratchFiles = new Set(["/save/tmp.mus"]);
     function snapshot() {
-      const files = captureFilesystem(g_onsyuri_module.FS, [{path:"/save",prefix:""}], limits);
-      return validateSnapshot({ schema: 1, pilot, files: files.filter(file => file.path !== "tmp.mus") }, pilot);
+      const files = captureFilesystem(g_onsyuri_module.FS, [{path:"/save",prefix:""}], limits, scratchFiles);
+      return validateSnapshot({ schema: 1, pilot, files }, pilot);
     }
     captureSave = requestId => {
       if (!started || (failed && !requestId)) return;
